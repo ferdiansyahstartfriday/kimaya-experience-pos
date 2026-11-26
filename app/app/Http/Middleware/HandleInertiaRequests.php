@@ -53,6 +53,14 @@ class HandleInertiaRequests extends Middleware
                     ->map(fn ($m, $key) => ['key' => $key, 'label' => $m['label'], 'path' => $m['path']])
                     ->values()
                 : [],
+            // sub-menu Pengaturan untuk role ini + izin ubah (Owner hanya lihat)
+            'pengaturanMenu' => fn () => $request->user()
+                ? collect(config('permissions.pengaturan'))
+                    ->filter(fn ($s) => in_array($request->user()->role, $s['roles'], true))
+                    ->map(fn ($s, $key) => ['key' => $key, 'label' => $s['label'], 'icon' => $s['icon'], 'path' => "/pengaturan/$key"])
+                    ->values()
+                : [],
+            'can' => ['pengaturanUbah' => in_array($request->user()?->role, config('permissions.abilities.pengaturan_ubah'), true)],
         ];
     }
 }

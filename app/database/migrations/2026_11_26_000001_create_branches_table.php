@@ -14,6 +14,7 @@ return new class extends Migration
             $t->string('name');
             $t->string('address')->nullable();
             $t->string('phone', 20)->nullable();
+            $t->string('opening_hours', 50)->nullable(); // teks bebas, mis. 10.00 - 21.00
             $t->boolean('tax_enabled')->default(false);
             $t->decimal('tax_percent', 5, 2)->default(0);
             $t->boolean('service_enabled')->default(false);

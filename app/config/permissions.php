@@ -14,4 +14,24 @@ return [
         'komisi'     => ['label' => 'Komisi',     'path' => '/komisi',     'roles' => ['admin', 'owner']],
         'pengaturan' => ['label' => 'Pengaturan', 'path' => '/pengaturan', 'roles' => ['admin', 'owner']],
     ],
+
+    // Sub-menu Pengaturan. Kunci = bagian URL: /pengaturan/<kunci>. Owner hanya melihat (lihat `abilities`).
+    'pengaturan' => [
+        'cabang'     => ['label' => 'Cabang & pajak',     'icon' => 'store',  'roles' => ['admin', 'owner']],
+        'metode'     => ['label' => 'Metode bayar',       'icon' => 'card',   'roles' => ['admin', 'owner']],
+        'layanan'    => ['label' => 'Layanan & varian',   'icon' => 'leaf',   'roles' => ['admin', 'owner']],
+        'terapis'    => ['label' => 'Terapis & jadwal',   'icon' => 'user',   'roles' => ['admin', 'owner']],
+        'akun'       => ['label' => 'Akun staf',          'icon' => 'user',   'roles' => ['admin']],
+        'membership' => ['label' => 'Membership & poin',  'icon' => 'star',   'roles' => ['admin', 'owner']],
+        'diskon'     => ['label' => 'Tipe diskon',        'icon' => 'tag',    'roles' => ['admin', 'owner']],
+        'alasan'     => ['label' => 'Alasan pembatalan',  'icon' => 'close',  'roles' => ['admin', 'owner']],
+        'wa'         => ['label' => 'Template WhatsApp',  'icon' => 'agenda', 'roles' => ['admin', 'owner']],
+        'void'       => ['label' => 'Persetujuan void',   'icon' => 'kasir',  'roles' => ['admin', 'owner']],
+        'migrasi'    => ['label' => 'Migrasi Zenwel',     'icon' => 'arrow',  'roles' => ['admin']],
+    ],
+
+    // Izin aksi di luar menu. Dipakai middleware `akses:<kunci>` dan dikirim ke UI sebagai `can`.
+    'abilities' => [
+        'pengaturan_ubah' => ['admin'], // Owner hanya lihat
+    ],
 ];

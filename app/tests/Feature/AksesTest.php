@@ -47,7 +47,7 @@ class AksesTest extends TestCase
     public function test_matriks_menu_per_role(): void
     {
         // [role, path, status] sesuai PRD 3.1: CS tanpa Komisi/Pengaturan, Admin/Owner tanpa Kasir
-        foreach ([['cs', '/kasir', 200], ['cs', '/komisi', 403], ['cs', '/pengaturan', 403], ['admin', '/komisi', 200], ['admin', '/kasir', 403], ['owner', '/kasir', 403], ['owner', '/pengaturan', 200]] as [$role, $path, $status]) {
+        foreach ([['cs', '/kasir', 200], ['cs', '/komisi', 403], ['cs', '/pengaturan', 403], ['admin', '/komisi', 200], ['admin', '/kasir', 403], ['owner', '/kasir', 403], ['owner', '/pengaturan/cabang', 200], ['owner', '/pengaturan/akun', 403], ['admin', '/pengaturan/akun', 200]] as [$role, $path, $status]) {
             $this->actingAs($this->user($role))->get($path)->assertStatus($status);
         }
     }

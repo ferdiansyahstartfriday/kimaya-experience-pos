@@ -1,0 +1,73 @@
+import { router } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+import { icons } from '@/lib/icons';
+
+export const Icon = ({ name, className = 'size-5' }: { name: string; className?: string }) => (
+    <svg viewBox="0 0 24 24" className={`${className} fill-current`}><path d={icons[name]} /></svg>
+);
+
+// Toggle sama dengan desain: biru bila aktif. Tanpa onChange = hanya tampilan.
+export const Toggle = ({ on, onChange }: { on: boolean; onChange?: (v: boolean) => void }) => (
+    <button type="button" disabled={!onChange} onClick={() => onChange?.(!on)} className={`relative h-[22px] w-10 shrink-0 rounded-full transition ${on ? 'bg-pri' : 'bg-[#DADADA]'} ${onChange ? '' : 'cursor-default'}`}>
+        <span className={`absolute top-0.5 size-[18px] rounded-full bg-white transition-all ${on ? 'left-5' : 'left-0.5'}`} />
+    </button>
+);
+
+const BADGE = { green: 'bg-[#E3F6EC] text-[#2EAE74]', grey: 'bg-[#ECECEC] text-[#5F5F5F]', gold: 'bg-[#FFF4D6] text-[#B7791F]', red: 'bg-[#FDE8E6] text-[#E5483B]', blue: 'bg-pri-tint text-pri' };
+export const Badge = ({ tone, children }: { tone: keyof typeof BADGE; children: ReactNode }) => (
+    <span className={`inline-block rounded-full px-3 py-1 text-[12px] font-semibold ${BADGE[tone]}`}>{children}</span>
+);
+
+export const Modal = ({ title, sub, onClose, children }: { title: string; sub?: string; onClose: () => void; children: ReactNode }) => (
+    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[#1F1A1699] p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <div className="w-full max-w-[640px] rounded-3xl bg-white p-7">
+            <div className="flex items-start justify-between">
+                <div>
+                    <h2 className="text-[20px] font-semibold">{title}</h2>
+                    {sub && <p className="text-[13px] text-[#8C8C8C]">{sub}</p>}
+                </div>
+                <button onClick={onClose} className="grid size-9 place-items-center rounded-full bg-[#F4F4F4] text-[#5F5F5F]"><Icon name="close" className="size-4" /></button>
+            </div>
+            <div className="mt-4">{children}</div>
+        </div>
+    </div>
+);
+
+export const Field = ({ label, error, hint, children, className = '' }: { label: string; error?: string; hint?: string; children: ReactNode; className?: string }) => (
+    <label className={`block ${className}`}>
+        <span className="text-[13px] font-medium">{label}</span>
+        <div className="mt-1">{children}</div>
+        {hint && !error && <span className="text-[11px] text-[#8C8C8C]">{hint}</span>}
+        {error && <span className="text-[12px] text-[#E5483B]">{error}</span>}
+    </label>
+);
+
+export const inputCls = 'h-11 w-full rounded-xl border border-[#E4E4E4] bg-white px-4 text-[14px] outline-none focus:border-pri focus:ring-2 focus:ring-pri/20';
+
+export const Btn = ({ tone = 'pri', className = '', ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'pri' | 'line' | 'danger' }) => (
+    <button {...p} className={`h-11 rounded-full px-6 text-[14px] font-semibold disabled:opacity-60 ${tone === 'pri' ? 'bg-pri text-white' : tone === 'danger' ? 'bg-[#E5483B] text-white' : 'border border-[#DADADA] bg-white'} ${className}`} />
+);
+
+// Paginasi server: pindah halaman lewat ?page=
+export const Pager = ({ total, page, per, noun }: { total: number; page: number; per: number; noun: string }) => {
+    const last = Math.max(1, Math.ceil(total / per));
+    const go = (p: number) => router.get(window.location.pathname, { page: p }, { preserveScroll: true, preserveState: true });
+    const from = total ? (page - 1) * per + 1 : 0;
+    const btn = 'grid size-9 place-items-center rounded-lg border border-[#E4E4E4] text-[14px] disabled:opacity-40';
+    return (
+        <div className="mt-4 flex items-center justify-between text-[13px] text-[#8C8C8C]">
+            <span>Menampilkan {from}-{Math.min(page * per, total)} dari {total} {noun}</span>
+            <div className="flex items-center gap-2">
+                <button className={btn} disabled={page <= 1} onClick={() => go(page - 1)}>&lsaquo;</button>
+                <span className="grid size-9 place-items-center rounded-lg bg-pri font-semibold text-white">{page}</span>
+                <button className={btn} disabled={page >= last} onClick={() => go(page + 1)}>&rsaquo;</button>
+            </div>
+        </div>
+    );
+};
+
+// Tabel gaya desain: header biru solid, kolom No, baris zebra, tanpa ikon.
+export const Th = ({ children, className = '' }: { children?: ReactNode; className?: string }) => (
+    <th className={`bg-pri px-4 py-3 text-left text-[12px] font-semibold text-white first:rounded-tl-xl last:rounded-tr-xl ${className}`}>{children}</th>
+);
+export const zebra = (i: number) => (i % 2 ? 'bg-[#F8F8F8]' : 'bg-white');

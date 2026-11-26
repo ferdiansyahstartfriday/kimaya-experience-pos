@@ -11,10 +11,27 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        abort_if(app()->isProduction(), 1, 'Seeder contoh tidak boleh jalan di produksi.');
+        abort_if(app()->isProduction(), 500, 'Seeder contoh tidak boleh jalan di produksi.');
 
-        foreach ([['SBY', 'Kimaya Experience Surabaya'], ['MLG', 'Kimaya Experience Malang'], ['DPS', 'Kimaya Experience Denpasar']] as [$code, $name]) {
-            DB::table('branches')->updateOrInsert(['code' => $code], ['name' => $name, 'created_at' => now(), 'updated_at' => now()]);
+        // kode, nama, alamat, pajak%, service% (null = nonaktif), inclusive?, aktif?
+        foreach ([
+            ['SBY', 'Surabaya', 'Jl. Raya Darmo 88', 10, 5, false, true],
+            ['MLG', 'Malang', 'Jl. Ijen 21', 10, 5, false, true],
+            ['DPS', 'Denpasar', 'Jl. Sunset Road 45', 10, 7, true, true],
+            ['JKS', 'Jakarta Selatan', 'Jl. Kemang Raya 12', 11, 5, false, true],
+            ['BDG', 'Bandung', 'Jl. Riau 30', 10, null, false, true],
+            ['YGY', 'Yogyakarta', 'Jl. Prawirotaman 9', 10, 5, true, true],
+            ['SMG', 'Semarang', 'Jl. Pandanaran 77', 10, 5, false, true],
+            ['SDA', 'Sidoarjo', 'Jl. Pahlawan 5', null, null, false, true],
+            ['GSK', 'Gresik', 'Jl. Dr. Wahidin 14', 10, 5, false, false],
+        ] as [$code, $city, $address, $tax, $svc, $inclusive, $active]) {
+            DB::table('branches')->updateOrInsert(['code' => $code], [
+                'name' => "Kimaya Experience $city", 'address' => "$address, $city", 'opening_hours' => '10.00 - 21.00',
+                'tax_enabled' => $tax !== null, 'tax_percent' => $tax ?? 0,
+                'service_enabled' => $svc !== null, 'service_percent' => $svc ?? 0,
+                'price_mode' => $inclusive ? 'inclusive' : 'exclusive', 'is_active' => $active,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
         }
         $sby = DB::table('branches')->where('code', 'SBY')->value('id');
 

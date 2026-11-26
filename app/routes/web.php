@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Pengaturan\CabangController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -12,9 +13,30 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/keluar', [AuthController::class, 'logout']);
 
-    // Satu rute per menu sidebar; halaman aslinya menggantikan 'Segera' satu per satu.
+    // ---- Pengaturan: baca = Admin + Owner (menu), ubah = Admin saja (ability pengaturan_ubah)
+    Route::middleware('akses:pengaturan')->prefix('pengaturan')->group(function () {
+        Route::redirect('/', '/pengaturan/cabang');
+        Route::get('cabang', [CabangController::class, 'index']);
+        Route::middleware('akses:pengaturan_ubah')->group(function () {
+            Route::post('cabang', [CabangController::class, 'store']);
+            Route::put('cabang/{id}', [CabangController::class, 'update'])->whereNumber('id');
+            Route::delete('cabang/{id}', [CabangController::class, 'destroy'])->whereNumber('id');
+        });
+
+        // sub-menu yang belum dibangun
+        foreach (config('permissions.pengaturan') as $key => $sub) {
+            if ($key !== 'cabang') {
+                Route::get($key, fn () => Inertia::render('Segera', ['title' => $sub['label'], 'pengaturan' => true]))
+                    ->middleware('akses:pengaturan.'.$key);
+            }
+        }
+    });
+
+    // ---- Menu utama yang belum dibangun: halaman 'Segera'
     foreach (config('permissions.menus') as $key => $menu) {
-        Route::get($menu['path'], fn () => Inertia::render('Segera', ['title' => $menu['label']]))
-            ->middleware("akses:$key")->name($key);
+        if ($key !== 'pengaturan') {
+            Route::get($menu['path'], fn () => Inertia::render('Segera', ['title' => $menu['label']]))
+                ->middleware("akses:$key")->name($key);
+        }
     }
 });
