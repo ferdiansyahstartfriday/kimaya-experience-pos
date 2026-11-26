@@ -9,6 +9,7 @@ use App\Http\Controllers\Pengaturan\DiskonController;
 use App\Http\Controllers\Pengaturan\LayananController;
 use App\Http\Controllers\Pengaturan\MembershipController;
 use App\Http\Controllers\Pengaturan\MetodeController;
+use App\Http\Controllers\Pengaturan\PersetujuanController;
 use App\Http\Controllers\Pengaturan\ResepController;
 use App\Http\Controllers\Pengaturan\TerapisController;
 use App\Http\Controllers\Pengaturan\WaController;
@@ -38,6 +39,11 @@ Route::middleware('auth')->group(function () {
         Route::get('terapis', [TerapisController::class, 'index']);
         Route::get('membership', [MembershipController::class, 'index']);
         Route::get('wa', [WaController::class, 'index']);
+        Route::get('void', [PersetujuanController::class, 'index']);
+        Route::middleware('akses:sale_putuskan')->group(function () {
+            Route::post('void/{id}/putuskan', [PersetujuanController::class, 'putuskan'])->whereNumber('id');
+            Route::post('void/{id}/refund', [PersetujuanController::class, 'refund'])->whereNumber('id');
+        });
         Route::middleware('akses:pengaturan_ubah')->group(function () {
             Route::post('cabang', [CabangController::class, 'store']);
             Route::put('cabang/{id}', [CabangController::class, 'update'])->whereNumber('id');
@@ -76,7 +82,7 @@ Route::middleware('auth')->group(function () {
 
         // sub-menu yang belum dibangun
         foreach (config('permissions.pengaturan') as $key => $sub) {
-            if (! in_array($key, ['cabang', 'akun', 'metode', 'diskon', 'alasan', 'layanan', 'terapis', 'membership', 'wa'], true)) {
+            if (! in_array($key, ['cabang', 'akun', 'metode', 'diskon', 'alasan', 'layanan', 'terapis', 'membership', 'wa', 'void'], true)) {
                 Route::get($key, fn () => Inertia::render('Segera', ['title' => $sub['label'], 'pengaturan' => true]))
                     ->middleware('akses:pengaturan.'.$key);
             }
@@ -88,6 +94,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [CustomerController::class, 'index'])->name('customer');
         Route::get('cari', [CustomerController::class, 'cari']);
         Route::get('faktur/{id}', [FakturController::class, 'show'])->whereNumber('id');
+        Route::post('faktur/{id}/ajukan', [FakturController::class, 'ajukan'])->whereNumber('id')->middleware('akses:sale_ajukan');
         Route::middleware('akses:customer_ubah')->group(function () {
             Route::get('cek-hp', [CustomerController::class, 'cekHp']);
             Route::post('/', [CustomerController::class, 'store']);

@@ -450,4 +450,175 @@ class KasirTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'owner']));
         $this->get("/customer/faktur/$id")->assertOk();
     }
+
+    // ---------- void dan refund
+
+    // Menyimpan satu faktur (layanan tunai) lalu mengembalikan id-nya
+    protected function fakturTunai(?int $customer = null, array $o = []): int
+    {
+        $this->bayarLayananTunai($o, $customer)->assertRedirect()->assertSessionDoesntHaveErrors();
+
+        return (int) DB::table('sales')->orderByDesc('id')->value('id');
+    }
+
+    protected function ajukan(int $sale, string $type = 'void', string $alasan = 'Salah input customer'): int
+    {
+        $this->post("/customer/faktur/$sale/ajukan", ['type' => $type, 'reason' => $alasan])->assertSessionDoesntHaveErrors();
+
+        return (int) DB::table('sale_requests')->orderByDesc('id')->value('id');
+    }
+
+    public function test_ajukan_void_validasi_satu_pengajuan_dan_cabang(): void
+    {
+        $this->buka();
+        $sale = $this->fakturTunai();
+        $this->post("/customer/faktur/$sale/ajukan", ['type' => 'void', 'reason' => 'x'])->assertSessionHasErrors('reason');
+        $this->post("/customer/faktur/$sale/ajukan", ['type' => 'tukar', 'reason' => 'alasan cukup'])->assertSessionHasErrors('type');
+
+        $this->ajukan($sale);
+        $this->post("/customer/faktur/$sale/ajukan", ['type' => 'refund', 'reason' => 'alasan cukup'])->assertSessionHasErrors('type');   // sudah ada yang menunggu
+        $this->assertSame(1, DB::table('sale_requests')->count());
+        $this->assertSame('completed', DB::table('sales')->where('id', $sale)->value('status'));   // belum berubah sebelum disetujui
+
+        $this->actingAs(User::factory()->create(['role' => 'cs', 'branch_id' => $this->b]));
+        $this->post("/customer/faktur/$sale/ajukan", ['type' => 'void', 'reason' => 'alasan cukup'])->assertNotFound();
+        $this->actingAs(User::factory()->create(['role' => 'owner']));
+        $this->post("/customer/faktur/$sale/ajukan", ['type' => 'void', 'reason' => 'alasan cukup'])->assertForbidden();
+    }
+
+    public function test_setujui_void_mengembalikan_stok_poin_dan_mencatat_audit(): void
+    {
+        $this->buka();
+        $stok = fn () => (int) DB::table('product_stocks')->where(['product_id' => $this->bahan, 'branch_id' => $this->a])->value('qty');
+        $sale = $this->fakturTunai($this->member);
+        $this->assertSame(95, $stok());
+        $this->assertSame(200, Poin::saldo($this->member));
+        $req = $this->ajukan($sale);
+
+        // CS tidak boleh memutuskan
+        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju'])->assertForbidden();
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin);
+        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju', 'catatan' => 'ok'])->assertRedirect('/pengaturan/void?tab=disetujui');
+
+        $this->assertSame('void', DB::table('sales')->where('id', $sale)->value('status'));
+        $this->assertSame(100, $stok());                                   // bahan resep kembali
+        $this->assertSame(0, Poin::saldo($this->member));                  // poin yang didapat ditarik
+        $r = DB::table('sale_requests')->find($req);
+        $this->assertSame(['approved', $admin->id], [$r->status, (int) $r->decided_by]);
+        $this->assertSame('none', DB::table('sales')->where('id', $sale)->value('refund_status'));
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'penjualan.void')->count());
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'penjualan.setujui_void')->count());
+
+        // tidak bisa diputuskan dua kali
+        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju'])->assertSessionHasErrors('keputusan');
+        $this->assertSame(100, $stok());
+    }
+
+    public function test_tolak_wajib_catatan_dan_faktur_tetap_lunas(): void
+    {
+        $this->buka();
+        $sale = $this->fakturTunai();
+        $req = $this->ajukan($sale);
+        $this->actingAs(User::factory()->create(['role' => 'owner']));
+
+        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'tolak'])->assertSessionHasErrors('catatan');
+        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'tolak', 'catatan' => 'Tidak ada bukti'])->assertRedirect('/pengaturan/void?tab=ditolak');
+
+        $this->assertSame('completed', DB::table('sales')->where('id', $sale)->value('status'));
+        $this->assertSame('rejected', DB::table('sale_requests')->find($req)->status);
+        $this->actingAs($this->cs);
+        $this->ajukan($sale, 'void', 'Ajukan ulang dengan bukti');   // setelah ditolak boleh diajukan lagi
+        $this->assertSame(2, DB::table('sale_requests')->count());
+    }
+
+    public function test_void_menarik_kembali_poin_dipakai_klaim_ulang_tahun_dan_status_member(): void
+    {
+        Setting::put('membership', [...Setting::get('membership'), 'birthday_variant_id' => $this->v]);
+        DB::table('customers')->where('id', $this->member)->update(['birth_date' => '1990-11-20']);
+        $this->buka();
+
+        // faktur 1: ulang tahun gratis (klaim tercatat)
+        $this->post('/kasir/bayar', ['customer_id' => $this->member, 'items' => [$this->layanan(['discount' => ['kind' => 'birthday']])]])->assertRedirect();
+        $ultah = (int) DB::table('sales')->value('id');
+        $this->assertSame(1, DB::table('birthday_claims')->count());
+
+        // faktur 2: Magic Card untuk customer non-member, nanti di-void -> status member dicabut
+        $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'items' => [['type' => 'membership']], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 115500, 'tendered' => 115500]]])->assertRedirect();
+        $kartu = (int) DB::table('sales')->orderByDesc('id')->value('id');
+        $this->assertNotNull(DB::table('customers')->where('id', $this->cust)->value('member_id'));
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        foreach ([$ultah, $kartu] as $sale) {
+            $this->actingAs($this->cs);
+            $req = $this->ajukan($sale);
+            $this->actingAs($admin);
+            $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju'])->assertSessionDoesntHaveErrors();
+        }
+        $this->assertSame(0, DB::table('birthday_claims')->count());   // jendela ulang tahun bisa dipakai lagi
+        $this->assertNull(DB::table('customers')->where('id', $this->cust)->value('member_id'));
+        $this->assertNull(DB::table('customers')->where('id', $this->cust)->value('member_sale_id'));
+
+        // poin dipakai kembali: member bayar sebagian dengan 500 poin lalu void
+        Poin::ubah($this->member, 'adjust', 500, null, 'bonus');
+        $this->actingAs($this->cs);
+        $this->post('/kasir/bayar', ['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [
+            ['method_id' => $this->metode('point'), 'points' => 500], ['method_id' => $this->metode('cash'), 'amount' => 221000, 'tendered' => 221000]]])->assertRedirect();
+        $this->assertSame(200, Poin::saldo($this->member));   // 500 - 500 + 200 dapat
+        $sale = (int) DB::table('sales')->orderByDesc('id')->value('id');
+        $req = $this->ajukan($sale);
+        $this->actingAs($admin);
+        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju']);
+        $this->assertSame(500, Poin::saldo($this->member));   // 200 ditarik, 500 kembali
+    }
+
+    public function test_void_faktur_agenda_mengembalikan_status_hadir_dan_bisa_dibayar_ulang(): void
+    {
+        $this->buka();
+        $agenda = $this->agendaHadir();
+        $bayar = ['appointment_id' => $agenda, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]];
+        $this->post('/kasir/bayar', $bayar)->assertRedirect();
+        $this->assertSame('done', DB::table('appointments')->where('id', $agenda)->value('status'));
+
+        $req = $this->ajukan((int) DB::table('sales')->value('id'));
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju']);
+        $this->assertSame('arrived', DB::table('appointments')->where('id', $agenda)->value('status'));
+
+        $this->actingAs($this->cs);
+        $this->post('/kasir/bayar', $bayar)->assertSessionDoesntHaveErrors();
+        $this->assertSame('done', DB::table('appointments')->where('id', $agenda)->value('status'));
+    }
+
+    public function test_refund_menunggu_lalu_ditandai_selesai_dengan_metode(): void
+    {
+        $this->buka();
+        $sale = $this->fakturTunai();
+        $req = $this->ajukan($sale, 'refund');
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+
+        $this->post("/pengaturan/void/$req/refund", ['method_id' => $this->metode('cash')])->assertSessionHasErrors('method_id');   // belum disetujui
+        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju']);
+        $this->assertSame('pending', DB::table('sales')->where('id', $sale)->value('refund_status'));
+
+        $this->post("/pengaturan/void/$req/refund", ['method_id' => $this->metode('cash')])->assertSessionDoesntHaveErrors();
+        $this->assertSame('refunded', DB::table('sales')->where('id', $sale)->value('refund_status'));
+        $this->assertSame($this->metode('cash'), (int) DB::table('sale_requests')->find($req)->refund_method_id);
+        $this->post("/pengaturan/void/$req/refund", ['method_id' => $this->metode('cash')])->assertSessionHasErrors('method_id');   // tidak bisa dua kali
+    }
+
+    public function test_halaman_persetujuan_menampilkan_dampak(): void
+    {
+        $this->buka();
+        $sale = $this->fakturTunai($this->member);
+        $this->ajukan($sale);
+        $this->actingAs(User::factory()->create(['role' => 'owner']));
+
+        $this->get('/pengaturan/void')->assertOk()->assertInertia(fn ($p) => $p->component('Pengaturan/Persetujuan')->where('tab', 'menunggu')->where('jumlah.menunggu', 1)
+            ->where('selected.invoice_no', 'KE-AAA-261126-0001')->where('selected.dampak.0', 'Faktur jadi Void, keluar dari laporan penjualan')
+            ->where('selected.dampak', fn ($d) => collect($d)->contains(fn ($x) => str_starts_with($x, 'Komisi Aya')) && collect($d)->contains(fn ($x) => str_contains($x, '200 poin'))));
+        $this->actingAs($this->cs);
+        $this->get('/pengaturan/void')->assertForbidden();
+    }
 }

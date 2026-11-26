@@ -167,6 +167,81 @@ class Penjualan
         });
     }
 
+    // ---------------------------------------------------------------- void
+
+    // Daftar dampak void untuk ditampilkan ke yang memutuskan ("Bila disetujui, sistem otomatis: ...").
+    // Hanya membaca; batalkan() yang benar-benar menjalankannya dengan aturan yang sama.
+    public static function dampakVoid(int $id): array
+    {
+        $s = DB::selectOne('SELECT customer_id, appointment_id FROM sales WHERE id = ?', [$id]);
+        $out = ['Faktur jadi Void, keluar dari laporan penjualan'];
+
+        $stok = DB::select("SELECT p.name FROM stock_movements m JOIN products p ON p.id = m.product_id WHERE m.sale_id = ? AND m.type IN ('sale', 'usage') GROUP BY p.id, p.name ORDER BY p.name", [$id]);
+        if ($stok) {
+            $out[] = 'Stok dikembalikan ('.implode(', ', array_column($stok, 'name')).')';
+        }
+        foreach (DB::select('SELECT t.name, CAST(SUM(i.commission_amount) AS SIGNED) AS total FROM sale_items i JOIN therapists t ON t.id = i.therapist_id WHERE i.sale_id = ? AND i.commission_amount > 0 GROUP BY t.id, t.name', [$id]) as $k) {
+            $out[] = "Komisi {$k->name} Rp ".number_format($k->total, 0, ',', '.').' dibatalkan';
+        }
+        $poin = DB::selectOne("SELECT CAST(COALESCE(SUM(CASE WHEN type = 'earn' THEN points END), 0) AS SIGNED) AS dapat, CAST(COALESCE(SUM(CASE WHEN type = 'redeem' THEN -points END), 0) AS SIGNED) AS pakai FROM point_ledger WHERE sale_id = ?", [$id]);
+        if ($poin->dapat > 0) {
+            $out[] = number_format($poin->dapat, 0, ',', '.').' poin yang didapat ditarik kembali';
+        }
+        if ($poin->pakai > 0) {
+            $out[] = number_format($poin->pakai, 0, ',', '.').' poin yang dipakai dikembalikan';
+        }
+        if (DB::selectOne('SELECT 1 AS x FROM birthday_claims WHERE sale_id = ?', [$id])) {
+            $out[] = 'Klaim benefit ulang tahun dibuka lagi';
+        }
+        if ($s->customer_id && DB::selectOne('SELECT 1 AS x FROM customers WHERE id = ? AND member_sale_id = ?', [$s->customer_id, $id])) {
+            $out[] = 'Status member (Magic Card) dicabut';
+        }
+        if ($s->appointment_id) {
+            $out[] = 'Agenda kembali ke status Hadir, bisa dibayar ulang';
+        }
+
+        return $out;
+    }
+
+    // Membatalkan transaksi dalam satu transaksi DB. Void tidak bisa diurungkan: bila perlu, kasir menginput ulang.
+    // Voucher (dipakai dikembalikan aktif, dijual dibatalkan) dan settlement QRIS menyusul bersama modulnya.
+    public static function batalkan(int $id, int $userId): void
+    {
+        DB::transaction(function () use ($id, $userId) {
+            $s = DB::selectOne('SELECT * FROM sales WHERE id = ? FOR UPDATE', [$id]);
+            if (! $s || $s->status !== 'completed') {
+                throw ValidationException::withMessages(['sale' => 'Faktur ini sudah void atau tidak ditemukan.']);
+            }
+            DB::update("UPDATE sales SET status = 'void', updated_at = NOW() WHERE id = ?", [$id]);
+
+            // stok: bahan resep dan produk jual kembali ke cabang faktur
+            $invoice = $s->invoice_no;
+            foreach (DB::select("SELECT product_id, CAST(SUM(qty) AS SIGNED) AS qty FROM stock_movements WHERE sale_id = ? AND type IN ('sale', 'usage') GROUP BY product_id", [$id]) as $m) {
+                Stok::ubah($m->product_id, $s->branch_id, 'void', -$m->qty, $userId, "Void $invoice", null, $id);
+            }
+
+            if ($s->customer_id) {
+                DB::selectOne('SELECT id FROM customers WHERE id = ? FOR UPDATE', [$s->customer_id]);
+                $poin = DB::selectOne("SELECT CAST(COALESCE(SUM(CASE WHEN type = 'earn' THEN points END), 0) AS SIGNED) AS dapat, CAST(COALESCE(SUM(CASE WHEN type = 'redeem' THEN -points END), 0) AS SIGNED) AS pakai FROM point_ledger WHERE sale_id = ?", [$id]);
+                // poin yang didapat boleh membuat saldo minus bila sudah terpakai di faktur lain
+                if ($poin->dapat > 0) {
+                    Poin::ubah($s->customer_id, 'void', -$poin->dapat, $userId, "Void $invoice", $id, true);
+                }
+                if ($poin->pakai > 0) {
+                    Poin::ubah($s->customer_id, 'void', $poin->pakai, $userId, "Void $invoice", $id);
+                }
+                DB::delete('DELETE FROM birthday_claims WHERE sale_id = ?', [$id]);
+                DB::update('UPDATE customers SET member_id = NULL, member_since = NULL, member_sale_id = NULL, updated_at = NOW() WHERE id = ? AND member_sale_id = ?', [$s->customer_id, $id]);
+            }
+
+            if ($s->appointment_id && DB::selectOne("SELECT 1 AS x FROM appointments WHERE id = ? AND status = 'done'", [$s->appointment_id])) {
+                DB::update("UPDATE appointments SET status = 'arrived', updated_at = NOW() WHERE id = ?", [$s->appointment_id]);
+                DB::insert("INSERT INTO appointment_logs (appointment_id, status, user_id, created_at) VALUES (?, 'arrived', ?, NOW())", [$s->appointment_id, $userId]);
+            }
+            Audit::catat($userId, 'penjualan.void', 'sales', $id, ['status' => 'completed'], ['status' => 'void', 'invoice' => $invoice, 'grand_total' => (int) $s->grand_total]);
+        });
+    }
+
     // ---------------------------------------------------------------- baris item
 
     private static function baris(int $i, array $it, int $cabang, ?object $cust, array &$masalah): array

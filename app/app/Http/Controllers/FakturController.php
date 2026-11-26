@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 // Detail faktur (06b) dan data struk. CS hanya melihat faktur cabangnya (404 selain itu); Admin dan Owner semua cabang.
@@ -34,6 +36,17 @@ class FakturController extends Controller
         if ($s->appointment_id) {
             $riwayat[] = ['at' => $s->sold_at, 'text' => 'Agenda '.DB::table('appointments')->where('id', $s->appointment_id)->value('number').' selesai'];
         }
+        // pengajuan void/refund beserta keputusannya
+        $pengajuan = DB::select('SELECT r.*, u.name AS requester, d.name AS decider, m.name AS refund_method FROM sale_requests r JOIN users u ON u.id = r.requested_by LEFT JOIN users d ON d.id = r.decided_by LEFT JOIN payment_methods m ON m.id = r.refund_method_id WHERE r.sale_id = ? ORDER BY r.id', [$id]);
+        foreach ($pengajuan as $r) {
+            $riwayat[] = ['at' => $r->requested_at, 'text' => "{$r->requester} mengajukan {$r->type}: {$r->reason}"];
+            if ($r->decided_at) {
+                $riwayat[] = ['at' => $r->decided_at, 'text' => "Pengajuan {$r->type} ".($r->status === 'approved' ? 'disetujui' : 'ditolak')." oleh {$r->decider}".($r->decision_note ? ": {$r->decision_note}" : '')];
+            }
+            if ($r->refunded_at) {
+                $riwayat[] = ['at' => $r->refunded_at, 'text' => "Uang refund dikembalikan via {$r->refund_method}"];
+            }
+        }
         usort($riwayat, fn ($a, $b) => strcmp($a['at'], $b['at']));
 
         return Inertia::render('Faktur/Show', [
@@ -41,6 +54,29 @@ class FakturController extends Controller
             'poin' => $cust ? ['earned' => (int) array_sum(array_map(fn ($l) => $l->type === 'earn' ? $l->points : 0, $ledger)), 'balance' => (int) DB::selectOne('SELECT COALESCE(SUM(points), 0) AS s FROM point_ledger WHERE customer_id = ?', [$cust->id])->s] : null,
             'komisi' => array_values(array_filter($items, fn ($i) => $i->therapist && $i->commission_amount > 0)),
             'riwayat' => $riwayat,
+            'pengajuan' => $pengajuan ? end($pengajuan) : null,   // pengajuan terakhir menentukan tombol di layar
         ]);
+    }
+
+    // CS (atau Admin) mengajukan void/refund. Satu pengajuan menunggu per faktur; faktur dikunci supaya dua klik tidak membuat dua pengajuan.
+    public function ajukan(Request $request, int $id)
+    {
+        $d = $request->validate(['type' => 'required|in:void,refund', 'reason' => 'required|string|min:5|max:500']);
+        $u = $request->user();
+
+        DB::transaction(function () use ($id, $d, $u) {
+            $s = DB::selectOne('SELECT id, branch_id, status, invoice_no FROM sales WHERE id = ? FOR UPDATE', [$id]);
+            abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
+            if ($s->status !== 'completed') {
+                throw ValidationException::withMessages(['type' => 'Faktur ini sudah void.']);
+            }
+            if (DB::selectOne("SELECT 1 AS x FROM sale_requests WHERE sale_id = ? AND status = 'pending'", [$id])) {
+                throw ValidationException::withMessages(['type' => 'Sudah ada pengajuan untuk faktur ini yang menunggu persetujuan.']);
+            }
+            DB::insert('INSERT INTO sale_requests (sale_id, type, reason, requested_by, requested_at) VALUES (?, ?, ?, ?, ?)', [$id, $d['type'], trim($d['reason']), $u->id, now()->toDateTimeString()]);
+            Audit::catat($u->id, 'penjualan.ajukan_'.$d['type'], 'sales', $id, null, ['invoice' => $s->invoice_no, 'alasan' => trim($d['reason'])]);
+        });
+
+        return back();
     }
 }

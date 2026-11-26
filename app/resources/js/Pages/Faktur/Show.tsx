@@ -1,7 +1,10 @@
-import { Badge, Btn, Th, zebra } from '@/Components/ui';
+import { router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+import { Badge, Btn, Field, inputCls, Modal, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { jamWib } from '@/Pages/Kasir/shared';
 import { num, rp, tgl } from '@/lib/format';
+import type { SharedProps } from '@/types';
 
 type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; commission_amount: number };
 type Props = {
@@ -9,13 +12,41 @@ type Props = {
     items: Item[]; customer: { id: number; name: string; member_id: string | null } | null;
     payments: { name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null }[];
     poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
+    pengajuan: { type: 'void' | 'refund'; status: 'pending' | 'approved' | 'rejected' } | null;
 };
 
 const JENIS: Record<string, string> = { service: 'Layanan', product: 'Produk', voucher: 'Voucher', membership: 'Magic Card' };
 const LABEL_DISKON: Record<string, string> = { member: 'Diskon member', birthday: 'Ulang tahun', preset: 'Diskon', manual: 'Diskon manual' };
 
-export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat }: Props) {
+// Form pengajuan void/refund (CS). Keputusan ada di Pengaturan > Persetujuan void.
+function Ajukan({ saleId, onClose }: { saleId: number; onClose: () => void }) {
+    const [type, setType] = useState<'void' | 'refund'>('void');
+    const [reason, setReason] = useState('');
+    const [err, setErr] = useState<Record<string, string>>({});
+
+    return (
+        <Modal title="Ajukan void atau refund" sub="Admin atau Owner yang memutuskan. Void tidak bisa dibatalkan." onClose={onClose}>
+            <div className="grid grid-cols-2 gap-3">
+                {([['void', 'Void', 'Faktur dibatalkan, tanpa pengembalian uang'], ['refund', 'Refund', 'Dibatalkan dan uang dikembalikan ke customer']] as const).map(([k, t, d]) => (
+                    <button key={k} onClick={() => setType(k)} className={`rounded-2xl border px-4 py-3 text-left ${type === k ? 'border-pri bg-pri-tint' : 'border-[#E4E4E4]'}`}><div className="text-[14px] font-semibold">{t}</div><div className="text-[12px] text-[#8C8C8C]">{d}</div></button>
+                ))}
+            </div>
+            <Field label="Alasan (wajib)" error={err.reason ?? err.type} className="mt-4">
+                <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} className={`${inputCls} !h-auto py-3`} placeholder="Contoh: Salah pilih customer, akan diinput ulang." />
+            </Field>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Batal</Btn>
+                <Btn disabled={reason.trim().length < 5} onClick={() => router.post(`/customer/faktur/${saleId}/ajukan`, { type, reason }, { preserveScroll: true, onError: setErr, onSuccess: onClose })}>Kirim pengajuan</Btn>
+            </div>
+        </Modal>
+    );
+}
+
+export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan }: Props) {
+    const { can } = usePage<SharedProps>().props;
+    const [ajukan, setAjukan] = useState(false);
     const lunas = sale.status === 'completed';
+    const menunggu = pengajuan?.status === 'pending';
     const pctSvc = Number(sale.service_percent), pctTax = Number(sale.tax_percent);
     const adaMember = items.some((i) => i.discount_kind === 'member');
     const keterangan = (i: Item) => (i.options.length ? `${i.options[0].group}: ${i.options.map((o) => o.product).join(', ')}` : JENIS[i.item_type]);
@@ -24,8 +55,8 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
         <AppLayout
             title={`Faktur ${sale.invoice_no}`}
             back={customer ? { href: `/customer?id=${customer.id}`, label: customer.name } : { href: '/kasir', label: 'Kasir' }}
-            subtitle={<span className="flex items-center gap-2"><Badge tone={lunas ? 'green' : 'red'}>{lunas ? 'Lunas' : 'Void'}</Badge>{tgl(sale.sold_at)} &middot; {sale.branch} &middot; dibuat oleh {sale.cashier}</span>}
-            action={<Btn onClick={() => window.print()}>Cetak struk</Btn>}
+            subtitle={<span className="flex items-center gap-2"><Badge tone={lunas ? 'green' : 'red'}>{lunas ? 'Lunas' : 'Void'}</Badge>{menunggu && <Badge tone="gold">Menunggu persetujuan {pengajuan!.type}</Badge>}{sale.refund_status === 'pending' && <Badge tone="gold">Refund menunggu uang kembali</Badge>}{sale.refund_status === 'refunded' && <Badge tone="green">Refund selesai</Badge>}{tgl(sale.sold_at)} &middot; {sale.branch} &middot; dibuat oleh {sale.cashier}</span>}
+            action={<>{lunas && can.saleAjukan && !menunggu && <Btn tone="line" className="!border-0 !bg-[#FDE8E6] !text-[#E5483B]" onClick={() => setAjukan(true)}>Ajukan void</Btn>}<Btn onClick={() => window.print()}>Cetak struk</Btn></>}
         >
             <style>{`@media print { body * { visibility: hidden; } #struk, #struk * { visibility: visible; } #struk { display: block !important; position: absolute; left: 0; top: 0; width: 80mm; } @page { size: 80mm auto; margin: 4mm; } }`}</style>
 
@@ -104,6 +135,8 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                     </div>
                 </aside>
             </div>
+
+            {ajukan && <Ajukan saleId={sale.id} onClose={() => setAjukan(false)} />}
 
             {/* Struk thermal 80mm: tersembunyi di layar, satu-satunya yang tampil saat dicetak */}
             <div id="struk" className="hidden font-mono text-[11px] leading-snug text-black">

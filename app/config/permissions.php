@@ -39,5 +39,7 @@ return [
         'customer_ubah' => ['cs', 'admin'],  // tambah/ubah customer; Owner hanya lihat
         'customer_hapus' => ['admin'],       // hapus, gabung duplikat, sesuaikan poin
         'agenda_ubah' => ['cs', 'admin'],    // buat/ubah agenda, atur libur terapis; Owner hanya lihat
+        'sale_ajukan' => ['cs', 'admin'],    // ajukan void/refund dari detail faktur (CS hanya di cabangnya)
+        'sale_putuskan' => ['admin', 'owner'], // setujui/tolak void & refund, tandai refund selesai
     ],
 ];
