@@ -20,4 +20,5 @@ export const icons: Record<string, string> = {
     arrow: 'M4 10.8 H15.2 L11 6.6 L12.7 4.9 L19.8 12 L12.7 19.1 L11 17.4 L15.2 13.2 H4 Z',
     plus: 'M10.8 4 H13.2 V10.8 H20 V13.2 H13.2 V20 H10.8 V13.2 H4 V10.8 H10.8 Z',
     check: 'M9 16.2 L4.8 12 L3.4 13.4 L9 19 L21 7 L19.6 5.6 Z',
+    trash: 'M9 3h6l1 1h4v2H4V4h4l1-1zM6 8h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 8z',
 };

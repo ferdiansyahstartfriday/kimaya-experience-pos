@@ -23,7 +23,7 @@ class KasirController extends Controller
         $cabang = (int) $u->branch_id;
         $b = DB::selectOne('SELECT id, code, name, tax_enabled, tax_percent, service_enabled, service_percent, price_mode FROM branches WHERE id = ?', [$cabang]);
 
-        $grup = collect(DB::select('SELECT g.id, g.service_id, g.name, p.id AS pid, p.name AS pname FROM service_option_groups g JOIN service_option_products op ON op.group_id = g.id JOIN products p ON p.id = op.product_id ORDER BY g.name, p.name'))->groupBy('service_id');
+        $grup = collect(DB::select('SELECT g.id, g.service_id, g.name, p.id AS pid, p.name AS pname, p.unit, COALESCE(ps.qty, 0) AS stok FROM service_option_groups g JOIN service_option_products op ON op.group_id = g.id JOIN products p ON p.id = op.product_id LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = ? ORDER BY g.name, p.name', [$cabang]))->groupBy('service_id');
         $layanan = collect(DB::select('SELECT s.id, s.name, k.name AS kategori, v.id AS vid, v.duration_min, COALESCE(p.price, v.base_price) AS price
             FROM services s JOIN service_categories k ON k.id = s.category_id JOIN service_variants v ON v.service_id = s.id
             LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ?
@@ -31,7 +31,7 @@ class KasirController extends Controller
             ->groupBy('id')->map(fn ($rows) => [
                 'id' => $rows[0]->id, 'name' => $rows[0]->name, 'kategori' => $rows[0]->kategori,
                 'variants' => $rows->map(fn ($v) => ['id' => $v->vid, 'durasi' => (int) $v->duration_min, 'price' => (int) $v->price])->values(),
-                'grup' => ($grup[$rows[0]->id] ?? collect())->groupBy('id')->map(fn ($g) => ['id' => $g[0]->id, 'name' => $g[0]->name, 'produk' => $g->map(fn ($p) => ['id' => $p->pid, 'name' => $p->pname])->values()])->values(),
+                'grup' => ($grup[$rows[0]->id] ?? collect())->groupBy('id')->map(fn ($g) => ['id' => $g[0]->id, 'name' => $g[0]->name, 'produk' => $g->map(fn ($p) => ['id' => $p->pid, 'name' => $p->pname, 'stok' => (int) $p->stok, 'unit' => $p->unit])->values()])->values(),
             ])->values();
 
         $membership = Setting::get('membership');
@@ -66,7 +66,7 @@ class KasirController extends Controller
         $d = $this->bentuk($request, true);
         $id = Penjualan::simpan($request->user(), $d);
 
-        return redirect("/faktur/$id");
+        return redirect("/customer/faktur/$id");
     }
 
     // Walk-in bayar nanti: hanya layanan, customer wajib, masuk Agenda berstatus Hadir

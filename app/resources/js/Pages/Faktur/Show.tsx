@@ -1,0 +1,134 @@
+import { Badge, Btn, Th, zebra } from '@/Components/ui';
+import AppLayout from '@/Layouts/AppLayout';
+import { jamWib } from '@/Pages/Kasir/shared';
+import { num, rp, tgl } from '@/lib/format';
+
+type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; commission_amount: number };
+type Props = {
+    sale: { id: number; invoice_no: string; sold_at: string; branch: string; cashier: string; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number };
+    items: Item[]; customer: { id: number; name: string; member_id: string | null } | null;
+    payments: { name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null }[];
+    poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
+};
+
+const JENIS: Record<string, string> = { service: 'Layanan', product: 'Produk', voucher: 'Voucher', membership: 'Magic Card' };
+const LABEL_DISKON: Record<string, string> = { member: 'Diskon member', birthday: 'Ulang tahun', preset: 'Diskon', manual: 'Diskon manual' };
+
+export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat }: Props) {
+    const lunas = sale.status === 'completed';
+    const pctSvc = Number(sale.service_percent), pctTax = Number(sale.tax_percent);
+    const adaMember = items.some((i) => i.discount_kind === 'member');
+    const keterangan = (i: Item) => (i.options.length ? `${i.options[0].group}: ${i.options.map((o) => o.product).join(', ')}` : JENIS[i.item_type]);
+
+    return (
+        <AppLayout
+            title={`Faktur ${sale.invoice_no}`}
+            back={customer ? { href: `/customer?id=${customer.id}`, label: customer.name } : { href: '/kasir', label: 'Kasir' }}
+            subtitle={<span className="flex items-center gap-2"><Badge tone={lunas ? 'green' : 'red'}>{lunas ? 'Lunas' : 'Void'}</Badge>{tgl(sale.sold_at)} &middot; {sale.branch} &middot; dibuat oleh {sale.cashier}</span>}
+            action={<Btn onClick={() => window.print()}>Cetak struk</Btn>}
+        >
+            <style>{`@media print { body * { visibility: hidden; } #struk, #struk * { visibility: visible; } #struk { display: block !important; position: absolute; left: 0; top: 0; width: 80mm; } @page { size: 80mm auto; margin: 4mm; } }`}</style>
+
+            <div className="grid grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
+                <section className="rounded-3xl bg-white p-6">
+                    <h2 className="text-[18px] font-semibold">Item</h2>
+                    <table className="mt-4 w-full overflow-hidden rounded-t-2xl text-[13px]">
+                        <thead><tr className="bg-pri text-left text-white"><Th className="w-12">No</Th><Th>Item</Th><Th>Terapis</Th><Th>Qty</Th><Th>Harga</Th><Th>Diskon</Th><Th className="text-right">Subtotal</Th></tr></thead>
+                        <tbody>
+                            {items.map((i, n) => (
+                                <tr key={i.id} className={zebra(n)}>
+                                    <td className="px-3 py-3 text-[#8C8C8C]">{n + 1}</td>
+                                    <td className="px-3 py-3"><b className="text-[14px]">{i.item_name}</b><div className="text-[11px] text-[#8C8C8C]">{keterangan(i)}</div></td>
+                                    <td className="px-3 py-3 text-[#5F5F5F]">{i.therapist ?? '-'}</td>
+                                    <td className="px-3 py-3">{i.qty}</td>
+                                    <td className="px-3 py-3 text-[#5F5F5F]">{rp(i.price)}</td>
+                                    <td className="px-3 py-3 text-[#2EAE74]">{i.discount > 0 ? `-${rp(i.discount)}` : <span className="text-[#8C8C8C]">-</span>}</td>
+                                    <td className="px-3 py-3 text-right font-semibold">{rp(i.net_amount)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    <div className="mt-3 text-[12px] text-[#8C8C8C]">Menampilkan 1-{items.length} dari {items.length} item</div>
+
+                    <div className="mt-6 grid grid-cols-2 gap-6">
+                        <div>
+                            <div className="text-[14px] font-semibold">Catatan</div>
+                            <div className="mt-2 min-h-[72px] rounded-2xl bg-[#F7F7F7] px-4 py-3 text-[13px] text-[#5F5F5F]">{sale.note ?? '-'}</div>
+                        </div>
+                        <div className="space-y-2 rounded-2xl bg-[#F7F7F7] p-5 text-[13px]">
+                            <div className="flex justify-between"><span>Subtotal</span><span>{rp(sale.subtotal)}</span></div>
+                            {sale.discount_total > 0 && <div className="flex justify-between text-[#2EAE74]"><span>{adaMember ? 'Diskon member' : 'Diskon'}</span><span>-{rp(sale.discount_total)}</span></div>}
+                            {pctSvc > 0 && <div className="flex justify-between"><span>Service charge {pctSvc}%{sale.price_mode === 'inclusive' && ' (termasuk)'}</span><span>{rp(sale.service_total)}</span></div>}
+                            {pctTax > 0 && <div className="flex justify-between"><span>Pajak {pctTax}%{sale.price_mode === 'inclusive' && ' (termasuk)'}</span><span>{rp(sale.tax_total)}</span></div>}
+                            <div className="flex items-center justify-between border-t border-[#E4E4E4] pt-3"><b className="text-[15px]">Total</b><b className="text-[24px]">{rp(sale.grand_total)}</b></div>
+                        </div>
+                    </div>
+                </section>
+
+                <aside className="space-y-5 rounded-3xl bg-white p-6">
+                    <div>
+                        <h2 className="text-[16px] font-semibold">Customer</h2>
+                        <div className="mt-2 rounded-2xl bg-[#F7F7F7] px-4 py-3">
+                            <div className="flex items-center gap-2 text-[15px] font-semibold">{customer?.name ?? 'Umum'}{customer?.member_id && <Badge tone="gold">Member</Badge>}</div>
+                            {poin && customer?.member_id && <div className="text-[12px] text-[#2EAE74]">Poin didapat +{num(poin.earned)} &middot; saldo sekarang {num(poin.balance)}</div>}
+                        </div>
+                    </div>
+                    <div>
+                        <h2 className="text-[16px] font-semibold">Pembayaran</h2>
+                        <div className="mt-2 space-y-2">
+                            {payments.map((p, i) => (
+                                <div key={i} className="flex items-center justify-between rounded-2xl border border-[#E4E4E4] px-4 py-3">
+                                    <div><div className="text-[14px] font-semibold">{p.name}</div>
+                                        <div className="text-[11px] text-[#8C8C8C]">{p.type === 'point' ? `${num(p.points_used)} poin` : p.type === 'cash' && p.tendered && p.tendered > p.amount ? `diterima ${rp(p.tendered)} · kembali ${rp(p.tendered - p.amount)}` : p.reference ?? ''}</div></div>
+                                    <b className="text-[15px]">{rp(p.amount)}</b>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                    {komisi.length > 0 && (
+                        <div>
+                            <h2 className="text-[16px] font-semibold">Komisi terapis</h2>
+                            <div className="mt-2 space-y-2">
+                                {komisi.map((k) => (
+                                    <div key={k.id} className="flex items-center justify-between rounded-2xl bg-[#F7F7F7] px-4 py-3">
+                                        <div><div className="text-[14px] font-semibold">{k.therapist}</div><div className="text-[11px] text-[#8C8C8C]">{k.item_name}</div></div>
+                                        <b className="text-[15px]">{rp(k.commission_amount)}</b>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                    <div>
+                        <h2 className="text-[16px] font-semibold">Riwayat</h2>
+                        <div className="mt-2 space-y-2 text-[13px]">{riwayat.map((r, i) => <div key={i} className="flex gap-4"><span className="w-10 text-[#8C8C8C]">{jamWib(r.at)}</span><span>{r.text}</span></div>)}</div>
+                    </div>
+                </aside>
+            </div>
+
+            {/* Struk thermal 80mm: tersembunyi di layar, satu-satunya yang tampil saat dicetak */}
+            <div id="struk" className="hidden font-mono text-[11px] leading-snug text-black">
+                <div className="text-center"><b className="text-[14px]">Kimaya Experience</b><div>{sale.branch}</div></div>
+                <div className="my-2 border-t border-dashed border-black" />
+                <div>{sale.invoice_no}</div><div>{tgl(sale.sold_at)}</div><div>Kasir: {sale.cashier}</div><div>Customer: {customer?.name ?? 'Umum'}</div>
+                <div className="my-2 border-t border-dashed border-black" />
+                {items.map((i) => (
+                    <div key={i.id} className="mb-1">
+                        <div>{i.item_name}{i.options.length > 0 && ` (${i.options.map((o) => o.product).join(', ')})`}</div>
+                        <div className="flex justify-between"><span>{i.qty} x {num(i.price)}</span><span>{num(i.price * i.qty)}</span></div>
+                        {i.discount > 0 && <div className="flex justify-between"><span>{LABEL_DISKON[i.discount_kind]}</span><span>-{num(i.discount)}</span></div>}
+                    </div>
+                ))}
+                <div className="my-2 border-t border-dashed border-black" />
+                <div className="flex justify-between"><span>Subtotal</span><span>{num(sale.subtotal)}</span></div>
+                {sale.discount_total > 0 && <div className="flex justify-between"><span>Diskon</span><span>-{num(sale.discount_total)}</span></div>}
+                {pctSvc > 0 && <div className="flex justify-between"><span>Service {pctSvc}%</span><span>{num(sale.service_total)}</span></div>}
+                {pctTax > 0 && <div className="flex justify-between"><span>Pajak {pctTax}%</span><span>{num(sale.tax_total)}</span></div>}
+                <div className="flex justify-between text-[13px] font-bold"><span>TOTAL</span><span>{num(sale.grand_total)}</span></div>
+                <div className="my-2 border-t border-dashed border-black" />
+                {payments.map((p, i) => <div key={i}><div className="flex justify-between"><span>{p.name}{p.type === 'point' && ` (${num(p.points_used)} poin)`}</span><span>{num(p.amount)}</span></div>{p.type === 'cash' && p.tendered && p.tendered > p.amount && <div className="flex justify-between"><span>Kembali</span><span>{num(p.tendered - p.amount)}</span></div>}</div>)}
+                {poin && customer?.member_id && <div className="mt-2">Poin +{num(poin.earned)} &middot; saldo {num(poin.balance)}</div>}
+                <div className="mt-3 text-center">Terima kasih</div>
+            </div>
+        </AppLayout>
+    );
+}

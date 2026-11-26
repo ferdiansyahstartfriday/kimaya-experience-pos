@@ -1,0 +1,338 @@
+import { router, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+import { Badge, Btn, Icon, inputCls } from '@/Components/ui';
+import AppLayout from '@/Layouts/AppLayout';
+import { hpTampil, num, rp, tglLokal } from '@/lib/format';
+import type { SharedProps } from '@/types';
+import { BukaShift, PilihLayanan, TutupShift } from './Modals';
+import { digit, jamWib, pesanPertama, postJson, uang, type Bayar, type Cust, type Disc, type Hasil, type Layanan, type Line, type Metode, type Props, type Varian } from './shared';
+
+const key = () => Math.random().toString(36).slice(2);
+const sel = 'h-10 w-full rounded-xl border border-[#E4E4E4] bg-white px-3 text-[13px] outline-none focus:border-pri';
+const hariIni = () => new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+
+export default function Kasir(props: Props) {
+    const { cabang, shift, layanan, produk, terapis, metode, diskon, member, poin, prefill } = props;
+    const { auth } = usePage<SharedProps>().props;
+
+    const [tab, setTab] = useState<'layanan' | 'produk' | 'magic'>('layanan');
+    const [kat, setKat] = useState('');
+    const [q, setQ] = useState('');
+    const [lines, setLines] = useState<Line[]>([]);
+    const [cust, setCust] = useState<Cust | null>(null);
+    const [trx, setTrx] = useState<Disc>({ kind: 'none' });
+    const [bayar, setBayar] = useState<Bayar[]>([]);
+    const [note, setNote] = useState('');
+    const [hasil, setHasil] = useState<Hasil | null>(null);
+    const [galat, setGalat] = useState('');
+    const [proses, setProses] = useState(false);
+    const [pilih, setPilih] = useState<Layanan | null>(null);
+    const [tutup, setTutup] = useState(false);
+    const [toast, setToast] = useState('');
+    const [cari, setCari] = useState('');
+    const [hasilCari, setHasilCari] = useState<{ id: number; name: string; phone: string | null; member_id: string | null }[]>([]);
+
+    const eligible = (id?: number) => !!id && member.varian.includes(id);
+    const adaMember = lines.some((l) => l.discount.kind === 'member');
+    const kategori = [...new Set(layanan.map((s) => s.kategori))];
+
+    // ---- diskon otomatis: member untuk layanan yang berhak; dicabut bila customer bukan member
+    const nilai = (l: Line, c: Cust | null): Line => {
+        const d = l.discount;
+        if (l.type !== 'service') return l;
+        if (d.kind === 'birthday' && !(c?.birthday && !c.birthday.claimed && l.variant_id === c.birthday.variantId)) return { ...l, discount: { kind: 'none' } };
+        if (d.kind === 'member' && !(c?.memberId && eligible(l.variant_id))) return { ...l, discount: { kind: 'none' } };
+        if (d.kind === 'none' && c?.memberId && eligible(l.variant_id)) return { ...l, discount: { kind: 'member' } };
+
+        return l;
+    };
+    const pasangCust = (c: Cust | null) => {
+        setCust(c);
+        setLines((ls) => ls.filter((l) => !(l.type === 'membership' && c?.memberId)).map((l) => nilai(l, c)));
+        if (!c?.memberId) setBayar((b) => b.filter((x) => x.type !== 'point'));
+    };
+    const ambilCust = (id: number) => fetch(`/kasir/customer/${id}`, { headers: { Accept: 'application/json' } }).then((r) => r.json() as Promise<Cust>);
+
+    const info = (t: string) => { setToast(t); setTimeout(() => setToast(''), 2500); };
+    const tambahLayanan = (s: Layanan, v: Varian, options: Line['options'], terapisId: number | null = null) => {
+        setLines((ls) => [...ls, nilai({ key: key(), type: 'service', service: s, variant_id: v.id, name: s.name, qty: 1, therapist_id: terapisId, options, discount: { kind: 'none' } }, cust)]);
+        info(`${s.name} (${v.durasi} menit) ditambahkan ke keranjang.`);
+    };
+    const klikLayanan = (s: Layanan) => (s.variants.length === 1 && !s.grup.length ? tambahLayanan(s, s.variants[0], []) : setPilih(s));
+    const tambahProduk = (id: number) => {
+        const p = produk.find((x) => x.id === id)!;
+        setLines((ls) => (ls.some((l) => l.product_id === id) ? ls.map((l) => (l.product_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'product', product_id: id, name: p.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' } }]));
+        info(`${p.name} ditambahkan ke keranjang.`);
+    };
+    const ubah = (k: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? nilai({ ...l, ...patch }, cust) : l)));
+
+    // ---- prefill dari Agenda (Bayar) atau Customer
+    useEffect(() => {
+        if (!prefill) return;
+        ambilCust(prefill.customer_id).then((c) => {
+            setCust(c);
+            setLines(prefill.items.flatMap((i) => {
+                const s = layanan.find((x) => x.variants.some((v) => v.id === i.variant_id));
+                if (!s) return [];
+                const opsi = i.options.map((o) => ({ ...o, label: s.grup.find((g) => g.id === o.group_id)?.produk.find((p) => p.id === o.product_id)?.name ?? '' }));
+
+                return [nilai({ key: key(), type: 'service', service: s, variant_id: i.variant_id, name: s.name, qty: 1, therapist_id: i.therapist_id, options: opsi, discount: { kind: 'none' } }, c)];
+            }));
+        });
+    }, []);
+
+    // ---- cari customer
+    useEffect(() => {
+        if (cari.trim().length < 2) { setHasilCari([]); return; }
+        const t = setTimeout(() => fetch(`/customer/cari?q=${encodeURIComponent(cari)}`, { headers: { Accept: 'application/json' } }).then((r) => r.json()).then(setHasilCari), 300);
+
+        return () => clearTimeout(t);
+    }, [cari]);
+
+    // ---- kiriman ke server (pratinjau dan simpan memakai bentuk yang sama)
+    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, product_id: l.product_id, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ group_id: o.group_id, product_id: o.product_id })), discount: l.discount }));
+    const body = () => ({
+        customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, note, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
+        payments: bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
+            method_id: b.method_id, amount: Number(b.amount), tendered: b.type === 'cash' && b.tendered ? Number(b.tendered) : undefined,
+            points: b.type === 'point' ? Math.round((Number(b.amount) / poin.redeem_value) * poin.redeem_step) : undefined,
+        })),
+    });
+    const sidik = JSON.stringify(body());
+    useEffect(() => {
+        if (!lines.length) { setHasil(null); setGalat(''); return; }
+        let batal = false;
+        const t = setTimeout(async () => {
+            const r = await postJson('/kasir/hitung', body());
+            const j = await r.json();
+            if (batal) return;
+            if (r.ok) { setHasil(j); setGalat(''); } else setGalat(pesanPertama(j.errors ?? { x: j.message }));
+        }, 250);
+
+        return () => { batal = true; clearTimeout(t); };
+    }, [sidik]);
+
+    const tambahBayar = (m: Metode) => {
+        const sisa = Math.max(0, hasil?.remaining ?? 0);
+        const maks = m.type === 'point' ? Math.floor(Math.min(sisa, Math.floor((cust?.points ?? 0) / poin.redeem_step) * poin.redeem_value) / poin.redeem_value) * poin.redeem_value : sisa;
+        setBayar((b) => [...b, { key: key(), method_id: m.id, type: m.type, name: m.name, amount: String(maks), tendered: '' }]);
+    };
+    const ubahBayar = (k: string, patch: Partial<Bayar>) => setBayar((b) => b.map((x) => (x.key === k ? { ...x, ...patch } : x)));
+
+    const kirim = () => {
+        setProses(true);
+        router.post('/kasir/bayar', body(), { onError: (e) => setGalat(pesanPertama(e)), onFinish: () => setProses(false) });
+    };
+    const bayarNanti = () => {
+        setProses(true);
+        router.post('/kasir/bayar-nanti', { customer_id: cust?.id ?? null, items: itemsBody }, { onError: (e) => setGalat(pesanPertama(e)), onFinish: () => setProses(false) });
+    };
+
+    // ---- pilihan dropdown diskon per baris
+    const opsiDiskon = (l: Line) => {
+        const lain = lines.some((x) => x.key !== l.key && x.discount.kind === 'member');
+        const ultah = cust?.birthday && !cust.birthday.claimed && l.type === 'service' && l.variant_id === cust.birthday.variantId && !lines.some((x) => x.key !== l.key && x.discount.kind === 'birthday');
+        const bebas = l.type !== 'membership' && !lain;
+
+        return [
+            { v: 'none', t: 'Tanpa diskon', off: false },
+            ...(cust?.memberId && l.type === 'service' && eligible(l.variant_id) ? [{ v: 'member', t: `Member ${member.percent}% (otomatis)`, off: false }] : []),
+            ...(ultah ? [{ v: 'birthday', t: 'Ulang tahun (gratis)', off: false }] : []),
+            ...diskon.map((d) => ({ v: `preset:${d.id}`, t: `${d.name} (${d.type === 'percent' ? `${d.value}%` : rp(d.value)})`, off: !bebas })),
+            { v: 'manual', t: 'Manual...', off: !bebas },
+        ];
+    };
+    const nilaiDiskon = (d: Disc) => (d.kind === 'preset' ? `preset:${d.type_id}` : d.kind);
+    const pilihDiskon = (v: string): Disc => (v.startsWith('preset:') ? { kind: 'preset', type_id: Number(v.slice(7)) } : v === 'manual' ? { kind: 'manual', mode: 'nominal', value: 0, reason: '' } : { kind: v as Disc['kind'] });
+    const diskonManual = (d: Disc, set: (d: Disc) => void) => (
+        <div className="mt-2 grid grid-cols-[88px_1fr] gap-2">
+            <select value={d.mode} onChange={(e) => set({ ...d, mode: e.target.value as 'percent' | 'nominal' })} className={sel}><option value="nominal">Rp</option><option value="percent">%</option></select>
+            <input inputMode="numeric" placeholder={d.mode === 'percent' ? 'Persen' : 'Nominal'} value={d.value ? num(d.value) : ''} onChange={(e) => set({ ...d, value: Number(digit(e.target.value)) })} className={sel} />
+            <input placeholder="Alasan diskon (wajib)" value={d.reason ?? ''} onChange={(e) => set({ ...d, reason: e.target.value })} className={`${sel} col-span-2`} />
+        </div>
+    );
+
+    // ---- katalog
+    const cocok = (n: string) => n.toLowerCase().includes(q.toLowerCase());
+    const jmlTerapisLengkap = lines.every((l) => l.type !== 'service' || l.therapist_id);
+    const bolehNanti = !!cust && lines.length > 0 && lines.every((l) => l.type === 'service') && jmlTerapisLengkap && !proses;
+    const bolehBayar = !!hasil && lines.length > 0 && hasil.problems.length === 0 && !galat && !proses;
+    const card = 'rounded-[20px] bg-white p-5 text-left shadow-[0_1px_2px_#0000000A] transition hover:ring-2 hover:ring-pri/40';
+
+    return (
+        <AppLayout
+            title="Kasir"
+            subtitle={`${cabang.name} · ${hariIni()}`}
+            action={shift && <button onClick={() => setTutup(true)} className="flex h-12 items-center gap-2 rounded-full bg-[#E3F6EC] px-5 text-[14px] text-[#2EAE74]"><span className="size-2 rounded-full bg-[#2EAE74]" />Shift aktif sejak {jamWib(shift.opened_at)}</button>}
+        >
+            <div className="grid grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
+                {/* ---------- katalog */}
+                <div>
+                    <div className="flex items-center gap-3">
+                        <div className="flex rounded-full bg-white p-1">
+                            {([['layanan', 'Layanan'], ['produk', 'Produk'], ['voucher', 'Voucher'], ['magic', 'Magic Card']] as const).map(([k, t]) => (
+                                <button key={k} disabled={k === 'voucher'} title={k === 'voucher' ? 'Segera' : undefined} onClick={() => k !== 'voucher' && setTab(k)} className={`h-10 rounded-full px-5 text-[14px] ${tab === k ? 'bg-pri font-semibold text-white' : 'text-[#2B2B2B]'} disabled:text-[#B5B5B5]`}>{t}</button>
+                            ))}
+                        </div>
+                        {tab === 'layanan' && <select value={kat} onChange={(e) => setKat(e.target.value)} className="h-12 rounded-full bg-white px-5 text-[14px] outline-none"><option value="">Semua kategori</option>{kategori.map((k) => <option key={k}>{k}</option>)}</select>}
+                        {tab !== 'magic' && <label className="flex h-12 flex-1 items-center gap-2 rounded-full bg-white px-5"><Icon name="search" className="size-5 text-[#8C8C8C]" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari..." className="w-full bg-transparent text-[14px] outline-none" /></label>}
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-3 gap-4">
+                        {tab === 'layanan' && layanan.filter((s) => (!kat || s.kategori === kat) && cocok(s.name)).map((s) => (
+                            <button key={s.id} onClick={() => klikLayanan(s)} className={card}>
+                                <div className="text-[17px] font-semibold">{s.name}</div>
+                                <span className="mt-1 inline-block rounded-full bg-[#F1F1F1] px-3 py-0.5 text-[12px] font-medium text-[#5F5F5F]">{s.kategori}</span>
+                                <div className="mt-4 text-[13px] text-[#5F5F5F]">{s.variants.length > 1 ? `${s.variants.length} varian · mulai ${rp(Math.min(...s.variants.map((v) => v.price)))}` : `${s.variants[0].durasi} menit · ${rp(s.variants[0].price)}`}</div>
+                                {s.grup.map((g) => <div key={g.id} className="text-[13px] text-pri">{g.produk.length} pilihan {g.name.toLowerCase()}</div>)}
+                            </button>
+                        ))}
+                        {tab === 'produk' && produk.filter((p) => cocok(p.name)).map((p) => (
+                            <button key={p.id} onClick={() => tambahProduk(p.id)} className={card}>
+                                <div className="text-[17px] font-semibold">{p.name}</div>
+                                <div className="mt-1 text-[12px] text-[#8C8C8C]">{p.sku}</div>
+                                <div className="mt-4 flex items-end justify-between text-[13px]"><b className="text-[15px]">{rp(p.price)}</b><span className={p.stok <= 0 ? 'text-[#E5483B]' : 'text-[#8C8C8C]'}>stok {num(p.stok)} {p.unit}</span></div>
+                            </button>
+                        ))}
+                        {tab === 'magic' && (
+                            <div className={`${card} col-span-2 hover:ring-0`}>
+                                <div className="text-[17px] font-semibold">Magic Card</div>
+                                <div className="mt-1 text-[13px] text-[#5F5F5F]">Diskon member {member.percent}% untuk layanan pilihan, kumpulkan poin, dan treatment gratis di bulan ulang tahun.</div>
+                                <div className="mt-4 flex items-center justify-between">
+                                    <b className="text-[18px]">{rp(member.price)}</b>
+                                    <Btn disabled={!cust || !!cust.memberId || !cust.lengkap || lines.some((l) => l.type === 'membership')} onClick={() => { setLines((ls) => [...ls, { key: key(), type: 'membership', name: 'Magic Card', qty: 1, therapist_id: null, options: [], discount: { kind: 'none' } }]); info('Magic Card ditambahkan ke keranjang.'); }}>Tambah ke keranjang</Btn>
+                                </div>
+                                <div className="mt-2 text-[12px] text-[#E5483B]">{!cust ? 'Pilih customer dulu di keranjang.' : cust.memberId ? `${cust.name} sudah menjadi member.` : !cust.lengkap ? 'Lengkapi nomor HP dan tanggal lahir di menu Customer dulu.' : ''}</div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {/* ---------- keranjang */}
+                <aside className="sticky top-8 flex h-[calc(100vh-8rem)] flex-col rounded-3xl bg-white p-4">
+                    {/* satu area gulir (customer, keranjang, total, pembayaran); tombol aksi tetap di bawah */}
+                    <div className="min-h-0 flex-1 overflow-auto">
+                    {cust ? (
+                        <div className="flex items-center justify-between rounded-2xl bg-[#F7F7F7] px-4 py-3">
+                            <div>
+                                <div className="flex items-center gap-2 text-[16px] font-semibold">{cust.name}{cust.memberId && <Badge tone="gold">Member</Badge>}</div>
+                                <div className="text-[12px] text-[#8C8C8C]">{hpTampil(cust.phone)}{cust.memberId && ` · ${cust.memberId} · ${num(cust.points)} poin`}</div>
+                            </div>
+                            <button onClick={() => pasangCust(null)} className="text-[#8C8C8C]"><Icon name="close" className="size-5" /></button>
+                        </div>
+                    ) : (
+                        <div className="relative">
+                            <label className="flex h-12 items-center gap-2 rounded-2xl bg-[#F7F7F7] px-4"><Icon name="search" className="size-5 text-[#8C8C8C]" /><input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari customer (nama atau HP), kosong = Umum" className="w-full bg-transparent text-[13px] outline-none" /></label>
+                            {hasilCari.length > 0 && (
+                                <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-2xl border border-[#E4E4E4] bg-white shadow-lg">
+                                    {hasilCari.map((c) => (
+                                        <button key={c.id} onClick={() => { ambilCust(c.id).then(pasangCust); setCari(''); setHasilCari([]); }} className="flex w-full items-center justify-between px-4 py-2.5 text-left text-[13px] hover:bg-[#F7F7F7]">
+                                            <span><b>{c.name}</b> <span className="text-[#8C8C8C]">{hpTampil(c.phone)}</span></span>{c.member_id && <Badge tone="gold">Member</Badge>}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    {cust?.birthday && !cust.birthday.claimed && <div className="mt-2 rounded-xl bg-[#FFF4D6] px-3 py-2 text-[12px] text-[#B7791F]">Benefit ulang tahun: {cust.birthday.treatment} gratis, berlaku s/d {tglLokal(cust.birthday.until)}.</div>}
+
+                    <div className="mt-3 space-y-3">
+                        {!lines.length && <div className="grid h-40 place-items-center text-center text-[13px] text-[#8C8C8C]">Keranjang kosong. Pilih layanan atau produk di kiri.</div>}
+                        {lines.map((l, i) => {
+                            const row = (label: string, el: React.ReactNode) => <div className="mt-2 grid grid-cols-[64px_1fr] items-center gap-2 text-[13px]"><span className="text-[#8C8C8C]">{label}</span>{el}</div>;
+                            const hr = hasil?.lines[i];
+
+                            return (
+                                <div key={l.key} className="rounded-2xl border border-[#E4E4E4] p-4">
+                                    <div className="flex items-start justify-between">
+                                        <div><div className="text-[15px] font-semibold"><span className="mr-2 text-[#8C8C8C]">{i + 1}.</span>{l.name}</div>{l.options.length > 0 && <div className="ml-6 text-[12px] text-[#8C8C8C]">{l.options.map((o) => o.label).join(', ')}</div>}</div>
+                                        <button onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="text-[#E5483B]"><Icon name="trash" className="size-5" /></button>
+                                    </div>
+                                    {l.type === 'service' && row('Durasi', <select value={l.variant_id} onChange={(e) => ubah(l.key, { variant_id: Number(e.target.value) })} className={sel}>{l.service!.variants.map((v) => <option key={v.id} value={v.id}>{v.durasi} menit - {rp(v.price)}</option>)}</select>)}
+                                    {l.type !== 'product' && row(l.type === 'membership' ? 'Penjual' : 'Terapis', <select value={l.therapist_id ?? ''} onChange={(e) => ubah(l.key, { therapist_id: e.target.value ? Number(e.target.value) : null })} className={sel}><option value="">{l.type === 'membership' ? 'Pilih penjual (opsional)' : 'Pilih terapis'}</option>{terapis.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>)}
+                                    {l.type !== 'membership' && row('Jumlah', (
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex h-10 items-center gap-4 rounded-xl border border-[#E4E4E4] px-3 text-[15px]">
+                                                <button onClick={() => ubah(l.key, { qty: Math.max(1, l.qty - 1) })} className="text-[18px]">&minus;</button><b>{l.qty}</b><button onClick={() => ubah(l.key, { qty: Math.min(99, l.qty + 1) })} className="text-[18px] text-pri">+</button>
+                                            </div>
+                                            <b className="text-[15px]">{hr ? rp(hr.gross) : ''}</b>
+                                        </div>
+                                    ))}
+                                    {l.type === 'membership' && row('Harga', <b className="text-right text-[15px]">{rp(member.price)}</b>)}
+                                    {l.type !== 'membership' && row('Diskon', (
+                                        <div>
+                                            <select value={nilaiDiskon(l.discount)} onChange={(e) => ubah(l.key, { discount: pilihDiskon(e.target.value) })} className={`${sel} ${l.discount.kind === 'member' || l.discount.kind === 'birthday' ? 'text-[#2EAE74]' : ''}`}>
+                                                {opsiDiskon(l).map((o) => <option key={o.v} value={o.v} disabled={o.off}>{o.t}</option>)}
+                                            </select>
+                                            {l.discount.kind === 'manual' && diskonManual(l.discount, (d) => ubah(l.key, { discount: d }))}
+                                        </div>
+                                    ))}
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    {/* ---------- total dan pembayaran */}
+                    <div className="mt-3 space-y-1 border-t border-[#EEE] pt-3 text-[13px]">
+                        {hasil && (
+                            <>
+                                <div className="flex justify-between"><span>Subtotal</span><span>{rp(hasil.subtotal)}</span></div>
+                                {hasil.discount_total > 0 && <div className="flex justify-between text-[#2EAE74]"><span>{adaMember ? 'Diskon member' : 'Diskon'}</span><span>-{rp(hasil.discount_total)}</span></div>}
+                                {hasil.service_percent > 0 && <div className="flex justify-between"><span>Service charge {Number(hasil.service_percent)}%{hasil.price_mode === 'inclusive' && ' (termasuk)'}</span><span>{rp(hasil.service_total)}</span></div>}
+                                {hasil.tax_percent > 0 && <div className="flex justify-between"><span>Pajak {Number(hasil.tax_percent)}%{hasil.price_mode === 'inclusive' && ' (termasuk)'}</span><span>{rp(hasil.tax_total)}</span></div>}
+                            </>
+                        )}
+                        <div className="flex items-center justify-between pt-1"><b className="text-[16px]">Total</b><b className="text-[24px]">{rp(hasil?.grand_total ?? 0)}</b></div>
+                        {!!hasil?.points_earned && <div className="text-right text-[12px] text-[#2EAE74]">Poin didapat +{num(hasil.points_earned)}</div>}
+
+                        {lines.length > 0 && (
+                            <div className="flex items-center gap-2 pt-2">
+                                <span className="w-24 shrink-0 text-[#8C8C8C]">Diskon transaksi</span>
+                                {adaMember
+                                    ? <div className="h-10 flex-1 rounded-xl bg-[#F1F1F1] px-3 py-2.5 text-[12px] text-[#8C8C8C]">Tidak bisa digabung diskon member</div>
+                                    : <select value={nilaiDiskon(trx)} onChange={(e) => setTrx(pilihDiskon(e.target.value))} className={sel}><option value="none">Tanpa diskon</option>{diskon.map((d) => <option key={d.id} value={`preset:${d.id}`}>{d.name} ({d.type === 'percent' ? `${d.value}%` : rp(d.value)})</option>)}<option value="manual">Manual...</option></select>}
+                            </div>
+                        )}
+                        {trx.kind === 'manual' && !adaMember && diskonManual(trx, setTrx)}
+
+                        <div className="flex flex-wrap gap-2 pt-2">
+                            {metode.map((m) => (
+                                <button key={m.id} disabled={bayar.some((b) => b.method_id === m.id) || (m.type === 'point' && !cust?.memberId) || !lines.length} onClick={() => tambahBayar(m)} className="h-9 rounded-full border border-[#DADADA] px-4 text-[13px] disabled:text-[#B5B5B5]">+ {m.name}</button>
+                            ))}
+                            <button disabled title="Segera" className="h-9 rounded-full border border-[#DADADA] px-4 text-[13px] text-[#B5B5B5]">+ Voucher</button>
+                        </div>
+
+                        {bayar.map((b) => (
+                            <div key={b.key} className="pt-1">
+                                <div className="flex items-center gap-2">
+                                    <span className="w-14 shrink-0">{b.name}</span>
+                                    <input inputMode="numeric" value={uang(b.amount) && `Rp ${uang(b.amount)}`} onChange={(e) => ubahBayar(b.key, { amount: digit(e.target.value) })} className={`${sel} flex-1`} />
+                                    {b.type === 'cash' && <input inputMode="numeric" placeholder="Uang diterima" value={b.tendered && `Rp ${uang(b.tendered)}`} onChange={(e) => ubahBayar(b.key, { tendered: digit(e.target.value) })} className={`${sel} flex-1`} />}
+                                    {b.type === 'point' && <span className="w-20 text-[12px] text-[#8C8C8C]">{num(Math.round((Number(b.amount) / poin.redeem_value) * poin.redeem_step))} poin</span>}
+                                    <button onClick={() => setBayar((x) => x.filter((y) => y.key !== b.key))} className="text-[#8C8C8C]"><Icon name="close" className="size-4" /></button>
+                                </div>
+                                {b.type === 'cash' && Number(b.tendered) > Number(b.amount) && <div className="text-right text-[12px] text-[#2EAE74]">kembali {rp(Number(b.tendered) - Number(b.amount))}</div>}
+                            </div>
+                        ))}
+
+                        {lines.length > 0 && (galat || hasil?.problems[0]
+                            ? <div className="pt-1 text-[12px] text-[#B7791F]">&bull; {galat || hasil?.problems[0]}</div>
+                            : <div className="pt-1 text-[13px] font-semibold text-[#2EAE74]">Pembayaran pas.</div>)}
+                        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Catatan (opsional)" className={`${inputCls} mt-2 !h-10 text-[13px]`} />
+                    </div>
+                    </div>
+                    {/* tombol aksi di luar area gulir supaya selalu terlihat */}
+                    <div className="mt-3 grid shrink-0 grid-cols-2 gap-3">
+                        <button disabled={!bolehNanti} onClick={bayarNanti} className="h-12 rounded-full border border-pri text-[14px] font-semibold leading-tight text-pri disabled:border-[#DADADA] disabled:text-[#B5B5B5]">Bayar nanti<div className="text-[10px] font-normal">(masuk Agenda)</div></button>
+                        <Btn disabled={!bolehBayar} onClick={kirim} className="!h-12">Bayar &amp; Simpan</Btn>
+                    </div>
+                </aside>
+            </div>
+
+            {pilih && <PilihLayanan layanan={pilih} onClose={() => setPilih(null)} onTambah={(v, o) => { tambahLayanan(pilih, v, o); setPilih(null); }} />}
+            {!shift && <BukaShift cabang={cabang.name} />}
+            {shift && tutup && <TutupShift shift={shift} kasir={auth.user!.name} cabang={cabang.name} onClose={() => setTutup(false)} />}
+            {toast && <div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#2EAE74] px-6 py-3 text-[14px] text-white shadow-lg">{toast}</div>}
+        </AppLayout>
+    );
+}

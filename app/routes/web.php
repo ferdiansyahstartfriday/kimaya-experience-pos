@@ -13,6 +13,7 @@ use App\Http\Controllers\Pengaturan\ResepController;
 use App\Http\Controllers\Pengaturan\TerapisController;
 use App\Http\Controllers\Pengaturan\WaController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\FakturController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\ProdukController;
 use Illuminate\Support\Facades\Route;
@@ -86,6 +87,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('akses:customer')->prefix('customer')->group(function () {
         Route::get('/', [CustomerController::class, 'index'])->name('customer');
         Route::get('cari', [CustomerController::class, 'cari']);
+        Route::get('faktur/{id}', [FakturController::class, 'show'])->whereNumber('id');
         Route::middleware('akses:customer_ubah')->group(function () {
             Route::get('cek-hp', [CustomerController::class, 'cekHp']);
             Route::post('/', [CustomerController::class, 'store']);

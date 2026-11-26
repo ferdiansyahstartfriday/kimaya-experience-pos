@@ -433,4 +433,21 @@ class KasirTest extends TestCase
         $this->post("/agenda/$id/maju")->assertStatus(422);
         $this->assertSame('in_progress', DB::table('appointments')->where('id', $id)->value('status'));
     }
+
+    // ---------- faktur
+
+    public function test_faktur_tampil_dan_cs_cabang_lain_mendapat_404(): void
+    {
+        $this->buka();
+        $this->bayarLayananTunai();
+        $id = DB::table('sales')->value('id');   // id autoincrement tidak selalu 1 saat seluruh suite berjalan
+
+        $this->get("/customer/faktur/$id")->assertOk()->assertInertia(fn ($page) => $page->component('Faktur/Show')
+            ->where('sale.invoice_no', 'KE-AAA-261126-0001')->has('items', 1)->has('payments', 1)->where('customer.name', 'Sari Test'));
+
+        $this->actingAs(User::factory()->create(['role' => 'cs', 'branch_id' => $this->b]));
+        $this->get("/customer/faktur/$id")->assertNotFound();
+        $this->actingAs(User::factory()->create(['role' => 'owner']));
+        $this->get("/customer/faktur/$id")->assertOk();
+    }
 }
