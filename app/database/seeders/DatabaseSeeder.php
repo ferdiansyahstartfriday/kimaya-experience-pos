@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use App\Support\Setting;
+use App\Support\Voucher;
 use Illuminate\Support\Facades\DB;
 
 // Data contoh untuk pengembangan lokal saja. Data asli diisi Admin lewat aplikasi.
@@ -210,6 +211,38 @@ class DatabaseSeeder extends Seeder
 
         // agenda contoh Surabaya, relatif terhadap hari ini (WIB) supaya kalender selalu terisi
         $this->agendaContoh($varian);
+        $this->voucherContoh();
+    }
+
+    // Template voucher contoh (sesuai desain 04) dan kode gratis untuk dicoba di Kasir dan Cek Voucher
+    private function voucherContoh(): void
+    {
+        $sby = DB::table('branches')->where('code', 'SBY')->value('id');
+        $mlg = DB::table('branches')->where('code', 'MLG')->value('id');
+        $svc = fn (string $n) => DB::table('services')->where('name', $n)->value('id');
+        $var = fn (string $n) => DB::table('service_variants')->where('name', $n)->value('id');
+        $admin = User::where('email', 'admin@kimaya.test')->value('id');
+
+        // nama, tipe, nilai, maks, harga jual, hari, [[layanan, varian|null]], [cabang]
+        foreach ([
+            ['Gift Voucher 200K', 'nominal', 200000, null, 200000, 90, [], []],
+            ['Gift Voucher 500K', 'nominal', 500000, null, 475000, 180, [], []],
+            ['Free Balinese 60', 'free_treatment', null, null, 225000, 60, [[$svc('Balinese Massage'), $var('Balinese 60')]], []],
+            ['Disc 20% Body Care', 'percent', 20, 100000, 50000, 60, [[$svc('Body Scrub'), null], [$svc('Signature Body Wrap'), null]], [$sby, $mlg]],
+            ['Kompensasi 100K', 'nominal', 100000, null, null, 30, [], []],
+        ] as [$nama, $tipe, $nilai, $maks, $harga, $hari, $layanan, $cabang]) {
+            $id = DB::table('voucher_templates')->insertGetId(['name' => $nama, 'type' => $tipe, 'value' => $nilai, 'max_discount' => $maks, 'sell_price' => $harga, 'validity_mode' => 'days', 'validity_days' => $hari,
+                'all_branches' => ! $cabang, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            foreach ($layanan as [$s, $v]) {
+                DB::table('voucher_template_services')->insert(['template_id' => $id, 'service_id' => $s, 'variant_id' => $v]);
+            }
+            foreach ($cabang as $c) {
+                DB::table('voucher_template_branches')->insert(['template_id' => $id, 'branch_id' => $c]);
+            }
+            if ($harga === null) {
+                Voucher::terbit($id, 2, ['source' => 'free', 'user_id' => $admin, 'recipient_name' => 'Hendra Saputra', 'recipient_phone' => '6285711002299', 'reason' => 'Kompensasi keterlambatan']);
+            }
+        }
     }
 
     // [hari (0 = hari ini, 1 = besok), jam, customer, status, sumber, [[varian, terapis]], pengingat terkirim (jam WIB atau null)]

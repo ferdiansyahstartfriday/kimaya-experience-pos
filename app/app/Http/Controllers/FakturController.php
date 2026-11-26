@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Support\Audit;
+use App\Support\Voucher;
+use App\Support\Wa;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +25,14 @@ class FakturController extends Controller
         }
         $bayar = DB::select('SELECT p.amount, p.tendered, p.points_used, p.reference, m.name, m.type FROM sale_payments p JOIN payment_methods m ON m.id = p.payment_method_id WHERE p.sale_id = ? ORDER BY p.id', [$id]);
         $cust = $s->customer_id ? DB::selectOne('SELECT id, name, member_id, member_sale_id FROM customers WHERE id = ?', [$s->customer_id]) : null;
+        // kode voucher yang terbit dari faktur ini (untuk struk, QR, dan Kirim WA ke pembeli)
+        $hp = $s->customer_id ? DB::table('customers')->where('id', $s->customer_id)->value('phone') : null;
+        $kodeJual = array_map(function ($c) use ($cust, $hp) {
+            $t = json_decode($c->terms, true);
+
+            return ['code' => $c->code, 'name' => $c->name, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => Voucher::cabangTeks($t), 'state' => Voucher::status($c),
+                'wa' => Wa::url($hp, Wa::pesan('voucher', ['nama' => $cust->name ?? 'Customer', 'kode' => $c->code, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => Voucher::cabangTeks($t)]))];
+        }, DB::select('SELECT code, name, terms, status, expires_on FROM voucher_codes WHERE sale_id = ? ORDER BY id', [$id]));
         $ledger = DB::select('SELECT type, points, created_at FROM point_ledger WHERE sale_id = ? ORDER BY id', [$id]);
 
         // Riwayat: dibuat, poin masuk/keluar, member baru, agenda selesai (void dan refund menyusul di Persetujuan)
@@ -53,7 +63,7 @@ class FakturController extends Controller
             'sale' => $s, 'items' => $items, 'payments' => $bayar, 'customer' => $cust,
             'poin' => $cust ? ['earned' => (int) array_sum(array_map(fn ($l) => $l->type === 'earn' ? $l->points : 0, $ledger)), 'balance' => (int) DB::selectOne('SELECT COALESCE(SUM(points), 0) AS s FROM point_ledger WHERE customer_id = ?', [$cust->id])->s] : null,
             'komisi' => array_values(array_filter($items, fn ($i) => $i->therapist && $i->commission_amount > 0)),
-            'riwayat' => $riwayat,
+            'riwayat' => $riwayat, 'vouchers' => $kodeJual,
             'pengajuan' => $pengajuan ? end($pengajuan) : null,   // pengajuan terakhir menentukan tombol di layar
         ]);
     }

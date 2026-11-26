@@ -1,0 +1,256 @@
+<?php
+
+namespace App\Support;
+
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+// Semua aturan voucher di satu tempat: menerbitkan kode, memeriksa kode di kasir, menghitung potongan, mengembalikan saat void.
+// Kode menyimpan salinan syarat template saat terbit (voucher_codes.terms), jadi aturan yang dipakai selalu aturan saat kode dibuat.
+class Voucher
+{
+    // Tanpa 0/O dan 1/I supaya aman dibaca dan diketik dari struk
+    private const HURUF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    private const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+    public static function hariIni(): string
+    {
+        return now(Jadwal::TZ)->toDateString();
+    }
+
+    // "2026-11-24" atau datetime UTC -> "24 Nov 2026"; $utc true bila nilai berupa waktu UTC dari DB
+    public static function tgl(?string $v, bool $utc = false): string
+    {
+        if (! $v) {
+            return '-';
+        }
+        $c = $utc ? Carbon::parse($v, 'UTC')->setTimezone(Jadwal::TZ) : Carbon::parse($v);
+
+        return $c->format('j').' '.self::BULAN[$c->month - 1].' '.$c->year;
+    }
+
+    // Kode dari scanner/ketikan bisa tanpa strip atau huruf kecil: kembalikan bentuk baku KEV-XXXX-XXXX
+    public static function normal(?string $kode): string
+    {
+        $k = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $kode));
+
+        return strlen($k) === 11 && str_starts_with($k, 'KEV') ? 'KEV-'.substr($k, 3, 4).'-'.substr($k, 7, 4) : $k;
+    }
+
+    public static function status(object $c): string
+    {
+        return $c->status === 'active' && $c->expires_on < self::hariIni() ? 'expired' : $c->status;
+    }
+
+    // Kunci baris kode yang akan dipakai (FOR UPDATE) sebelum dihitung, supaya satu kode tidak dipakai dua kasir sekaligus
+    public static function kunci(array $payments): void
+    {
+        $kode = array_values(array_filter(array_map(fn ($p) => self::normal($p['code'] ?? ''), $payments)));
+        if ($kode) {
+            DB::select('SELECT id FROM voucher_codes WHERE code IN ('.implode(',', array_fill(0, count($kode), '?')).') FOR UPDATE', $kode);
+        }
+    }
+
+    // ---------------------------------------------------------------- template dan penerbitan
+
+    // Salinan syarat template: type, value, max_discount, min_transaction, branch_ids (null = semua), services (null = semua)
+    public static function syarat(object $t): array
+    {
+        $svc = null;
+        if ($rows = DB::select('SELECT service_id, variant_id FROM voucher_template_services WHERE template_id = ?', [$t->id])) {
+            $svc = [];
+            foreach ($rows as $r) {
+                $svc[$r->service_id] ??= ['service_id' => (int) $r->service_id, 'variant_ids' => []];
+                if ($r->variant_id === null || $svc[$r->service_id]['variant_ids'] === null) {
+                    $svc[$r->service_id]['variant_ids'] = null;   // semua varian
+                } else {
+                    $svc[$r->service_id]['variant_ids'][] = (int) $r->variant_id;
+                }
+            }
+            $svc = array_values($svc);
+        }
+
+        return [
+            'type' => $t->type, 'value' => $t->value === null ? null : (int) $t->value, 'max_discount' => $t->max_discount === null ? null : (int) $t->max_discount,
+            'min_transaction' => $t->min_transaction === null ? null : (int) $t->min_transaction,
+            'branch_ids' => $t->all_branches ? null : array_map('intval', array_column(DB::select('SELECT branch_id FROM voucher_template_branches WHERE template_id = ?', [$t->id]), 'branch_id')),
+            'services' => $svc,
+        ];
+    }
+
+    // Terbitkan $qty kode dari template. $o: source (sold|free), user_id, sale_id, customer_id, recipient_name, recipient_phone, reason.
+    // Dipanggil di dalam transaksi pemanggil. Mengembalikan daftar kode.
+    public static function terbit(int $templateId, int $qty, array $o): array
+    {
+        $t = DB::selectOne('SELECT * FROM voucher_templates WHERE id = ? AND is_active = 1', [$templateId]);
+        if (! $t) {
+            throw ValidationException::withMessages(['template_id' => 'Template voucher tidak aktif.']);
+        }
+        $hari = self::hariIni();
+        $berlaku = $t->validity_mode === 'days' ? Carbon::parse($hari)->addDays((int) $t->validity_days)->toDateString() : $t->valid_until;
+        if ($berlaku < $hari) {
+            throw ValidationException::withMessages(['template_id' => 'Masa berlaku template ini sudah lewat.']);
+        }
+        $terms = json_encode(self::syarat($t));
+        $out = [];
+        for ($i = 0; $i < $qty; $i++) {
+            do {
+                $kode = 'KEV-'.self::acak(4).'-'.self::acak(4);
+            } while (DB::selectOne('SELECT 1 AS x FROM voucher_codes WHERE code = ?', [$kode]));
+            DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, expires_on, status, source, sale_id, customer_id, recipient_name, recipient_phone, reason, issued_by, issued_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, \'active\', ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
+                $t->id, $kode, $t->name, $terms, $o['source'] === 'sold' ? (int) $t->sell_price : 0, $berlaku, $o['source'], $o['sale_id'] ?? null, $o['customer_id'] ?? null,
+                $o['recipient_name'] ?? null, $o['recipient_phone'] ?? null, $o['reason'] ?? null, $o['user_id'], now()->toDateTimeString(),
+            ]);
+            $out[] = $kode;
+        }
+
+        return $out;
+    }
+
+    private static function acak(int $n): string
+    {
+        $s = '';
+        for ($i = 0; $i < $n; $i++) {
+            $s .= self::HURUF[random_int(0, strlen(self::HURUF) - 1)];
+        }
+
+        return $s;
+    }
+
+    // "Semua layanan" atau "Balinese Massage 60, Body Scrub" (durasi hanya bila varian dibatasi)
+    public static function layananTeks(?array $services): string
+    {
+        if ($services === null) {
+            return 'Semua layanan';
+        }
+
+        return implode(', ', array_map(function ($s) {
+            $nama = DB::table('services')->where('id', $s['service_id'])->value('name');
+            if ($s['variant_ids'] === null) {
+                return $nama;
+            }
+            $durasi = DB::table('service_variants')->whereIn('id', $s['variant_ids'])->orderBy('duration_min')->pluck('duration_min')->all();
+
+            return $nama.' '.implode('/', $durasi);
+        }, $services));
+    }
+
+    // "90 hari" atau "s/d 31 Des 2026"
+    public static function masaTeks(object $t): string
+    {
+        return $t->validity_mode === 'days' ? "{$t->validity_days} hari" : 's/d '.self::tgl($t->valid_until);
+    }
+
+    // "Semua cabang" atau nama-nama cabang; untuk pesan WA dan tampilan
+    public static function cabangTeks(array $terms): string
+    {
+        if ($terms['branch_ids'] === null) {
+            return 'semua cabang';
+        }
+
+        return $terms['branch_ids'] ? implode(', ', array_column(DB::select('SELECT name FROM branches WHERE id IN ('.implode(',', array_map('intval', $terms['branch_ids'])).') ORDER BY name'), 'name')) : '-';
+    }
+
+    // ---------------------------------------------------------------- pemakaian di kasir
+
+    // Memeriksa $kode untuk transaksi di $cabang dengan baris $lines (hasil Penjualan::baris, sudah berdiskon).
+    // $batas = sisa tagihan yang boleh dibayar voucher; $nilaiBarang = total baris selain penjualan voucher (untuk minimal transaksi).
+    // Mengembalikan info untuk layar; 'error' terisi bila ditolak, 'amount' = potongan, 'id' = voucher_codes.id.
+    public static function cek(string $kode, int $cabang, array $lines, int $batas, int $nilaiBarang): array
+    {
+        $c = DB::selectOne('SELECT * FROM voucher_codes WHERE code = ?', [$kode]);
+        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'error' => null];
+        if (! $c) {
+            return [...$info, 'error' => 'Kode voucher tidak ditemukan.'];
+        }
+        $t = json_decode($c->terms, true);
+        $info = [...$info, 'id' => (int) $c->id, 'name' => $c->name, 'type' => $t['type'], 'value' => $t['value'], 'expires_on' => $c->expires_on];
+        $tolak = fn (string $e) => [...$info, 'error' => $e];
+
+        if ($c->status === 'used') {
+            $s = DB::selectOne('SELECT s.invoice_no, b.name AS branch FROM sales s JOIN branches b ON b.id = s.branch_id WHERE s.id = ?', [$c->used_sale_id]);
+
+            return $tolak('Sudah dipakai '.self::tgl($c->used_at, true).($s ? " di {$s->branch}\nInvoice {$s->invoice_no}" : '').'.');
+        }
+        if ($c->status === 'cancelled') {
+            return $tolak('Kode ini sudah dibatalkan'.($c->cancel_reason ? ": {$c->cancel_reason}" : '').'.');
+        }
+        if ($c->expires_on < self::hariIni()) {
+            return $tolak('Sudah kedaluwarsa pada '.self::tgl($c->expires_on).'.');
+        }
+        if ($t['branch_ids'] !== null && ! in_array($cabang, $t['branch_ids'], true)) {
+            return $tolak('Voucher ini tidak berlaku di cabang ini. Berlaku di: '.self::cabangTeks($t).'.');
+        }
+        if ($t['min_transaction'] && $nilaiBarang < $t['min_transaction']) {
+            return $tolak('Minimal transaksi Rp '.number_format($t['min_transaction'], 0, ',', '.').'.');
+        }
+
+        $layanan = array_filter($lines, fn ($l) => $l['type'] === 'service');
+        $berlaku = $t['services'] === null ? $layanan : array_filter($layanan, fn ($l) => self::cocok($t['services'], $l));
+        if ($t['services'] !== null && ! $berlaku) {
+            return $tolak('Tidak ada layanan di keranjang yang berlaku untuk voucher ini.');
+        }
+        $net = fn (array $ls) => array_sum(array_column($ls, 'net'));
+
+        if ($t['type'] === 'nominal') {
+            // dibatasi total layanan berlaku bila voucher dibatasi treatment
+            $potong = min($t['value'], $t['services'] === null ? $batas : min($batas, $net($berlaku)));
+            $info['hangus'] = max(0, $t['value'] - $potong);
+        } elseif ($t['type'] === 'percent') {
+            if (! $berlaku) {
+                return $tolak('Voucher persen hanya untuk layanan; keranjang belum punya layanan.');
+            }
+            $potong = (int) round($net($berlaku) * $t['value'] / 100);
+            if ($t['max_discount']) {
+                $potong = min($potong, $t['max_discount']);
+            }
+            $potong = min($potong, $batas);
+        } else {
+            // gratis treatment: harga 1 unit layanan berlaku (yang termahal bila ada beberapa)
+            $potong = min($batas, max(array_map(fn ($l) => (int) round($l['net'] / $l['qty']), $berlaku)));
+        }
+        $info['amount'] = max(0, (int) $potong);
+        if ($info['amount'] < 1) {
+            return $tolak('Voucher ini tidak memberi potongan untuk keranjang saat ini.');
+        }
+
+        return $info;
+    }
+
+    // Baris layanan $l masuk daftar layanan/varian berlaku?
+    private static function cocok(array $services, array $l): bool
+    {
+        foreach ($services as $s) {
+            if ($s['service_id'] === (int) $l['service_id'] && ($s['variant_ids'] === null || in_array((int) $l['item_id'], $s['variant_ids'], true))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // ---------------------------------------------------------------- void
+
+    // Void faktur: kode yang dipakai kembali aktif, kode yang dijual (belum dipakai) dibatalkan.
+    public static function balikkan(int $saleId, int $userId, string $invoice): void
+    {
+        DB::update("UPDATE voucher_codes SET status = 'active', used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE used_sale_id = ? AND status = 'used'", [$saleId]);
+        DB::update("UPDATE voucher_codes SET status = 'cancelled', cancelled_by = ?, cancelled_at = NOW(), cancel_reason = ?, updated_at = NOW() WHERE sale_id = ? AND status = 'active'", [$userId, "Void $invoice", $saleId]);
+    }
+
+    // Kalimat dampak void untuk layar persetujuan
+    public static function dampak(int $saleId): array
+    {
+        $out = [];
+        foreach (DB::select("SELECT code, expires_on FROM voucher_codes WHERE used_sale_id = ? AND status = 'used'", [$saleId]) as $c) {
+            $out[] = $c->expires_on < self::hariIni() ? "Voucher {$c->code} dikembalikan, tapi sudah kedaluwarsa sehingga tidak bisa dipakai lagi" : "Voucher {$c->code} yang dipakai kembali aktif";
+        }
+        foreach (DB::select('SELECT code, status FROM voucher_codes WHERE sale_id = ? ORDER BY id', [$saleId]) as $c) {
+            $out[] = $c->status === 'active' ? "Voucher {$c->code} yang dijual dibatalkan" : "Voucher {$c->code} yang dijual sudah ".($c->status === 'used' ? 'dipakai' : 'dibatalkan').', tidak ikut berubah';
+        }
+
+        return $out;
+    }
+}

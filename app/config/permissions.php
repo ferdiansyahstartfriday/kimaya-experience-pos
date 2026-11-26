@@ -41,5 +41,7 @@ return [
         'agenda_ubah' => ['cs', 'admin'],    // buat/ubah agenda, atur libur terapis; Owner hanya lihat
         'sale_ajukan' => ['cs', 'admin'],    // ajukan void/refund dari detail faktur (CS hanya di cabangnya)
         'sale_putuskan' => ['admin', 'owner'], // setujui/tolak void & refund, tandai refund selesai
+        'voucher_lihat' => ['admin', 'owner'],  // tab Template dan Kode voucher; CS hanya Cek Voucher
+        'voucher_kelola' => ['admin'],          // template, terbit gratis, batalkan kode
     ],
 ];

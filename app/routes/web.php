@@ -17,6 +17,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\FakturController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\ProdukController;
+use App\Http\Controllers\VoucherController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -132,6 +133,25 @@ Route::middleware('auth')->group(function () {
         Route::post('cabang', [KasirController::class, 'pilihCabang']);
     });
 
+    // ---- Voucher: Cek Voucher semua role; Template dan Kode = Admin (kelola) + Owner (lihat)
+    Route::middleware('akses:voucher')->prefix('voucher')->group(function () {
+        Route::get('/', [VoucherController::class, 'index'])->name('voucher');
+        Route::get('cek', [VoucherController::class, 'cek']);
+        Route::middleware('akses:voucher_lihat')->group(function () {
+            Route::get('template', [VoucherController::class, 'template']);
+            Route::get('kode', [VoucherController::class, 'kode']);
+        });
+        Route::middleware('akses:voucher_kelola')->group(function () {
+            Route::get('template/baru', [VoucherController::class, 'form']);
+            Route::get('template/{id}', [VoucherController::class, 'form'])->whereNumber('id');
+            Route::post('template', [VoucherController::class, 'store']);
+            Route::put('template/{id}', [VoucherController::class, 'update'])->whereNumber('id');
+            Route::delete('template/{id}', [VoucherController::class, 'destroy'])->whereNumber('id');
+            Route::post('terbitkan', [VoucherController::class, 'terbitkan']);
+            Route::post('kode/{id}/batal', [VoucherController::class, 'batal'])->whereNumber('id');
+        });
+    });
+
     // ---- Produk: lihat = CS + Admin + Owner; restock = CS (cabangnya) + Admin; kelola produk = Admin
     Route::middleware('akses:produk')->prefix('produk')->group(function () {
         Route::get('/', [ProdukController::class, 'index'])->name('produk');
@@ -154,7 +174,7 @@ Route::middleware('auth')->group(function () {
 
     // ---- Menu utama yang belum dibangun: halaman 'Segera'
     foreach (config('permissions.menus') as $key => $menu) {
-        if (! in_array($key, ['pengaturan', 'produk', 'customer', 'agenda', 'kasir'], true)) {
+        if (! in_array($key, ['pengaturan', 'produk', 'customer', 'agenda', 'kasir', 'voucher'], true)) {
             Route::get($menu['path'], fn () => Inertia::render('Segera', ['title' => $menu['label']]))
                 ->middleware("akses:$key")->name($key);
         }

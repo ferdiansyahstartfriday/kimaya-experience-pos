@@ -1,8 +1,10 @@
 import { router } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import ScanKode from '@/Components/ScanKode';
 import { Badge, Btn, Icon, inputCls } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { hpTampil, num, rp, tglLokal } from '@/lib/format';
+import { nilaiTeks, TIPE } from '../Voucher/shared';
 import { PilihCabang, PilihLayanan } from './Modals';
 import { digit, pesanPertama, postJson, uang, type Bayar, type Cust, type Disc, type Hasil, type Layanan, type Line, type Metode, type Props, type Varian } from './shared';
 
@@ -11,9 +13,12 @@ const sel = 'h-10 w-full rounded-xl border border-[#E4E4E4] bg-white px-3 text-[
 const hariIni = () => new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Kasir(props: Props) {
-    const { cabang, branches, layanan, produk, terapis, metode, diskon, member, poin, prefill } = props;
+    const { cabang, branches, layanan, produk, terapis, metode, diskon, member, poin, voucher, metodeVoucher, prefill } = props;
 
-    const [tab, setTab] = useState<'layanan' | 'produk' | 'magic'>('layanan');
+    const [tab, setTab] = useState<'layanan' | 'produk' | 'voucher' | 'magic'>('layanan');
+    const [vch, setVch] = useState<{ code: string } | null>(null);   // baris kode voucher di pembayaran (maks satu)
+    const [scan, setScan] = useState(false);
+    const kotakVoucher = useRef<HTMLDivElement>(null);
     const [kat, setKat] = useState('');
     const [q, setQ] = useState('');
     const [lines, setLines] = useState<Line[]>([]);
@@ -22,6 +27,8 @@ export default function Kasir(props: Props) {
     const [bayar, setBayar] = useState<Bayar[]>([]);
     const [note, setNote] = useState('');
     const [hasil, setHasil] = useState<Hasil | null>(null);
+    // hasil cek kode muncul di bawah area gulir: gulirkan supaya kasir langsung melihatnya
+    useEffect(() => { kotakVoucher.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [hasil?.voucher?.code, hasil?.voucher?.error, hasil?.voucher?.amount]);
     const [galat, setGalat] = useState('');
     const [proses, setProses] = useState(false);
     const [pilih, setPilih] = useState<Layanan | null>(null);
@@ -61,6 +68,11 @@ export default function Kasir(props: Props) {
         setLines((ls) => (ls.some((l) => l.product_id === id) ? ls.map((l) => (l.product_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'product', product_id: id, name: p.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' } }]));
         info(`${p.name} ditambahkan ke keranjang.`);
     };
+    const tambahVoucher = (id: number) => {
+        const v = voucher.find((x) => x.id === id)!;
+        setLines((ls) => (ls.some((l) => l.voucher_id === id) ? ls.map((l) => (l.voucher_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'voucher', voucher_id: id, name: v.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' } }]));
+        info(`${v.name} ditambahkan ke keranjang.`);
+    };
     const ubah = (k: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? nilai({ ...l, ...patch }, cust) : l)));
 
     // ---- prefill dari Agenda (Bayar) atau Customer
@@ -87,13 +99,13 @@ export default function Kasir(props: Props) {
     }, [cari]);
 
     // ---- kiriman ke server (pratinjau dan simpan memakai bentuk yang sama)
-    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, product_id: l.product_id, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ group_id: o.group_id, product_id: o.product_id })), discount: l.discount }));
+    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, product_id: l.product_id, voucher_id: l.voucher_id, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ group_id: o.group_id, product_id: o.product_id })), discount: l.discount }));
     const body = () => ({
         customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, note, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
-        payments: bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
+        payments: [...(vch?.code.trim() && metodeVoucher ? [{ method_id: metodeVoucher, code: vch.code }] : []), ...bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
             method_id: b.method_id, amount: Number(b.amount), tendered: b.type === 'cash' && b.tendered ? Number(b.tendered) : undefined,
             points: b.type === 'point' ? Math.round((Number(b.amount) / poin.redeem_value) * poin.redeem_step) : undefined,
-        })),
+        }))],
     });
     const sidik = JSON.stringify(body());
     useEffect(() => {
@@ -168,11 +180,11 @@ export default function Kasir(props: Props) {
                     <div className="flex items-center gap-3">
                         <div className="flex rounded-full bg-white p-1">
                             {([['layanan', 'Layanan'], ['produk', 'Produk'], ['voucher', 'Voucher'], ['magic', 'Magic Card']] as const).map(([k, t]) => (
-                                <button key={k} disabled={k === 'voucher'} title={k === 'voucher' ? 'Segera' : undefined} onClick={() => k !== 'voucher' && setTab(k)} className={`h-10 rounded-full px-5 text-[14px] ${tab === k ? 'bg-pri font-semibold text-white' : 'text-[#2B2B2B]'} disabled:text-[#B5B5B5]`}>{t}</button>
+                                <button key={k} onClick={() => setTab(k)} className={`h-10 rounded-full px-5 text-[14px] ${tab === k ? 'bg-pri font-semibold text-white' : 'text-[#2B2B2B]'}`}>{t}</button>
                             ))}
                         </div>
                         {tab === 'layanan' && <select value={kat} onChange={(e) => setKat(e.target.value)} className="h-12 rounded-full bg-white px-5 text-[14px] outline-none"><option value="">Semua kategori</option>{kategori.map((k) => <option key={k}>{k}</option>)}</select>}
-                        {tab !== 'magic' && <label className="flex h-12 flex-1 items-center gap-2 rounded-full bg-white px-5"><Icon name="search" className="size-5 text-[#8C8C8C]" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari..." className="w-full bg-transparent text-[14px] outline-none" /></label>}
+                        {tab !== 'magic' && tab !== 'voucher' && <label className="flex h-12 flex-1 items-center gap-2 rounded-full bg-white px-5"><Icon name="search" className="size-5 text-[#8C8C8C]" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari..." className="w-full bg-transparent text-[14px] outline-none" /></label>}
                     </div>
 
                     <div className="mt-4 grid grid-cols-3 gap-4">
@@ -191,6 +203,15 @@ export default function Kasir(props: Props) {
                                 <div className="mt-4 flex items-end justify-between text-[13px]"><b className="text-[15px]">{rp(p.price)}</b><span className={p.stok <= 0 ? 'text-[#E5483B]' : 'text-[#8C8C8C]'}>stok {num(p.stok)} {p.unit}</span></div>
                             </button>
                         ))}
+                        {tab === 'voucher' && voucher.map((v) => (
+                            <button key={v.id} onClick={() => tambahVoucher(v.id)} className={card}>
+                                <div className="text-[17px] font-semibold">{v.name}</div>
+                                <span className={`mt-1 inline-block rounded-full px-3 py-0.5 text-[12px] font-medium ${v.type === 'nominal' ? 'bg-pri-tint text-pri' : v.type === 'percent' ? 'bg-[#FFF4D6] text-[#B7791F]' : 'bg-[#E3F6EC] text-[#2EAE74]'}`}>{TIPE[v.type][0]}{v.type !== 'free_treatment' && ` ${nilaiTeks(v.type, v.value, v.max_discount)}`}</span>
+                                <div className="mt-3 text-[13px] text-[#5F5F5F]">{v.layanan} &middot; berlaku {v.masa}</div>
+                                <div className="mt-2 text-[15px] font-bold">{rp(v.price)}</div>
+                            </button>
+                        ))}
+                        {tab === 'voucher' && !voucher.length && <div className="col-span-3 grid h-40 place-items-center text-[13px] text-[#8C8C8C]">Belum ada voucher yang dijual di cabang ini.</div>}
                         {tab === 'magic' && (
                             <div className={`${card} col-span-2 hover:ring-0`}>
                                 <div className="text-[17px] font-semibold">Magic Card</div>
@@ -246,7 +267,7 @@ export default function Kasir(props: Props) {
                                         <button onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="text-[#E5483B]"><Icon name="trash" className="size-5" /></button>
                                     </div>
                                     {l.type === 'service' && row('Durasi', <select value={l.variant_id} onChange={(e) => ubah(l.key, { variant_id: Number(e.target.value) })} className={sel}>{l.service!.variants.map((v) => <option key={v.id} value={v.id}>{v.durasi} menit - {rp(v.price)}</option>)}</select>)}
-                                    {l.type !== 'product' && row(l.type === 'membership' ? 'Penjual' : 'Terapis', <select value={l.therapist_id ?? ''} onChange={(e) => ubah(l.key, { therapist_id: e.target.value ? Number(e.target.value) : null })} className={sel}><option value="">{l.type === 'membership' ? 'Pilih penjual (opsional)' : 'Pilih terapis'}</option>{terapis.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>)}
+                                    {(l.type === 'service' || l.type === 'membership') && row(l.type === 'membership' ? 'Penjual' : 'Terapis', <select value={l.therapist_id ?? ''} onChange={(e) => ubah(l.key, { therapist_id: e.target.value ? Number(e.target.value) : null })} className={sel}><option value="">{l.type === 'membership' ? 'Pilih penjual (opsional)' : 'Pilih terapis'}</option>{terapis.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>)}
                                     {l.type !== 'membership' && row('Jumlah', (
                                         <div className="flex items-center justify-between">
                                             <div className="flex h-10 items-center gap-4 rounded-xl border border-[#E4E4E4] px-3 text-[15px]">
@@ -256,7 +277,7 @@ export default function Kasir(props: Props) {
                                         </div>
                                     ))}
                                     {l.type === 'membership' && row('Harga', <b className="text-right text-[15px]">{rp(member.price)}</b>)}
-                                    {l.type !== 'membership' && row('Diskon', (
+                                    {(l.type === 'service' || l.type === 'product') && row('Diskon', (
                                         <div>
                                             <select value={nilaiDiskon(l.discount)} onChange={(e) => ubah(l.key, { discount: pilihDiskon(e.target.value) })} className={`${sel} ${l.discount.kind === 'member' || l.discount.kind === 'birthday' ? 'text-[#2EAE74]' : ''}`}>
                                                 {opsiDiskon(l).map((o) => <option key={o.v} value={o.v} disabled={o.off}>{o.t}</option>)}
@@ -296,8 +317,29 @@ export default function Kasir(props: Props) {
                             {metode.map((m) => (
                                 <button key={m.id} disabled={bayar.some((b) => b.method_id === m.id) || (m.type === 'point' && !cust?.memberId) || !lines.length} onClick={() => tambahBayar(m)} className="h-9 rounded-full border border-[#DADADA] px-4 text-[13px] disabled:text-[#B5B5B5]">+ {m.name}</button>
                             ))}
-                            <button disabled title="Segera" className="h-9 rounded-full border border-[#DADADA] px-4 text-[13px] text-[#B5B5B5]">+ Voucher</button>
+                            {metodeVoucher && <button disabled={!!vch || !lines.length || adaMember} title={adaMember ? 'Tidak bisa digabung diskon member' : undefined} onClick={() => setVch({ code: '' })} className="h-9 rounded-full border border-[#DADADA] px-4 text-[13px] disabled:text-[#B5B5B5]">+ Voucher</button>}
                         </div>
+
+                        {vch && (
+                            <div ref={kotakVoucher} className="pt-1">
+                                <div className="flex items-center gap-2">
+                                    <span className="w-14 shrink-0">Voucher</span>
+                                    <input autoFocus value={vch.code} onChange={(e) => setVch({ code: e.target.value.toUpperCase() })} placeholder="KEV-XXXX-XXXX" className={`${sel} flex-1 font-mono font-semibold ${hasil?.voucher?.error ? '!border-[#E5483B]' : ''}`} />
+                                    <button onClick={() => setScan(true)} className="flex h-10 items-center gap-1.5 rounded-xl bg-pri-tint px-3 text-[13px] font-semibold text-pri"><Icon name="scan" className="size-4" />Scan</button>
+                                    <button onClick={() => setVch(null)} className="text-[#8C8C8C]"><Icon name="close" className="size-4" /></button>
+                                </div>
+                                {hasil?.voucher?.error && <div className="mt-2 whitespace-pre-line rounded-xl bg-[#FDE8E6] px-3 py-2 text-[12px] text-[#E5483B]"><b className="block text-[13px]">Voucher tidak bisa dipakai</b>{hasil.voucher.error}</div>}
+                                {hasil?.voucher && !hasil.voucher.error && (
+                                    <>
+                                        <div className="mt-2 flex items-center justify-between rounded-xl bg-[#E3F6EC] px-3 py-2 text-[#2EAE74]">
+                                            <div><b className="block text-[13px]">{hasil.voucher.name} &middot; {hasil.voucher.type && TIPE[hasil.voucher.type][0]}</b><span className="text-[11px]">Berlaku s/d {hasil.voucher.expires_on && tglLokal(hasil.voucher.expires_on, true)}</span></div>
+                                            <b className="text-[15px]">-{rp(hasil.voucher.amount)}</b>
+                                        </div>
+                                        {hasil.voucher.hangus > 0 && <div className="mt-2 rounded-xl bg-[#FFF4D6] px-3 py-2 text-[12px] text-[#B7791F]">Nilai voucher {rp(hasil.voucher.value ?? 0)}, terpakai {rp(hasil.voucher.amount)}. Sisa {rp(hasil.voucher.hangus)} hangus karena voucher sekali pakai. Informasikan ke customer sebelum simpan.</div>}
+                                    </>
+                                )}
+                            </div>
+                        )}
 
                         {bayar.map((b) => (
                             <div key={b.key} className="pt-1">
@@ -328,6 +370,7 @@ export default function Kasir(props: Props) {
 
             {pilih && <PilihLayanan layanan={pilih} onClose={() => setPilih(null)} onTambah={(v, o) => { tambahLayanan(pilih, v, o); setPilih(null); }} />}
             {!cabang && <PilihCabang branches={branches} />}
+            {scan && <ScanKode onClose={() => setScan(false)} onKode={(k) => { setScan(false); setVch({ code: k.toUpperCase() }); }} />}
             {toast && <div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#2EAE74] px-6 py-3 text-[14px] text-white shadow-lg">{toast}</div>}
         </AppLayout>
     );

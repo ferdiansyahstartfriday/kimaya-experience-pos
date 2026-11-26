@@ -1,0 +1,324 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Support\Audit;
+use App\Support\Jadwal;
+use App\Support\Page;
+use App\Support\Phone;
+use App\Support\Voucher;
+use App\Support\Wa;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+
+// Menu Voucher: template (Admin kelola, Owner lihat), daftar kode, Cek Voucher (semua role). Aturan pakai di kasir ada di Support\Voucher.
+class VoucherController extends Controller
+{
+    public function index(Request $request)
+    {
+        return redirect(in_array($request->user()->role, config('permissions.abilities.voucher_lihat'), true) ? '/voucher/template' : '/voucher/cek');
+    }
+
+    // ---------------------------------------------------------------- tab Template
+
+    public function template(Request $request)
+    {
+        $tipe = in_array($request->query('tipe'), ['nominal', 'percent', 'free_treatment'], true) ? $request->query('tipe') : null;
+        $q = trim((string) $request->query('q', ''));
+        $where = ['1=1'];
+        $bind = [];
+        if ($tipe) { $where[] = 'type = ?'; $bind[] = $tipe; }
+        if ($q !== '') { $where[] = 'name LIKE ?'; $bind[] = "%$q%"; }
+
+        $data = Page::of('*', 'FROM voucher_templates WHERE '.implode(' AND ', $where), $bind, 'id', (int) $request->query('page', 1), 6);
+        $data['rows'] = array_map(function ($t) {
+            $s = Voucher::syarat($t);
+
+            return ['id' => (int) $t->id, 'name' => $t->name, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'sell_price' => $t->sell_price,
+                'masa' => Voucher::masaTeks($t), 'layanan' => Voucher::layananTeks($s['services']), 'cabang' => ucfirst(Voucher::cabangTeks($s)), 'is_active' => (bool) $t->is_active];
+        }, $data['rows']);
+
+        $hari = Voucher::hariIni();
+        $bulan = now(Jadwal::TZ)->startOfMonth()->utc()->toDateTimeString();
+        $n = DB::selectOne('SELECT COUNT(*) AS semua, COALESCE(SUM(is_active), 0) AS aktif FROM voucher_templates');
+        $pakai = DB::selectOne("SELECT COUNT(*) AS n, CAST(COALESCE(SUM(p.amount), 0) AS SIGNED) AS potongan FROM sale_payments p JOIN sales s ON s.id = p.sale_id WHERE p.voucher_code_id IS NOT NULL AND s.status = 'completed' AND s.sold_at >= ?", [$bulan]);
+
+        return Inertia::render('Voucher/Template', [
+            'templates' => $data, 'filter' => ['q' => $q, 'tipe' => $tipe],
+            'stats' => [
+                'aktif' => (int) $n->aktif, 'semua' => (int) $n->semua,
+                'kodeAktif' => (int) DB::selectOne("SELECT COUNT(*) AS n FROM voucher_codes WHERE status = 'active' AND expires_on >= ?", [$hari])->n,
+                'pakaiBulan' => (int) $pakai->n, 'potonganBulan' => (int) $pakai->potongan,
+                'belumTerpakai' => (int) DB::selectOne("SELECT COALESCE(SUM(price), 0) AS s FROM voucher_codes WHERE source = 'sold' AND status = 'active' AND expires_on >= ?", [$hari])->s,
+            ],
+            'aktif' => $this->templateAktif(),
+        ]);
+    }
+
+    private function templateAktif(): array
+    {
+        return DB::select('SELECT id, name FROM voucher_templates WHERE is_active = 1 ORDER BY name');
+    }
+
+    public function form(Request $request, ?int $id = null)
+    {
+        $t = null;
+        if ($id) {
+            $t = DB::selectOne('SELECT * FROM voucher_templates WHERE id = ?', [$id]);
+            abort_unless($t, 404);
+            $s = Voucher::syarat($t);
+            $t = [
+                'id' => (int) $t->id, 'name' => $t->name, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'min_transaction' => $t->min_transaction, 'sell_price' => $t->sell_price,
+                'validity_mode' => $t->validity_mode, 'validity_days' => $t->validity_days, 'valid_until' => $t->valid_until, 'is_active' => (bool) $t->is_active,
+                'branch_ids' => $s['branch_ids'], 'services' => $s['services'],
+            ];
+        }
+        $varian = collect(DB::select('SELECT id, service_id, name, duration_min FROM service_variants WHERE is_active = 1 ORDER BY duration_min, id'))->groupBy('service_id');
+
+        return Inertia::render('Voucher/Form', [
+            'template' => $t,
+            'branches' => DB::select('SELECT id, name FROM branches ORDER BY name'),
+            'kategori' => collect(DB::select('SELECT s.id, s.name, k.name AS kategori, s.is_active FROM services s JOIN service_categories k ON k.id = s.category_id ORDER BY k.sort_order, s.name'))
+                ->groupBy('kategori')->map(fn ($rows, $k) => ['name' => $k, 'services' => $rows->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'variants' => ($varian[$s->id] ?? collect())->values()])->values()])->values(),
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $d = $this->validated($request);
+        DB::transaction(function () use ($d) {
+            DB::insert('INSERT INTO voucher_templates (name, type, value, max_discount, min_transaction, sell_price, validity_mode, validity_days, valid_until, all_branches, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
+                [$d['name'], $d['type'], $d['value'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active']]);
+            $this->simpanRelasi((int) DB::getPdo()->lastInsertId(), $d);
+        });
+
+        return redirect('/voucher/template');
+    }
+
+    public function update(Request $request, int $id)
+    {
+        abort_unless(DB::table('voucher_templates')->where('id', $id)->exists(), 404);
+        $d = $this->validated($request, $id);
+        DB::transaction(function () use ($d, $id) {
+            DB::update('UPDATE voucher_templates SET name=?, type=?, value=?, max_discount=?, min_transaction=?, sell_price=?, validity_mode=?, validity_days=?, valid_until=?, all_branches=?, is_active=?, updated_at=NOW() WHERE id=?',
+                [$d['name'], $d['type'], $d['value'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active'], $id]);
+            $this->simpanRelasi($id, $d);
+        });
+
+        return redirect('/voucher/template');
+    }
+
+    // Template yang sudah punya kode tidak dihapus (riwayat kode merujuk ke sana): nonaktifkan lewat Edit
+    public function destroy(int $id)
+    {
+        abort_unless(DB::table('voucher_templates')->where('id', $id)->exists(), 404);
+        $n = DB::table('voucher_codes')->where('template_id', $id)->count();
+        if ($n) {
+            throw ValidationException::withMessages(['hapus' => "Template ini sudah punya $n kode. Nonaktifkan lewat Edit supaya tidak bisa dijual atau diterbitkan lagi."]);
+        }
+        DB::delete('DELETE FROM voucher_templates WHERE id = ?', [$id]);
+
+        return back();
+    }
+
+    private function simpanRelasi(int $id, array $d): void
+    {
+        DB::delete('DELETE FROM voucher_template_branches WHERE template_id = ?', [$id]);
+        foreach ($d['branch_ids'] as $b) {
+            DB::insert('INSERT INTO voucher_template_branches (template_id, branch_id) VALUES (?, ?)', [$id, $b]);
+        }
+        DB::delete('DELETE FROM voucher_template_services WHERE template_id = ?', [$id]);
+        foreach ($d['service_rows'] as [$s, $v]) {
+            DB::insert('INSERT INTO voucher_template_services (template_id, service_id, variant_id) VALUES (?, ?, ?)', [$id, $s, $v]);
+        }
+    }
+
+    private function validated(Request $request, ?int $id = null): array
+    {
+        $free = $request->input('type') === 'free_treatment';
+        $d = $request->validate([
+            'name' => ['required', 'string', 'max:255', Rule::unique('voucher_templates', 'name')->ignore($id)],
+            'type' => 'required|in:nominal,percent,free_treatment',
+            'value' => [$free ? 'nullable' : 'required', 'integer', 'min:1', $request->input('type') === 'percent' ? 'max:100' : 'max:1000000000'],
+            'max_discount' => 'nullable|integer|min:1|max:1000000000',
+            'min_transaction' => 'nullable|integer|min:1|max:1000000000',
+            'sell_price' => 'nullable|integer|min:1|max:1000000000',
+            'validity_mode' => 'required|in:days,date',
+            'validity_days' => 'required_if:validity_mode,days|nullable|integer|min:1|max:3650',
+            'valid_until' => 'required_if:validity_mode,date|nullable|date',
+            'branch_scope' => 'required|in:all,some', 'branch_ids' => 'required_if:branch_scope,some|array', 'branch_ids.*' => 'exists:branches,id',
+            'service_scope' => 'required|in:all,some', 'services' => 'required_if:service_scope,some|array',
+            'services.*.service_id' => 'required|exists:services,id|distinct', 'services.*.variants' => 'nullable|array', 'services.*.variants.*' => 'integer',
+            'is_active' => 'boolean',
+        ]);
+
+        // layanan berlaku -> baris (service, variant|NULL): semua varian aktif terpilih = satu baris NULL
+        $rows = [];
+        if ($d['service_scope'] === 'some') {
+            foreach ($d['services'] as $i => $s) {
+                $pilih = array_values(array_unique($s['variants'] ?? []));
+                if (! $pilih) {
+                    continue;
+                }
+                $sah = DB::table('service_variants')->where('service_id', $s['service_id'])->whereIn('id', $pilih)->count();
+                if ($sah !== count($pilih)) {
+                    throw ValidationException::withMessages(["services.$i.variants" => 'Varian tidak sesuai layanannya.']);
+                }
+                $total = DB::table('service_variants')->where('service_id', $s['service_id'])->where('is_active', 1)->count();
+                if (count($pilih) >= $total) {
+                    $rows[] = [(int) $s['service_id'], null];
+                } else {
+                    foreach ($pilih as $v) {
+                        $rows[] = [(int) $s['service_id'], (int) $v];
+                    }
+                }
+            }
+            if (! $rows) {
+                throw ValidationException::withMessages(['services' => 'Pilih minimal satu layanan.']);
+            }
+        } elseif ($free) {
+            throw ValidationException::withMessages(['services' => 'Voucher gratis treatment wajib memilih layanan yang berlaku.']);
+        }
+
+        return [
+            'name' => trim($d['name']), 'type' => $d['type'], 'value' => $free ? null : (int) $d['value'],
+            'max_discount' => $d['type'] === 'percent' ? ($d['max_discount'] ?? null) : null,
+            'min_transaction' => $d['min_transaction'] ?? null, 'sell_price' => $d['sell_price'] ?? null,
+            'validity_mode' => $d['validity_mode'], 'validity_days' => $d['validity_mode'] === 'days' ? (int) $d['validity_days'] : null,
+            'valid_until' => $d['validity_mode'] === 'date' ? $d['valid_until'] : null,
+            'all_branches' => (int) ($d['branch_scope'] === 'all'), 'branch_ids' => $d['branch_scope'] === 'some' ? array_values(array_unique($d['branch_ids'])) : [],
+            'service_rows' => $rows, 'is_active' => (int) ($d['is_active'] ?? 0),
+        ];
+    }
+
+    // ---------------------------------------------------------------- terbit gratis
+
+    public function terbitkan(Request $request)
+    {
+        $d = $request->validate([
+            'template_id' => 'required|integer|exists:voucher_templates,id', 'qty' => 'required|integer|min:1|max:100',
+            'recipient_name' => 'nullable|string|max:255', 'recipient_phone' => 'nullable|string|max:30', 'reason' => 'required|string|min:3|max:255',
+        ]);
+        $hp = Phone::normalize($d['recipient_phone'] ?? null);
+        if (($d['recipient_phone'] ?? '') !== '' && ! $hp) {
+            throw ValidationException::withMessages(['recipient_phone' => 'Nomor HP tidak valid.']);
+        }
+
+        $kode = DB::transaction(function () use ($d, $hp, $request) {
+            $kode = Voucher::terbit((int) $d['template_id'], (int) $d['qty'], ['source' => 'free', 'user_id' => $request->user()->id, 'recipient_name' => trim((string) ($d['recipient_name'] ?? '')) ?: null, 'recipient_phone' => $hp, 'reason' => trim($d['reason'])]);
+            Audit::catat($request->user()->id, 'voucher.terbit_gratis', 'voucher_templates', (int) $d['template_id'], null, ['jumlah' => count($kode), 'alasan' => trim($d['reason']), 'kode' => $kode]);
+
+            return $kode;
+        });
+
+        return redirect('/voucher/kode?asal=free')->with('terbit', $kode);
+    }
+
+    // ---------------------------------------------------------------- tab Kode
+
+    public function kode(Request $request)
+    {
+        $hari = Voucher::hariIni();
+        $turunan = "CASE WHEN c.status = 'active' AND c.expires_on < '$hari' THEN 'expired' ELSE c.status END";
+        $status = in_array($request->query('status'), ['active', 'used', 'expired', 'cancelled'], true) ? $request->query('status') : null;
+        $asal = in_array($request->query('asal'), ['sold', 'free'], true) ? $request->query('asal') : null;
+        $q = trim((string) $request->query('q', ''));
+
+        $where = ['1=1'];
+        $bind = [];
+        if ($status) { $where[] = "$turunan = ?"; $bind[] = $status; }
+        if ($asal) { $where[] = 'c.source = ?'; $bind[] = $asal; }
+        if ($q !== '') { $where[] = '(c.code LIKE ? OR cu.name LIKE ? OR c.recipient_name LIKE ? OR cu.phone LIKE ? OR c.recipient_phone LIKE ?)'; array_push($bind, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%"); }
+
+        $data = Page::of("c.id, c.code, c.name, c.source, c.terms, c.expires_on, c.issued_at, c.reason, $turunan AS state, COALESCE(cu.name, c.recipient_name) AS who, COALESCE(cu.phone, c.recipient_phone) AS phone, c.sale_id, s.invoice_no, u.name AS issuer",
+            'FROM voucher_codes c LEFT JOIN customers cu ON cu.id = c.customer_id LEFT JOIN sales s ON s.id = c.sale_id JOIN users u ON u.id = c.issued_by WHERE '.implode(' AND ', $where), $bind, 'c.id DESC', (int) $request->query('page', 1), 8);
+        $data['rows'] = array_map(function ($c) {
+            $t = json_decode($c->terms, true);
+            $wa = $c->state === 'active' ? Wa::url($c->phone, Wa::pesan('voucher', ['nama' => $c->who ?: 'Customer', 'kode' => $c->code, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => Voucher::cabangTeks($t)])) : null;
+            unset($c->terms);
+
+            return [...(array) $c, 'wa' => $wa, 'terbit' => Voucher::tgl($c->issued_at, true), 'berlaku' => Voucher::tgl($c->expires_on)];
+        }, $data['rows']);
+
+        $n = collect(DB::select("SELECT $turunan AS state, COUNT(*) AS n FROM voucher_codes c GROUP BY state"))->pluck('n', 'state');
+
+        return Inertia::render('Voucher/Kode', [
+            'codes' => $data, 'filter' => ['q' => $q, 'status' => $status, 'asal' => $asal],
+            'counts' => ['semua' => (int) $n->sum(), 'active' => (int) ($n['active'] ?? 0), 'used' => (int) ($n['used'] ?? 0), 'expired' => (int) ($n['expired'] ?? 0), 'cancelled' => (int) ($n['cancelled'] ?? 0)],
+            'terbit' => session('terbit'), 'aktif' => $this->templateAktif(),
+        ]);
+    }
+
+    // ---------------------------------------------------------------- tab Cek voucher
+
+    public function cek(Request $request)
+    {
+        $kode = Voucher::normal($request->query('kode'));
+        $detail = null;
+        $galat = null;
+        if ($kode !== '') {
+            $c = DB::selectOne('SELECT c.*, cu.name AS cust_name, cu.phone AS cust_phone, u.name AS issuer, s.invoice_no AS sale_invoice, sb.name AS sale_branch FROM voucher_codes c JOIN users u ON u.id = c.issued_by LEFT JOIN customers cu ON cu.id = c.customer_id LEFT JOIN sales s ON s.id = c.sale_id LEFT JOIN branches sb ON sb.id = s.branch_id WHERE c.code = ?', [$kode]);
+            if (! $c) {
+                $galat = "Kode $kode tidak ditemukan. Periksa penulisannya.";
+            } else {
+                $detail = $this->detail($c, $request->user()->role === 'admin');
+                $riwayat = array_values(array_unique([$kode, ...session('voucher_cek', [])]));
+                session(['voucher_cek' => array_slice($riwayat, 0, 6)]);
+            }
+        }
+        $terakhir = [];
+        foreach (session('voucher_cek', []) as $k) {
+            if ($r = DB::selectOne('SELECT code, name, status, expires_on FROM voucher_codes WHERE code = ?', [$k])) {
+                $terakhir[] = ['code' => $r->code, 'name' => $r->name, 'state' => Voucher::status($r)];
+            }
+        }
+
+        return Inertia::render('Voucher/Cek', ['kode' => $kode, 'detail' => $detail, 'galat' => $galat, 'terakhir' => $terakhir]);
+    }
+
+    private function detail(object $c, bool $bisaBatal): array
+    {
+        $t = json_decode($c->terms, true);
+        $pakai = DB::select('SELECT s.id, s.invoice_no, s.sold_at, s.status, b.name AS branch, cu.name AS customer, p.amount FROM sale_payments p JOIN sales s ON s.id = p.sale_id JOIN branches b ON b.id = s.branch_id LEFT JOIN customers cu ON cu.id = s.customer_id WHERE p.voucher_code_id = ? ORDER BY s.sold_at DESC, s.id DESC', [$c->id]);
+        $state = Voucher::status($c);
+        $nilai = match ($t['type']) {
+            'nominal' => 'Nominal  ·  Rp '.number_format($t['value'], 0, ',', '.'),
+            'percent' => "Persen  ·  {$t['value']}%".($t['max_discount'] ? ', maks Rp '.number_format($t['max_discount'], 0, ',', '.') : ''),
+            default => 'Gratis treatment',
+        };
+
+        return [
+            'id' => (int) $c->id, 'code' => $c->code, 'name' => $c->name, 'state' => $state, 'nilai' => $nilai,
+            'sekali' => $t['type'] === 'nominal' ? 'sekali pakai, sisa nilai hangus' : 'sekali pakai',
+            'layanan' => Voucher::layananTeks($t['services']), 'cabang' => ucfirst(Voucher::cabangTeks($t)),
+            'min' => $t['min_transaction'] ? (int) $t['min_transaction'] : null,
+            'asal' => $c->source === 'sold' ? ['jenis' => 'Dijual', 'invoice' => $c->sale_invoice, 'sale_id' => $c->sale_id] : ['jenis' => 'Gratis', 'oleh' => $c->issuer, 'alasan' => $c->reason],
+            'terbit' => Voucher::tgl($c->issued_at, true), 'issuer' => $c->issuer, 'berlaku' => Voucher::tgl($c->expires_on),
+            'pembeli' => $c->source === 'sold' ? ['name' => $c->cust_name, 'phone' => $c->cust_phone] : ['name' => $c->recipient_name, 'phone' => $c->recipient_phone],
+            'dibatalkan' => $c->status === 'cancelled' ? ['at' => Voucher::tgl($c->cancelled_at, true), 'alasan' => $c->cancel_reason] : null,
+            'pakai' => array_map(fn ($p) => ['id' => $p->id, 'tanggal' => Voucher::tgl($p->sold_at, true), 'jam' => Carbon::parse($p->sold_at, 'UTC')->setTimezone(Jadwal::TZ)->format('H.i'), 'branch' => $p->branch, 'invoice' => $p->invoice_no, 'customer' => $p->customer, 'amount' => (int) $p->amount, 'void' => $p->status === 'void'], $pakai),
+            'bisaBatal' => $bisaBatal && $c->status === 'active',
+        ];
+    }
+
+    // Admin membatalkan kode yang belum dipakai
+    public function batal(Request $request, int $id)
+    {
+        $d = $request->validate(['reason' => 'required|string|min:3|max:255']);
+        DB::transaction(function () use ($id, $d, $request) {
+            $c = DB::selectOne('SELECT id, code, status FROM voucher_codes WHERE id = ? FOR UPDATE', [$id]);
+            abort_unless($c, 404);
+            if ($c->status !== 'active') {
+                throw ValidationException::withMessages(['reason' => 'Hanya kode yang masih aktif yang bisa dibatalkan.']);
+            }
+            DB::update("UPDATE voucher_codes SET status = 'cancelled', cancelled_by = ?, cancelled_at = ?, cancel_reason = ?, updated_at = NOW() WHERE id = ?", [$request->user()->id, now()->toDateTimeString(), trim($d['reason']), $id]);
+            Audit::catat($request->user()->id, 'voucher.batal', 'voucher_codes', $id, ['status' => 'active'], ['status' => 'cancelled', 'kode' => $c->code, 'alasan' => trim($d['reason'])]);
+        });
+
+        return back();
+    }
+}

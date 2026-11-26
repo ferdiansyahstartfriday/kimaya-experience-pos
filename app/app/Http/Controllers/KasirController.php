@@ -8,6 +8,7 @@ use App\Support\Member;
 use App\Support\Penjualan;
 use App\Support\Poin;
 use App\Support\Setting;
+use App\Support\Voucher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -50,6 +51,9 @@ class KasirController extends Controller
                 'varian' => array_column(DB::select('SELECT v.id FROM service_variants v WHERE EXISTS (SELECT 1 FROM member_benefit_services m WHERE m.service_id = v.service_id AND (m.variant_id IS NULL OR m.variant_id = v.id))'), 'id'),
             ],
             'poin' => Setting::get('poin'),
+            'voucher' => $this->voucherDijual($cabang),
+            'metodeVoucher' => DB::table('payment_methods')->where(['type' => 'voucher', 'is_active' => 1])
+                ->whereRaw('(NOT EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id) OR EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id AND x.branch_id = ?))', [$cabang])->value('id'),
             'prefill' => $prefill,
         ]);
     }
@@ -128,19 +132,31 @@ class KasirController extends Controller
         return back();
     }
 
+    // Template voucher yang bisa dijual di cabang ini (katalog tab Voucher)
+    private function voucherDijual(int $cabang): array
+    {
+        $rows = DB::select("SELECT * FROM voucher_templates WHERE is_active = 1 AND sell_price IS NOT NULL AND (validity_mode = 'days' OR valid_until >= ?)
+            AND (all_branches = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches b WHERE b.template_id = voucher_templates.id AND b.branch_id = ?)) ORDER BY name", [Voucher::hariIni(), $cabang]);
+
+        return array_map(fn ($t) => [
+            'id' => (int) $t->id, 'name' => $t->name, 'type' => $t->type, 'value' => $t->value === null ? null : (int) $t->value, 'max_discount' => $t->max_discount === null ? null : (int) $t->max_discount,
+            'price' => (int) $t->sell_price, 'layanan' => Voucher::layananTeks(Voucher::syarat($t)['services']), 'masa' => Voucher::masaTeks($t),
+        ], $rows);
+    }
+
     // Bentuk kiriman keranjang. Isi dan aturan bisnis diperiksa Penjualan; di sini hanya tipe datanya.
     private function bentuk(Request $request, bool $simpan = false): array
     {
         $d = $request->validate([
             'customer_id' => 'nullable|integer', 'appointment_id' => 'nullable|integer', 'note' => 'nullable|string|max:500',
             'items' => 'nullable|array|max:40', 'items.*.type' => 'required|in:service,product,membership,voucher',
-            'items.*.variant_id' => 'nullable|integer', 'items.*.product_id' => 'nullable|integer', 'items.*.qty' => 'nullable|integer',
+            'items.*.variant_id' => 'nullable|integer', 'items.*.product_id' => 'nullable|integer', 'items.*.voucher_id' => 'nullable|integer', 'items.*.qty' => 'nullable|integer',
             'items.*.therapist_id' => 'nullable|integer', 'items.*.options' => 'nullable|array', 'items.*.options.*.group_id' => 'required|integer', 'items.*.options.*.product_id' => 'required|integer',
             'items.*.discount' => 'nullable|array', 'items.*.discount.kind' => 'nullable|in:none,member,birthday,preset,manual',
             'items.*.discount.type_id' => 'nullable|integer', 'items.*.discount.mode' => 'nullable|in:percent,nominal', 'items.*.discount.value' => 'nullable|integer|min:0|max:1000000000', 'items.*.discount.reason' => 'nullable|string|max:255',
             'trx' => 'nullable|array', 'trx.kind' => 'nullable|in:none,preset,manual', 'trx.type_id' => 'nullable|integer', 'trx.mode' => 'nullable|in:percent,nominal', 'trx.value' => 'nullable|integer|min:0|max:1000000000', 'trx.reason' => 'nullable|string|max:255',
             'payments' => 'nullable|array|max:10', 'payments.*.method_id' => 'required|integer', 'payments.*.amount' => 'nullable|integer|min:0|max:1000000000',
-            'payments.*.tendered' => 'nullable|integer|min:0|max:1000000000', 'payments.*.points' => 'nullable|integer|min:0|max:10000000', 'payments.*.reference' => 'nullable|string|max:100',
+            'payments.*.tendered' => 'nullable|integer|min:0|max:1000000000', 'payments.*.points' => 'nullable|integer|min:0|max:10000000', 'payments.*.reference' => 'nullable|string|max:100', 'payments.*.code' => 'nullable|string|max:40',
         ]);
         $d['items'] = $d['items'] ?? [];
         $d['payments'] = $d['payments'] ?? [];

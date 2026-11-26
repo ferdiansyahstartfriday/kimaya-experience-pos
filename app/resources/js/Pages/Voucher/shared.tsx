@@ -1,0 +1,75 @@
+import { Link, router, usePage } from '@inertiajs/react';
+import { useState, type ReactNode } from 'react';
+import { Badge, Btn, Field, inputCls, Modal } from '@/Components/ui';
+import AppLayout from '@/Layouts/AppLayout';
+import { rp } from '@/lib/format';
+import type { SharedProps } from '@/types';
+
+export type State = 'active' | 'used' | 'expired' | 'cancelled';
+export const STATE: Record<State, [string, 'green' | 'blue' | 'grey' | 'red']> = { active: ['Aktif', 'green'], used: ['Terpakai', 'blue'], expired: ['Kedaluwarsa', 'grey'], cancelled: ['Dibatalkan', 'red'] };
+export const TIPE = { nominal: ['Nominal', 'blue'], percent: ['Persen', 'gold'], free_treatment: ['Gratis treatment', 'green'] } as const;
+export type Tipe = keyof typeof TIPE;
+export type Aktif = { id: number; name: string };
+
+// "Rp 200.000", "20%, maks Rp 100.000" atau "-" untuk gratis treatment
+export const nilaiTeks = (type: Tipe, value: number | null, maks: number | null) => (type === 'nominal' ? rp(Number(value)) : type === 'percent' ? `${value}%${maks ? `, maks ${rp(Number(maks))}` : ''}` : '-');
+
+// Judul + tab Template / Kode voucher / Cek voucher. CS hanya melihat Cek voucher.
+export function VoucherLayout({ sub, action, children }: { sub: string; action?: ReactNode; children: ReactNode }) {
+    const { can } = usePage<SharedProps>().props;
+    const path = usePage().url.split('?')[0];
+    const tabs = [...(can.voucherLihat ? [['/voucher/template', 'Template'], ['/voucher/kode', 'Kode voucher']] : []), ['/voucher/cek', 'Cek voucher']];
+
+    return (
+        <AppLayout title="Voucher" subtitle={sub} action={action}>
+            <div className="mb-5 inline-flex rounded-full bg-white p-1">
+                {tabs.map(([href, label]) => <Link key={href} href={href} className={`rounded-full px-6 py-2 text-[14px] ${path === href ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{label}</Link>)}
+            </div>
+            {children}
+        </AppLayout>
+    );
+}
+
+// Tombol "Terbitkan gratis" + modalnya (dipakai di tab Template dan Kode voucher)
+export function TerbitGratis({ aktif }: { aktif: Aktif[] }) {
+    const { errors } = usePage<SharedProps>().props;
+    const [buka, setBuka] = useState(false);
+    const [f, setF] = useState({ template_id: '', qty: '1', recipient_name: '', recipient_phone: '', reason: '' });
+    const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+
+    return (
+        <>
+            <button onClick={() => setBuka(true)} className="h-12 rounded-full border-[1.5px] border-pri bg-white px-7 text-[14px] font-semibold text-pri">Terbitkan gratis</button>
+            {buka && (
+                <Modal title="Terbitkan voucher gratis" sub="Untuk promo, kompensasi, atau kolaborasi. Satu atau banyak kode sekaligus." onClose={() => setBuka(false)}>
+                    <div className="space-y-3">
+                        <Field label="Template voucher" error={errors.template_id}>
+                            <select value={f.template_id} onChange={set('template_id')} className={inputCls}><option value="">Pilih template</option>{aktif.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+                        </Field>
+                        <div className="grid grid-cols-[120px_1fr] gap-3">
+                            <Field label="Jumlah kode" error={errors.qty}><input type="number" min={1} max={100} value={f.qty} onChange={set('qty')} className={inputCls} /></Field>
+                            <Field label="Alasan (wajib)" error={errors.reason}><input value={f.reason} onChange={set('reason')} placeholder="mis. Kompensasi keterlambatan" className={inputCls} /></Field>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                            <Field label="Nama penerima (opsional)" error={errors.recipient_name}><input value={f.recipient_name} onChange={set('recipient_name')} className={inputCls} /></Field>
+                            <Field label="No. HP penerima (opsional)" error={errors.recipient_phone} hint="untuk Kirim WA"><input value={f.recipient_phone} onChange={set('recipient_phone')} inputMode="tel" className={inputCls} /></Field>
+                        </div>
+                    </div>
+                    <div className="mt-5 grid grid-cols-2 gap-3">
+                        <Btn tone="line" onClick={() => setBuka(false)}>Batal</Btn>
+                        <Btn disabled={!f.template_id || !f.reason.trim()} onClick={() => router.post('/voucher/terbitkan', f)}>Terbitkan</Btn>
+                    </div>
+                </Modal>
+            )}
+        </>
+    );
+}
+
+export const Kpi = ({ label, value, sub, tint, children }: { label: string; value: string; sub: string; tint: string; children: ReactNode }) => (
+    <div className="flex items-center gap-4 rounded-3xl bg-white p-5">
+        <span className={`grid size-12 shrink-0 place-items-center rounded-full text-[16px] font-semibold text-white ${tint}`}>{children}</span>
+        <div><div className="text-[13px] text-[#5F5F5F]">{label}</div><div className="text-[22px] font-semibold leading-tight">{value}</div><div className="text-[11px] text-[#8C8C8C]">{sub}</div></div>
+    </div>
+);
+
+export const StateBadge = ({ state }: { state: State }) => <Badge tone={STATE[state][1]}>{STATE[state][0]}</Badge>;

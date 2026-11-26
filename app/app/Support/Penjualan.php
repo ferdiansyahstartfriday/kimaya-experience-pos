@@ -50,13 +50,17 @@ class Penjualan
         $subtotal = array_sum(array_column($lines, 'gross'));
         $diskon = array_sum(array_column($lines, 'discount'));
         $base = $subtotal - $diskon;
-        [$svc, $tax, $grand] = self::total($base, $b);
+        // Penjualan voucher tidak kena service charge dan pajak (dikenakan saat voucher dipakai membayar layanan)
+        $nilaiVoucher = array_sum(array_map(fn ($l) => $l['type'] === 'voucher' ? $l['net'] : 0, $lines));
+        [$svc, $tax, $grand] = self::total($base - $nilaiVoucher, $b);
+        $grand += $nilaiVoucher;
 
         // ---- poin yang akan didapat: member saja, dari nilai LAYANAN setelah diskon (bukan produk / Magic Card)
         $nilaiLayanan = array_sum(array_map(fn ($l) => $l['type'] === 'service' ? $l['net'] : 0, $lines));
 
         // ---- pembayaran
-        $pay = self::pembayaran($bayar, $cabang, $member, $cust, $poin, $masalah, $lines);
+        $voucher = null;
+        $pay = self::pembayaran($bayar, $cabang, $member, $cust, $poin, $masalah, $lines, ['batas' => $grand - $nilaiVoucher, 'barang' => $base - $nilaiVoucher], $voucher);
         $dibayar = array_sum(array_column($pay, 'amount'));
         $sisa = $grand - $dibayar;
         $poinDipakai = array_sum(array_column($pay, 'points_used'));
@@ -69,6 +73,9 @@ class Penjualan
         if ($sisa < 0) {
             $masalah[] = 'Pembayaran lebih Rp '.number_format(-$sisa, 0, ',', '.').' dari tagihan.';
         }
+        if ($voucher && $voucher['error']) {
+            $masalah[] = 'Voucher tidak bisa dipakai: '.explode("\n", $voucher['error'])[0];
+        }
 
         return [
             'lines' => $lines, 'subtotal' => $subtotal, 'discount_total' => $diskon,
@@ -77,7 +84,7 @@ class Penjualan
             'price_mode' => $b->price_mode, 'grand_total' => $grand,
             'payments' => $pay, 'paid' => $dibayar, 'remaining' => $sisa,
             'change' => array_sum(array_map(fn ($p) => max(0, ($p['tendered'] ?? 0) - $p['amount']), $pay)),
-            'points_earned' => $dapat, 'points_used' => $poinDipakai, 'member' => $member, 'problems' => array_values(array_unique($masalah)),
+            'points_earned' => $dapat, 'points_used' => $poinDipakai, 'member' => $member, 'voucher' => $voucher, 'problems' => array_values(array_unique($masalah)),
         ];
     }
 
@@ -90,6 +97,7 @@ class Penjualan
             if ($custId) {
                 DB::selectOne('SELECT id FROM customers WHERE id = ? FOR UPDATE', [$custId]);
             }
+            Voucher::kunci($in['payments'] ?? []);
 
             $agenda = null;
             if ($aid = $in['appointment_id'] ?? null) {
@@ -118,15 +126,21 @@ class Penjualan
             $sale = (int) DB::getPdo()->lastInsertId();
 
             foreach ($r['lines'] as $l) {
-                $komisi = Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
+                $komisi = $l['type'] === 'voucher' ? 0 : Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
                 DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, item_name, options, therapist_id, qty, price, discount, discount_kind, discount_type_id, discount_reason, net_amount, commission_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
                     $sale, $l['type'], $l['item_id'], $l['name'], $l['options'] ? json_encode($l['options']) : null, $l['therapist_id'], $l['qty'], $l['price'],
                     $l['discount'], $l['kind'], $l['type_id'], $l['reason'], $l['net'], $komisi,
                 ]);
                 self::potongStok($l, $cabang, $user->id, $sale, $invoice);
+                if ($l['type'] === 'voucher') {
+                    Voucher::terbit($l['item_id'], $l['qty'], ['source' => 'sold', 'user_id' => $user->id, 'sale_id' => $sale, 'customer_id' => $custId]);
+                }
             }
             foreach ($r['payments'] as $p) {
-                DB::insert('INSERT INTO sale_payments (sale_id, payment_method_id, points_used, amount, tendered, reference) VALUES (?, ?, ?, ?, ?, ?)', [$sale, $p['method_id'], $p['points_used'], $p['amount'], $p['tendered'], $p['reference']]);
+                DB::insert('INSERT INTO sale_payments (sale_id, payment_method_id, voucher_code_id, points_used, amount, tendered, reference) VALUES (?, ?, ?, ?, ?, ?, ?)', [$sale, $p['method_id'], $p['voucher_code_id'], $p['points_used'], $p['amount'], $p['tendered'], $p['reference']]);
+                if ($p['voucher_code_id'] && ! DB::update("UPDATE voucher_codes SET status = 'used', used_sale_id = ?, used_at = ?, updated_at = NOW() WHERE id = ? AND status = 'active'", [$sale, now()->toDateTimeString(), $p['voucher_code_id']])) {
+                    throw ValidationException::withMessages(['payments' => 'Kode voucher sudah tidak aktif.']);
+                }
             }
 
             if ($custId) {
@@ -195,11 +209,11 @@ class Penjualan
             $out[] = 'Agenda kembali ke status Hadir, bisa dibayar ulang';
         }
 
-        return $out;
+        return [...$out, ...Voucher::dampak($id)];
     }
 
     // Membatalkan transaksi dalam satu transaksi DB. Void tidak bisa diurungkan: bila perlu, kasir menginput ulang.
-    // Voucher (dipakai dikembalikan aktif, dijual dibatalkan) dan settlement QRIS menyusul bersama modulnya.
+    // Voucher: yang dipakai kembali aktif, yang dijual (belum dipakai) dibatalkan. Settlement QRIS menyusul bersama modulnya.
     public static function batalkan(int $id, int $userId): void
     {
         DB::transaction(function () use ($id, $userId) {
@@ -233,6 +247,7 @@ class Penjualan
                 DB::update("UPDATE appointments SET status = 'arrived', updated_at = NOW() WHERE id = ?", [$s->appointment_id]);
                 DB::insert("INSERT INTO appointment_logs (appointment_id, status, user_id, created_at) VALUES (?, 'arrived', ?, NOW())", [$s->appointment_id, $userId]);
             }
+            Voucher::balikkan($id, $userId, $invoice);
             Audit::catat($userId, 'penjualan.void', 'sales', $id, ['status' => 'completed'], ['status' => 'void', 'invoice' => $invoice, 'grand_total' => (int) $s->grand_total]);
         });
     }
@@ -292,8 +307,16 @@ class Penjualan
                 }
                 $l['therapist_id'] = $tid;
             }
+        } elseif ($it['type'] === 'voucher') {
+            // dijual hanya di cabang tempat voucher berlaku, selama template aktif dan masa berlakunya belum lewat
+            $v = DB::selectOne("SELECT id, name, sell_price FROM voucher_templates WHERE id = ? AND is_active = 1 AND sell_price IS NOT NULL AND (validity_mode = 'days' OR valid_until >= ?)
+                AND (all_branches = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches b WHERE b.template_id = voucher_templates.id AND b.branch_id = ?))", [$it['voucher_id'] ?? 0, Voucher::hariIni(), $cabang]);
+            if (! $v) {
+                throw ValidationException::withMessages(["items.$i.voucher_id" => 'Voucher ini tidak bisa dijual di cabang ini.']);
+            }
+            $l = [...$l, 'item_id' => (int) $v->id, 'name' => $v->name, 'price' => (int) $v->sell_price];
         } else {
-            throw ValidationException::withMessages(["items.$i.type" => 'Jenis item belum didukung (voucher menyusul).']);
+            throw ValidationException::withMessages(["items.$i.type" => 'Jenis item belum didukung.']);
         }
         $l['gross'] = $l['price'] * $l['qty'];
 
@@ -342,8 +365,8 @@ class Penjualan
             if ($kind === 'none') {
                 continue;
             }
-            if ($l['type'] === 'membership') {
-                throw $e('Magic Card tidak bisa didiskon.');
+            if ($l['type'] === 'membership' || $l['type'] === 'voucher') {
+                throw $e($l['type'] === 'voucher' ? 'Voucher tidak bisa didiskon.' : 'Magic Card tidak bisa didiskon.');
             }
 
             if ($kind === 'member') {
@@ -407,7 +430,7 @@ class Penjualan
         if (! in_array($trx['kind'], ['preset', 'manual'], true)) {
             throw $e('Jenis diskon tidak dikenal.');
         }
-        $idx = array_keys(array_filter($lines, fn ($l) => $l['kind'] === 'none' && $l['type'] !== 'membership'));
+        $idx = array_keys(array_filter($lines, fn ($l) => $l['kind'] === 'none' && ! in_array($l['type'], ['membership', 'voucher'], true)));
         $dasar = array_sum(array_map(fn ($i) => $lines[$i]['gross'], $idx));
         if (! $idx || $dasar <= 0) {
             throw $e('Tidak ada baris yang bisa didiskon.');
@@ -477,7 +500,9 @@ class Penjualan
         return [$svc, (int) round(($base + $svc) * $t), $base + $svc + (int) round(($base + $svc) * $t)];
     }
 
-    private static function pembayaran(array $bayar, int $cabang, bool $member, ?object $cust, array $poin, array &$masalah, array $lines): array
+    // $ctx: batas = sisa tagihan yang boleh dibayar voucher (tanpa penjualan voucher), barang = nilai baris selain penjualan voucher.
+    // $voucher (keluar): info kode voucher yang dimasukkan, termasuk alasan bila ditolak.
+    private static function pembayaran(array $bayar, int $cabang, bool $member, ?object $cust, array $poin, array &$masalah, array $lines, array $ctx, ?array &$voucher): array
     {
         $out = [];
         $adaMember = (bool) array_filter($lines, fn ($l) => $l['kind'] === 'member');
@@ -487,13 +512,25 @@ class Penjualan
             if (! $m) {
                 throw ValidationException::withMessages(["payments.$j.method_id" => 'Metode bayar tidak tersedia di cabang ini.']);
             }
-            $row = ['method_id' => (int) $m->id, 'type' => $m->type, 'name' => $m->name, 'amount' => 0, 'points_used' => 0, 'tendered' => null, 'reference' => trim((string) ($p['reference'] ?? '')) ?: null];
+            $row = ['method_id' => (int) $m->id, 'type' => $m->type, 'name' => $m->name, 'amount' => 0, 'points_used' => 0, 'tendered' => null, 'reference' => trim((string) ($p['reference'] ?? '')) ?: null, 'voucher_code_id' => null];
 
             if ($m->type === 'voucher') {
                 if ($adaMember) {
                     throw $e('Kode voucher tidak bisa dipakai bersama diskon member.');
                 }
-                throw $e('Pembayaran voucher belum tersedia.');
+                if ($voucher) {
+                    throw $e('Satu transaksi hanya boleh memakai satu kode voucher.');
+                }
+                $kode = Voucher::normal($p['code'] ?? '');
+                if ($kode === '') {
+                    $masalah[] = 'Isi kode voucher atau hapus baris voucher.';
+                    continue;
+                }
+                $voucher = Voucher::cek($kode, $cabang, $lines, $ctx['batas'], $ctx['barang']);
+                if (! $voucher['error']) {
+                    $out[] = [...$row, 'amount' => $voucher['amount'], 'voucher_code_id' => $voucher['id'], 'reference' => $kode];
+                }
+                continue;
             }
             if ($m->type === 'point') {
                 $pts = (int) ($p['points'] ?? 0);

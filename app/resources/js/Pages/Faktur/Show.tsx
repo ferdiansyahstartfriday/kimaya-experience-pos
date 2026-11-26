@@ -1,8 +1,10 @@
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import Qr from '@/Components/Qr';
 import { Badge, Btn, Field, inputCls, Modal, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { jamWib } from '@/Pages/Kasir/shared';
+import { StateBadge, type State } from '@/Pages/Voucher/shared';
 import { num, rp, tgl } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
@@ -13,6 +15,7 @@ type Props = {
     payments: { name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null }[];
     poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
     pengajuan: { type: 'void' | 'refund'; status: 'pending' | 'approved' | 'rejected' } | null;
+    vouchers: { code: string; name: string; berlaku: string; cabang: string; state: State; wa: string | null }[];
 };
 
 const JENIS: Record<string, string> = { service: 'Layanan', product: 'Produk', voucher: 'Voucher', membership: 'Magic Card' };
@@ -42,7 +45,7 @@ function Ajukan({ saleId, onClose }: { saleId: number; onClose: () => void }) {
     );
 }
 
-export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan }: Props) {
+export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers }: Props) {
     const { can } = usePage<SharedProps>().props;
     const [ajukan, setAjukan] = useState(false);
     const lunas = sale.status === 'completed';
@@ -116,6 +119,20 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                             ))}
                         </div>
                     </div>
+                    {vouchers.length > 0 && (
+                        <div>
+                            <h2 className="text-[16px] font-semibold">Kode voucher</h2>
+                            <div className="mt-2 space-y-2">
+                                {vouchers.map((v) => (
+                                    <div key={v.code} className="flex items-center gap-3 rounded-2xl border border-[#E4E4E4] px-4 py-3">
+                                        <Qr value={v.code} size={56} />
+                                        <div className="min-w-0 flex-1"><div className="font-mono text-[14px] font-semibold">{v.code}</div><div className="text-[11px] text-[#8C8C8C]">{v.name} &middot; s/d {v.berlaku}</div></div>
+                                        <div className="flex flex-col items-end gap-1"><StateBadge state={v.state} />{v.wa && <a href={v.wa} target="_blank" rel="noreferrer" className="text-[12px] font-semibold text-[#2EAE74]">Kirim WA</a>}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     {komisi.length > 0 && (
                         <div>
                             <h2 className="text-[16px] font-semibold">Komisi terapis</h2>
@@ -159,6 +176,14 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                 <div className="flex justify-between text-[13px] font-bold"><span>TOTAL</span><span>{num(sale.grand_total)}</span></div>
                 <div className="my-2 border-t border-dashed border-black" />
                 {payments.map((p, i) => <div key={i}><div className="flex justify-between"><span>{p.name}{p.type === 'point' && ` (${num(p.points_used)} poin)`}</span><span>{num(p.amount)}</span></div>{p.type === 'cash' && p.tendered && p.tendered > p.amount && <div className="flex justify-between"><span>Kembali</span><span>{num(p.tendered - p.amount)}</span></div>}</div>)}
+                {vouchers.map((v) => (
+                    <div key={v.code} className="mt-3 text-center">
+                        <div className="my-2 border-t border-dashed border-black" />
+                        <b>KODE VOUCHER</b><div>{v.name}</div>
+                        <div className="my-1 flex justify-center"><Qr value={v.code} size={110} /></div>
+                        <b className="text-[13px]">{v.code}</b><div>Berlaku s/d {v.berlaku} di {v.cabang}</div><div>Sekali pakai. Tunjukkan kode atau QR ke kasir.</div>
+                    </div>
+                ))}
                 {poin && customer?.member_id && <div className="mt-2">Poin +{num(poin.earned)} &middot; saldo {num(poin.balance)}</div>}
                 <div className="mt-3 text-center">Terima kasih</div>
             </div>

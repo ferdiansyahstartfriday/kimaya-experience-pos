@@ -11,15 +11,17 @@ export type Cust = { id: number; name: string; phone: string | null; memberId: s
 // Diskon satu baris (atau transaksi) persis seperti yang dikirim ke server
 export type Disc = { kind: 'none' | 'member' | 'birthday' | 'preset' | 'manual'; type_id?: number; mode?: 'percent' | 'nominal'; value?: number; reason?: string };
 export type Line = {
-    key: string; type: 'service' | 'product' | 'membership'; service?: Layanan; variant_id?: number; product_id?: number; name: string;
+    key: string; type: 'service' | 'product' | 'membership' | 'voucher'; service?: Layanan; variant_id?: number; product_id?: number; voucher_id?: number; name: string;
     qty: number; therapist_id: number | null; options: { group_id: number; product_id: number; label: string }[]; discount: Disc;
 };
+export type VoucherJual = { id: number; name: string; type: 'nominal' | 'percent' | 'free_treatment'; value: number | null; max_discount: number | null; price: number; layanan: string; masa: string };
+export type VoucherInfo = { id: number | null; code: string; name: string | null; type: VoucherJual['type'] | null; value: number | null; expires_on: string | null; amount: number; hangus: number; error: string | null };
 export type Bayar = { key: string; method_id: number; type: Metode['type']; name: string; amount: string; tendered: string };
 
 export type Hasil = {
     lines: { type: string; name: string; qty: number; price: number; gross: number; discount: number; kind: string; net: number }[];
     subtotal: number; discount_total: number; service_percent: number; service_total: number; tax_percent: number; tax_total: number; price_mode: 'exclusive' | 'inclusive';
-    grand_total: number; paid: number; remaining: number; change: number; points_earned: number; points_used: number; member: boolean; problems: string[];
+    grand_total: number; paid: number; remaining: number; change: number; points_earned: number; points_used: number; member: boolean; voucher: VoucherInfo | null; problems: string[];
 };
 
 export type Props = {
@@ -28,6 +30,7 @@ export type Props = {
     layanan: Layanan[]; produk: Produk[]; terapis: { id: number; name: string }[]; metode: Metode[]; diskon: Diskon[];
     member: { price: number; percent: number; birthdayVariant: number | null; varian: number[] };
     poin: { enabled: boolean; redeem_step: number; redeem_value: number };
+    voucher: VoucherJual[]; metodeVoucher: number | null;
     prefill: { customer_id: number; appointment_id: number | null; items: { variant_id: number; therapist_id: number; options: { group_id: number; product_id: number }[] }[] } | null;
 };
 
