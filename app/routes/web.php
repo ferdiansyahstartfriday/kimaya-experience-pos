@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Pengaturan\AkunController;
 use App\Http\Controllers\Pengaturan\CabangController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -23,9 +24,17 @@ Route::middleware('auth')->group(function () {
             Route::delete('cabang/{id}', [CabangController::class, 'destroy'])->whereNumber('id');
         });
 
+        // Akun staf: Admin saja (Owner tidak melihat sama sekali)
+        Route::middleware('akses:pengaturan.akun')->prefix('akun')->group(function () {
+            Route::get('/', [AkunController::class, 'index']);
+            Route::post('/', [AkunController::class, 'store']);
+            Route::put('{id}', [AkunController::class, 'update'])->whereNumber('id');
+            Route::post('{id}/reset', [AkunController::class, 'reset'])->whereNumber('id');
+        });
+
         // sub-menu yang belum dibangun
         foreach (config('permissions.pengaturan') as $key => $sub) {
-            if ($key !== 'cabang') {
+            if (! in_array($key, ['cabang', 'akun'], true)) {
                 Route::get($key, fn () => Inertia::render('Segera', ['title' => $sub['label'], 'pengaturan' => true]))
                     ->middleware('akses:pengaturan.'.$key);
             }

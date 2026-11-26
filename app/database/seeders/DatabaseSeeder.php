@@ -33,10 +33,17 @@ class DatabaseSeeder extends Seeder
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
-        $sby = DB::table('branches')->where('code', 'SBY')->value('id');
+        $id = fn (string $code) => DB::table('branches')->where('code', $code)->value('id');
 
-        foreach ([['Admin Kimaya', 'admin@kimaya.test', 'admin', null], ['Owner Kimaya', 'owner@kimaya.test', 'owner', null], ['Nadia Putri', 'cs@kimaya.test', 'cs', $sby]] as [$name, $email, $role, $branch]) {
-            User::updateOrCreate(['email' => $email], ['name' => $name, 'password' => 'password', 'role' => $role, 'branch_id' => $branch, 'is_active' => true]);
+        foreach ([
+            ['Admin Kimaya', 'admin@kimaya.test', 'admin', null, true],
+            ['Owner Kimaya', 'owner@kimaya.test', 'owner', null, true],
+            ['Nadia Putri', 'cs@kimaya.test', 'cs', $id('SBY'), true],
+            ['Fajar Ramadhan', 'fajar@kimaya.test', 'cs', $id('MLG'), true],
+            ['Putu Ari', 'putu@kimaya.test', 'cs', $id('DPS'), true],
+            ['Yuni Kartika', 'yuni@kimaya.test', 'cs', $id('SBY'), false],
+        ] as [$name, $email, $role, $branch, $active]) {
+            User::updateOrCreate(['email' => $email], ['name' => $name, 'password' => 'password', 'role' => $role, 'branch_id' => $branch, 'is_active' => $active]);
         }
     }
 }

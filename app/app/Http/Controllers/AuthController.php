@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class AuthController extends Controller
@@ -23,6 +24,7 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
+        DB::update('UPDATE users SET last_login_at = NOW() WHERE id = ?', [Auth::id()]);
 
         return redirect()->intended('/');
     }

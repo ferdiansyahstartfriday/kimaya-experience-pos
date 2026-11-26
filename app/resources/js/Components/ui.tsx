@@ -13,7 +13,7 @@ export const Toggle = ({ on, onChange }: { on: boolean; onChange?: (v: boolean) 
     </button>
 );
 
-const BADGE = { green: 'bg-[#E3F6EC] text-[#2EAE74]', grey: 'bg-[#ECECEC] text-[#5F5F5F]', gold: 'bg-[#FFF4D6] text-[#B7791F]', red: 'bg-[#FDE8E6] text-[#E5483B]', blue: 'bg-pri-tint text-pri' };
+const BADGE = { green: 'bg-[#E3F6EC] text-[#2EAE74]', grey: 'bg-[#ECECEC] text-[#5F5F5F]', gold: 'bg-[#FFF4D6] text-[#B7791F]', red: 'bg-[#FDE8E6] text-[#E5483B]', blue: 'bg-pri-tint text-pri', purple: 'bg-[#EFEAFB] text-[#7C5CDB]' };
 export const Badge = ({ tone, children }: { tone: keyof typeof BADGE; children: ReactNode }) => (
     <span className={`inline-block rounded-full px-3 py-1 text-[12px] font-semibold ${BADGE[tone]}`}>{children}</span>
 );
@@ -51,7 +51,8 @@ export const Btn = ({ tone = 'pri', className = '', ...p }: React.ButtonHTMLAttr
 // Paginasi server: pindah halaman lewat ?page=
 export const Pager = ({ total, page, per, noun }: { total: number; page: number; per: number; noun: string }) => {
     const last = Math.max(1, Math.ceil(total / per));
-    const go = (p: number) => router.get(window.location.pathname, { page: p }, { preserveScroll: true, preserveState: true });
+    // bawa filter yang sedang aktif (?role=..&q=..) saat pindah halaman
+    const go = (p: number) => router.get(window.location.pathname, { ...Object.fromEntries(new URLSearchParams(window.location.search)), page: p }, { preserveScroll: true, preserveState: true });
     const from = total ? (page - 1) * per + 1 : 0;
     const btn = 'grid size-9 place-items-center rounded-lg border border-[#E4E4E4] text-[14px] disabled:opacity-40';
     return (
