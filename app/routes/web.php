@@ -7,6 +7,7 @@ use App\Http\Controllers\Pengaturan\CabangController;
 use App\Http\Controllers\Pengaturan\DiskonController;
 use App\Http\Controllers\Pengaturan\LayananController;
 use App\Http\Controllers\Pengaturan\MetodeController;
+use App\Http\Controllers\Pengaturan\TerapisController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -26,6 +27,7 @@ Route::middleware('auth')->group(function () {
         Route::get('diskon', [DiskonController::class, 'index']);
         Route::get('alasan', [AlasanController::class, 'index']);
         Route::get('layanan', [LayananController::class, 'index']);
+        Route::get('terapis', [TerapisController::class, 'index']);
         Route::middleware('akses:pengaturan_ubah')->group(function () {
             Route::post('cabang', [CabangController::class, 'store']);
             Route::put('cabang/{id}', [CabangController::class, 'update'])->whereNumber('id');
@@ -41,6 +43,8 @@ Route::middleware('auth')->group(function () {
             Route::post('layanan/{id}/varian', [LayananController::class, 'storeVarian'])->whereNumber('id');
             Route::put('varian/{id}', [LayananController::class, 'updateVarian'])->whereNumber('id');
             Route::delete('varian/{id}', [LayananController::class, 'destroyVarian'])->whereNumber('id');
+            Route::post('terapis', [TerapisController::class, 'store']);
+            Route::put('terapis/{id}', [TerapisController::class, 'update'])->whereNumber('id');
         });
 
         // Akun staf: Admin saja (Owner tidak melihat sama sekali)
@@ -53,7 +57,7 @@ Route::middleware('auth')->group(function () {
 
         // sub-menu yang belum dibangun
         foreach (config('permissions.pengaturan') as $key => $sub) {
-            if (! in_array($key, ['cabang', 'akun', 'metode', 'diskon', 'alasan', 'layanan'], true)) {
+            if (! in_array($key, ['cabang', 'akun', 'metode', 'diskon', 'alasan', 'layanan', 'terapis'], true)) {
                 Route::get($key, fn () => Inertia::render('Segera', ['title' => $sub['label'], 'pengaturan' => true]))
                     ->middleware('akses:pengaturan.'.$key);
             }

@@ -84,6 +84,33 @@ class DatabaseSeeder extends Seeder
             }
         }
 
+        // terapis contoh: [cabang, nama, HP, aktif, jam per hari Senin..Minggu (A = 10-18, B = 12-21, null = libur rutin)]
+        $A = ['10:00', '18:00'];
+        $B = ['12:00', '21:00'];
+        foreach ([
+            ['SBY', 'Laila', '0812 3001 1122', true, [$A, $A, $A, $A, $A, $B, null]],
+            ['SBY', 'Rika', '0813 4455 2211', true, [$B, null, $B, $B, $B, $B, $A]],
+            ['SBY', 'Sinta', '0857 2233 9900', true, [$A, $A, $A, $A, $A, null, $B]],
+            ['SBY', 'Dewi Ayu', '0812 9988 1234', true, [null, $A, $A, $A, $A, $A, $B]],
+            ['SBY', 'Wulan', '0878 6655 4433', true, [$B, $B, $B, $B, null, $B, $B]],
+            ['SBY', 'Tari', '0821 3344 5566', false, [null, null, null, null, null, null, null]],
+            ['SBY', 'Maya', '0812 1100 2233', true, [$A, $A, $A, $A, $A, null, null]],
+            ['SBY', 'Citra', '0812 7788 9900', true, [$B, $B, $B, null, $B, $B, $B]],
+            ['MLG', 'Putri', '0812 5566 7788', true, [$A, $A, $A, $A, $A, $B, null]],
+        ] as [$code, $name, $phone, $active, $week]) {
+            DB::table('therapists')->updateOrInsert(['name' => $name], ['branch_id' => DB::table('branches')->where('code', $code)->value('id'), 'phone' => $phone, 'is_active' => $active, 'created_at' => now(), 'updated_at' => now()]);
+            $tid = DB::table('therapists')->where('name', $name)->value('id');
+            DB::table('therapist_schedules')->where('therapist_id', $tid)->delete();
+            foreach ($week as $i => $jam) {
+                if ($jam && $active) {
+                    DB::table('therapist_schedules')->insert(['therapist_id' => $tid, 'weekday' => $i + 1, 'start_time' => $jam[0], 'end_time' => $jam[1]]);
+                }
+            }
+        }
+        foreach ([['Sinta', '2026-11-26', 'cuti', 'Acara keluarga'], ['Laila', '2026-12-04', 'cuti', 'Acara keluarga'], ['Rika', '2026-12-08', 'libur', 'Tukar shift dengan Laila']] as [$name, $date, $kind, $reason]) {
+            DB::table('therapist_leaves')->updateOrInsert(['therapist_id' => DB::table('therapists')->where('name', $name)->value('id'), 'date' => $date], ['kind' => $kind, 'reason' => $reason]);
+        }
+
         $id = fn (string $code) => DB::table('branches')->where('code', $code)->value('id');
 
         foreach ([

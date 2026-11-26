@@ -1,0 +1,131 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class TerapisTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $a;
+    private int $b;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        foreach (['a' => 'AAA', 'b' => 'BBB'] as $k => $code) {
+            $this->$k = DB::table('branches')->insertGetId(['code' => $code, 'name' => "Kimaya Experience $code", 'created_at' => now(), 'updated_at' => now()]);
+        }
+    }
+
+    private function as(string $role): static
+    {
+        return $this->actingAs(User::factory()->create(['role' => $role]));
+    }
+
+    private function hari(int $tambah = 0): string
+    {
+        return CarbonImmutable::now('Asia/Jakarta')->addDays($tambah)->toDateString();
+    }
+
+    // Senin-Jumat 10-18, Sabtu-Minggu libur rutin
+    private function jadwal(array $ubah = []): array
+    {
+        $j = array_map(fn ($i) => ['weekday' => $i, 'aktif' => $i <= 5, 'start' => '10:00', 'end' => '18:00'], range(1, 7));
+        foreach ($ubah as $i => $patch) {
+            $j[$i] = array_merge($j[$i], $patch);
+        }
+
+        return $j;
+    }
+
+    private function body(array $o = []): array
+    {
+        return array_merge(['name' => 'Laila', 'phone' => '0812', 'branch_id' => $this->a, 'is_active' => true, 'jadwal' => $this->jadwal(), 'libur' => []], $o);
+    }
+
+    public function test_terapis_baru_menyimpan_jadwal_hanya_hari_aktif_dan_libur(): void
+    {
+        $this->as('admin')->post('/pengaturan/terapis', $this->body(['libur' => [['date' => $this->hari(3), 'kind' => 'cuti', 'reason' => 'Acara']]]))->assertSessionHasNoErrors();
+        $id = DB::table('therapists')->value('id');
+        $this->assertSame([1, 2, 3, 4, 5], DB::table('therapist_schedules')->where('therapist_id', $id)->orderBy('weekday')->pluck('weekday')->map(fn ($w) => (int) $w)->all());
+        $this->assertSame('cuti', DB::table('therapist_leaves')->where('therapist_id', $id)->value('kind'));
+    }
+
+    public function test_jam_selesai_harus_setelah_mulai_dan_hari_aktif_wajib_berjam(): void
+    {
+        $this->as('admin')->post('/pengaturan/terapis', $this->body(['jadwal' => $this->jadwal([0 => ['end' => '09:00']])]))->assertSessionHasErrors('jadwal.0.end');
+        $this->post('/pengaturan/terapis', $this->body(['jadwal' => $this->jadwal([1 => ['start' => '10:00', 'end' => '10:00']])]))->assertSessionHasErrors('jadwal.1.end');
+        $this->post('/pengaturan/terapis', $this->body(['jadwal' => $this->jadwal([2 => ['start' => null]])]))->assertSessionHasErrors('jadwal.2.end');
+        $this->post('/pengaturan/terapis', $this->body(['jadwal' => $this->jadwal([5 => ['aktif' => false, 'start' => null, 'end' => null]])]))->assertSessionHasNoErrors(); // hari libur tidak butuh jam
+        $this->assertSame(1, DB::table('therapists')->count()); // yang gagal tidak menyisakan baris
+    }
+
+    public function test_validasi_libur_tanggal_lampau_ganda_jenis_dan_cabang(): void
+    {
+        $this->as('admin')->post('/pengaturan/terapis', $this->body(['libur' => [['date' => $this->hari(-1), 'kind' => 'cuti']]]))->assertSessionHasErrors('libur.0.date');
+        $this->post('/pengaturan/terapis', $this->body(['libur' => [['date' => $this->hari(2), 'kind' => 'cuti'], ['date' => $this->hari(2), 'kind' => 'libur']]]))->assertSessionHasErrors('libur.0.date');
+        $this->post('/pengaturan/terapis', $this->body(['libur' => [['date' => $this->hari(2), 'kind' => 'sakit']]]))->assertSessionHasErrors('libur.0.kind');
+        $this->post('/pengaturan/terapis', $this->body(['branch_id' => 9999]))->assertSessionHasErrors('branch_id');
+        $this->assertSame(0, DB::table('therapists')->count());
+    }
+
+    public function test_ubah_mengganti_jadwal_dan_libur_mendatang_tapi_riwayat_libur_tetap(): void
+    {
+        $this->as('admin')->post('/pengaturan/terapis', $this->body());
+        $id = DB::table('therapists')->value('id');
+        DB::table('therapist_leaves')->insert(['therapist_id' => $id, 'date' => $this->hari(-5), 'kind' => 'cuti', 'reason' => 'lama']);
+        DB::table('therapist_leaves')->insert(['therapist_id' => $id, 'date' => $this->hari(4), 'kind' => 'libur', 'reason' => 'akan dihapus']);
+
+        $this->put("/pengaturan/terapis/$id", $this->body(['name' => 'Laila B', 'branch_id' => $this->b, 'is_active' => false, 'jadwal' => $this->jadwal([5 => ['aktif' => true, 'start' => '12:00', 'end' => '21:00']]), 'libur' => [['date' => $this->hari(6), 'kind' => 'cuti', 'reason' => '']]]))->assertSessionHasNoErrors();
+
+        $t = DB::table('therapists')->find($id);
+        $this->assertSame(['Laila B', $this->b, 0], [$t->name, (int) $t->branch_id, (int) $t->is_active]);
+        $this->assertSame(6, DB::table('therapist_schedules')->where('therapist_id', $id)->count());
+        $this->assertSame([$this->hari(-5), $this->hari(6)], DB::table('therapist_leaves')->where('therapist_id', $id)->orderBy('date')->pluck('date')->all());
+        $this->put('/pengaturan/terapis/9999', $this->body())->assertNotFound();
+    }
+
+    public function test_sel_minggu_kerja_libur_rutin_dan_cuti_menimpa_jadwal(): void
+    {
+        $this->as('admin');
+        // Rabu 25 Nov 2026 dibaca sebagai bagian minggu Senin 23 - Minggu 29
+        $this->post('/pengaturan/terapis', $this->body(['libur' => []]));
+        $id = DB::table('therapists')->value('id');
+        DB::table('therapist_leaves')->insert(['therapist_id' => $id, 'date' => '2026-11-26', 'kind' => 'cuti', 'reason' => null]);
+
+        $this->get('/pengaturan/terapis?cabang='.$this->a.'&minggu=2026-11-25')->assertInertia(fn ($p) => $p
+            ->where('days.0', '2026-11-23')->where('days.6', '2026-11-29')
+            ->where('therapists.rows.0.cells.0', ['tipe' => 'kerja', 'jam' => '10:00-18:00'])
+            ->where('therapists.rows.0.cells.3', ['tipe' => 'cuti', 'jam' => null]) // Kamis 26 cuti menimpa jadwal
+            ->where('therapists.rows.0.cells.5', ['tipe' => 'libur', 'jam' => null]) // Sabtu libur rutin
+            ->where('prev', '2026-11-16')->where('next', '2026-11-30'));
+        $this->get('/pengaturan/terapis?minggu=bukan-tanggal')->assertOk(); // tidak valid: jatuh ke minggu ini
+    }
+
+    public function test_daftar_per_cabang_nonaktif_di_bawah_dan_halaman_6(): void
+    {
+        $this->as('admin');
+        foreach (range(1, 7) as $i) {
+            $this->post('/pengaturan/terapis', $this->body(['name' => "T$i", 'is_active' => $i !== 1]));
+        }
+        $this->post('/pengaturan/terapis', $this->body(['name' => 'Cabang lain', 'branch_id' => $this->b]));
+        $this->get('/pengaturan/terapis?cabang='.$this->a)->assertInertia(fn ($p) => $p->where('therapists.total', 7)->where('therapists.per', 6)->where('therapists.rows.5.name', 'T7'));
+        $this->get('/pengaturan/terapis?cabang='.$this->a.'&page=2')->assertInertia(fn ($p) => $p->where('therapists.rows.0.name', 'T1')); // yang nonaktif paling akhir
+        $this->get('/pengaturan/terapis?cabang='.$this->b)->assertInertia(fn ($p) => $p->where('therapists.total', 1));
+    }
+
+    public function test_owner_hanya_melihat_dan_cs_ditolak(): void
+    {
+        $this->as('owner')->get('/pengaturan/terapis')->assertOk();
+        $this->post('/pengaturan/terapis', $this->body())->assertForbidden();
+        $this->put('/pengaturan/terapis/1', $this->body())->assertForbidden();
+        $this->as('cs')->get('/pengaturan/terapis')->assertForbidden();
+        $this->assertSame(0, DB::table('therapists')->count());
+    }
+}
