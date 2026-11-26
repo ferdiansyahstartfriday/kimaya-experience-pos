@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Support\Facades\DB;
+
+// Pengaturan global key -> JSON. Nilai tersimpan menimpa DEFAULTS, jadi kunci baru di kemudian hari otomatis punya nilai bawaan.
+class Setting
+{
+    public const DEFAULTS = [
+        // Magic Card: harga, persen diskon member, treatment gratis ulang tahun (variant_id) dan lama berlakunya
+        'membership' => ['price' => 100000, 'discount_percent' => 15, 'birthday_variant_id' => null, 'birthday_months' => 1],
+        // Loyalty point: dapat 1 poin per per_amount rupiah nilai layanan; tukar kelipatan redeem_step poin = redeem_value rupiah
+        'poin' => ['enabled' => true, 'per_amount' => 1000, 'min_transaction' => 10000, 'redeem_step' => 250, 'redeem_value' => 5000, 'earn_on_redeem' => true],
+    ];
+
+    public static function get(string $key): array
+    {
+        $json = DB::table('settings')->where('key', $key)->value('value');
+
+        return array_replace(self::DEFAULTS[$key] ?? [], $json ? json_decode($json, true) : []);
+    }
+
+    public static function put(string $key, array $value): void
+    {
+        DB::statement('INSERT INTO settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)', [$key, json_encode($value)]);
+    }
+}

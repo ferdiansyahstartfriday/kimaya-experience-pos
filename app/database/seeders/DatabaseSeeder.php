@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use App\Support\Setting;
 use Illuminate\Support\Facades\DB;
 
 // Data contoh untuk pengembangan lokal saja. Data asli diisi Admin lewat aplikasi.
@@ -168,5 +169,20 @@ class DatabaseSeeder extends Seeder
         foreach (['KE-BH-AVO', 'KE-BH-GAYO'] as $p) {
             DB::table('service_option_products')->insert(['group_id' => $gid, 'product_id' => $sku($p), 'qty' => 50]);
         }
+
+        // Magic Card: treatment harga member + benefit ulang tahun (Traditional 60), aturan poin bawaan PRD
+        DB::table('member_benefit_services')->delete();
+        foreach (['Traditional Massage' => null, 'Balinese Massage' => ['Balinese 60', 'Balinese 90'], 'Lymphatic Massage' => null, 'Body Scrub' => null] as $nama => $v) {
+            $sid = DB::table('services')->where('name', $nama)->value('id');
+            if ($v === null) {
+                DB::table('member_benefit_services')->insert(['service_id' => $sid, 'variant_id' => null]);
+            } else {
+                foreach ($v as $vn) {
+                    DB::table('member_benefit_services')->insert(['service_id' => $sid, 'variant_id' => $varian($vn)]);
+                }
+            }
+        }
+        Setting::put('membership', [...Setting::DEFAULTS['membership'], 'birthday_variant_id' => $varian('Traditional 60')]);
+        Setting::put('poin', Setting::DEFAULTS['poin']);
     }
 }
