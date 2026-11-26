@@ -1,5 +1,6 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { Head, useForm } from '@inertiajs/react';
+import { useState } from 'react';
+import { Cari, Tabs } from '@/Components/Filter';
 import { Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import { sandiAcak, tgl } from '@/lib/format';
 import PengaturanLayout from '@/Layouts/PengaturanLayout';
@@ -19,20 +20,6 @@ const short = (n: string | null) => n?.replace(/^Kimaya Experience /, '') ?? '';
 export default function AkunPage({ users, counts, filter, branches }: Props) {
     const [form, setForm] = useState<Akun | 'baru' | null>(null);
     const [reset, setReset] = useState<Akun | null>(null);
-    const [q, setQ] = useState(filter.q);
-    const first = useRef(true);
-
-    // cari otomatis 300 ms setelah berhenti mengetik
-    useEffect(() => {
-        if (first.current) { first.current = false; return; }
-        const t = setTimeout(() => router.get('/pengaturan/akun', { role: filter.role ?? undefined, q: q || undefined }, { preserveState: true, replace: true }), 300);
-        return () => clearTimeout(t);
-    }, [q]);
-
-    const tab = (role: Role | null, label: string, n: number) => (
-        <button key={label} onClick={() => router.get('/pengaturan/akun', { role: role ?? undefined, q: q || undefined }, { preserveState: true })}
-            className={`rounded-xl px-5 py-2 text-[13px] ${filter.role === role ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{label} {n}</button>
-    );
 
     return (
         <PengaturanLayout
@@ -42,11 +29,8 @@ export default function AkunPage({ users, counts, filter, branches }: Props) {
         >
             <Head title="Akun staf" />
             <div className="mb-4 flex items-center justify-between">
-                <div className="flex rounded-2xl bg-[#F4F4F4] p-1">{tab(null, 'Semua', counts.semua)}{tab('cs', 'CS', counts.cs)}{tab('admin', 'Admin', counts.admin)}{tab('owner', 'Owner', counts.owner)}</div>
-                <div className="relative w-[260px]">
-                    <span className="absolute left-3 top-2.5 text-[#8C8C8C]"><Icon name="search" /></span>
-                    <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau email" className="h-10 w-full rounded-full bg-[#F4F4F4] pl-11 pr-4 text-[13px] outline-none focus:ring-2 focus:ring-pri/30" />
-                </div>
+                <Tabs param="role" value={filter.role} items={[{ key: null, label: 'Semua', n: counts.semua }, { key: 'cs', label: 'CS', n: counts.cs }, { key: 'admin', label: 'Admin', n: counts.admin }, { key: 'owner', label: 'Owner', n: counts.owner }]} />
+                <Cari initial={filter.q} placeholder="Cari nama atau email" />
             </div>
 
             <table className="w-full border-separate border-spacing-0 text-[14px]">

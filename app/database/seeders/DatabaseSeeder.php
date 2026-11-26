@@ -43,6 +43,23 @@ class DatabaseSeeder extends Seeder
             }
         }
 
+        // tipe diskon contoh: [nama, jenis, nilai, aktif, kode cabang (kosong = semua cabang)]
+        foreach ([
+            ['Happy Hour Surabaya', 'percent', 10, true, ['SBY']], ['Happy Hour Malang', 'percent', 10, true, ['MLG']], ['Kompensasi', 'percent', 20, true, []],
+            ['Diskon Staf', 'percent', 40, true, []], ['Kolaborasi Brand', 'nominal', 50000, true, ['SBY', 'JKS']], ['Promo Lebaran 2026', 'percent', 15, false, []],
+        ] as [$name, $type, $value, $active, $codes]) {
+            DB::table('discount_types')->updateOrInsert(['name' => $name], ['type' => $type, 'value' => $value, 'all_branches' => ! $codes, 'is_active' => $active, 'created_at' => now(), 'updated_at' => now()]);
+            $did = DB::table('discount_types')->where('name', $name)->value('id');
+            DB::table('discount_type_branches')->where('discount_type_id', $did)->delete();
+            foreach ($codes as $c) {
+                DB::table('discount_type_branches')->insert(['discount_type_id' => $did, 'branch_id' => DB::table('branches')->where('code', $c)->value('id')]);
+            }
+        }
+
+        foreach (['Customer sakit', 'Customer ada acara mendadak', 'Tidak datang tanpa kabar', 'Terapis berhalangan', 'Salah input agenda', 'Hujan / kendala perjalanan', 'Cabang tutup mendadak'] as $i => $name) {
+            DB::table('cancellation_reasons')->updateOrInsert(['name' => $name], ['is_active' => $i < 6, 'created_at' => now(), 'updated_at' => now()]);
+        }
+
         $id = fn (string $code) => DB::table('branches')->where('code', $code)->value('id');
 
         foreach ([

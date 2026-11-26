@@ -1,25 +1,17 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import CabangScope, { cabangLabel, type CabangOpt } from '@/Components/CabangScope';
 import { Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import PengaturanLayout from '@/Layouts/PengaturanLayout';
 import type { Paged, SharedProps } from '@/types';
 
 type Metode = { id: number; name: string; type: Tipe; is_active: number; branch_ids: number[] | null };
 type Tipe = 'cash' | 'qris' | 'edc' | 'transfer' | 'voucher' | 'point';
-type Cabang = { id: number; name: string };
 
 const TIPE = { cash: ['Tunai', 'green'], qris: ['QRIS', 'blue'], edc: ['EDC', 'purple'], transfer: ['Transfer', 'gold'], voucher: ['Voucher', 'red'], point: ['Poin', 'gold'] } as const;
 const REF = { cash: 'Tidak dipakai', voucher: 'Kode voucher', point: 'Khusus member', qris: 'Opsional', edc: 'Opsional', transfer: 'Opsional' } as const;
-const short = (n: string) => n.replace(/^Kimaya Experience /, '');
 
-// "Semua cabang" bila tanpa batasan; selain itu tiga nama pertama + "+N"
-const cabangLabel = (m: Metode, branches: Cabang[]) => {
-    if (!m.branch_ids) return null;
-    const nama = branches.filter((b) => m.branch_ids!.includes(b.id)).map((b) => short(b.name));
-    return nama.slice(0, 3).join(', ') + (nama.length > 3 ? ` +${nama.length - 3}` : '');
-};
-
-export default function MetodePage({ methods, branches }: { methods: Paged<Metode>; branches: Cabang[] }) {
+export default function MetodePage({ methods, branches }: { methods: Paged<Metode>; branches: CabangOpt[] }) {
     const { can } = usePage<SharedProps>().props;
     const [form, setForm] = useState<Metode | 'baru' | null>(null);
 
@@ -34,7 +26,7 @@ export default function MetodePage({ methods, branches }: { methods: Paged<Metod
                 <thead><tr><Th className="w-14">No</Th><Th>Nama</Th><Th>Tipe</Th><Th>Cabang berlaku</Th><Th>Nomor referensi</Th><Th>Status</Th>{can.pengaturanUbah && <Th>Aksi</Th>}</tr></thead>
                 <tbody>
                     {methods.rows.map((m, i) => {
-                        const label = cabangLabel(m, branches);
+                        const label = cabangLabel(m.branch_ids, branches);
                         return (
                             <tr key={m.id} className={zebra(i)}>
                                 <td className="px-4 py-3.5 text-[#8C8C8C]">{(methods.page - 1) * methods.per + i + 1}</td>
@@ -57,7 +49,7 @@ export default function MetodePage({ methods, branches }: { methods: Paged<Metod
     );
 }
 
-function MetodeForm({ metode, branches, onClose }: { metode: Metode | null; branches: Cabang[]; onClose: () => void }) {
+function MetodeForm({ metode, branches, onClose }: { metode: Metode | null; branches: CabangOpt[]; onClose: () => void }) {
     const { data, setData, post, put, processing, errors } = useForm({
         name: metode?.name ?? '', type: metode?.type ?? 'edc', is_active: metode ? !!metode.is_active : true,
         scope: metode?.branch_ids ? 'some' : 'all', branch_ids: metode?.branch_ids ?? ([] as number[]),
@@ -67,7 +59,6 @@ function MetodeForm({ metode, branches, onClose }: { metode: Metode | null; bran
         const opt = { preserveScroll: true, onSuccess: onClose };
         metode ? put(`/pengaturan/metode/${metode.id}`, opt) : post('/pengaturan/metode', opt);
     };
-    const pilih = (id: number) => setData('branch_ids', data.branch_ids.includes(id) ? data.branch_ids.filter((x) => x !== id) : [...data.branch_ids, id]);
 
     return (
         <Modal title={metode ? 'Edit metode bayar' : 'Metode baru'} sub={metode ? `Tipe ${TIPE[metode.type][0]} tidak bisa diubah` : 'Dicatat manual, tanpa integrasi mesin'} onClose={onClose}>
@@ -81,20 +72,7 @@ function MetodeForm({ metode, branches, onClose }: { metode: Metode | null; bran
                     </Field>
                 </div>
 
-                <Field label="Cabang berlaku" error={errors.branch_ids}>
-                    <div className="flex w-fit rounded-xl bg-[#F4F4F4] p-1">
-                        {([['all', 'Semua cabang'], ['some', 'Cabang tertentu']] as const).map(([v, l]) => (
-                            <button type="button" key={v} onClick={() => setData('scope', v)} className={`rounded-lg px-5 py-2 text-[13px] font-semibold ${data.scope === v ? 'bg-white text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>
-                        ))}
-                    </div>
-                </Field>
-                {data.scope === 'some' && (
-                    <div className="grid max-h-44 grid-cols-3 gap-2 overflow-y-auto rounded-xl border border-[#E4E4E4] p-3">
-                        {branches.map((b) => (
-                            <label key={b.id} className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="size-4 accent-[#2563EB]" checked={data.branch_ids.includes(b.id)} onChange={() => pilih(b.id)} />{short(b.name)}</label>
-                        ))}
-                    </div>
-                )}
+                <CabangScope scope={data.scope as 'all' | 'some'} ids={data.branch_ids} branches={branches} error={errors.branch_ids} onScope={(v) => setData('scope', v)} onIds={(v) => setData('branch_ids', v)} />
 
                 <div className="flex items-center gap-3 border-t border-[#EEE] pt-4">
                     <span className="text-[13px] font-medium">Status</span>
