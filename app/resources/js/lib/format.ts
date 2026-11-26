@@ -11,6 +11,8 @@ export const sandiAcak = () => {
     return 'Kimaya-' + [...r].map((b) => abc[b % abc.length]).join('');
 };
 
+// "20 Nov 2026" (WIB) dari waktu UTC DB
+export const tglSaja = (utc: string) => new Date(utc.replace(' ', 'T') + 'Z').toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric' });
 export const num = (n: number) => n.toLocaleString('id-ID');
 export const rp = (n: number) => 'Rp ' + num(n);
 // "24 Nov 14.32" (WIB), untuk daftar pergerakan

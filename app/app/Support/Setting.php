@@ -12,6 +12,38 @@ class Setting
         'membership' => ['price' => 100000, 'discount_percent' => 15, 'birthday_variant_id' => null, 'birthday_months' => 1],
         // Loyalty point: dapat 1 poin per per_amount rupiah nilai layanan; tukar kelipatan redeem_step poin = redeem_value rupiah
         'poin' => ['enabled' => true, 'per_amount' => 1000, 'min_transaction' => 10000, 'redeem_step' => 250, 'redeem_value' => 5000, 'earn_on_redeem' => true],
+        // Template WhatsApp manual; updated_at (UTC) + updated_by untuk "Diubah terakhir"
+        'wa' => [
+            'konfirmasi' => "Halo {nama}, terima kasih sudah reservasi di {cabang}.
+
+Jadwal: {tanggal}, {jam}
+Layanan: {layanan}
+Terapis: {terapis}
+
+Mohon datang 10 menit lebih awal. Balas pesan ini bila ingin ubah jadwal.
+
+Salam hangat,
+Kimaya Experience",
+            'pengingat' => "Halo {nama}, mengingatkan reservasi Anda besok di {cabang}.
+
+Jadwal: {tanggal}, {jam}
+Layanan: {layanan}
+Terapis: {terapis}
+
+Mohon datang 10 menit lebih awal. Balas pesan ini untuk konfirmasi atau ubah jadwal.
+
+Salam hangat,
+Kimaya Experience",
+            'voucher' => "Halo {nama}, berikut kode voucher Kimaya Experience Anda:
+
+{kode}
+
+Berlaku sampai {berlaku} di {cabang}. Tunjukkan kode ini ke kasir saat datang.
+
+Salam hangat,
+Kimaya Experience",
+            'updated_at' => null, 'updated_by' => null,
+        ],
     ];
 
     public static function get(string $key): array
