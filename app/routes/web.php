@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\AgendaController;
+use App\Http\Controllers\AnalitikController;
+use App\Http\Controllers\BerandaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Pengaturan\AkunController;
 use App\Http\Controllers\Pengaturan\AlasanController;
@@ -18,6 +20,7 @@ use App\Http\Controllers\FakturController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\KomisiController;
 use App\Http\Controllers\ProdukController;
+use App\Http\Controllers\SettlementController;
 use App\Http\Controllers\VoucherController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -174,6 +177,17 @@ Route::middleware('auth')->group(function () {
         });
     });
 
+    // ---- Analitik: katalog laporan dan settlement
+    Route::middleware('akses:analitik')->prefix('analitik')->group(function () {
+        Route::get('settlement', [SettlementController::class, 'index']);
+        Route::get('settlement/{id}', [SettlementController::class, 'show'])->whereNumber('id');
+        Route::get('settlement/{id}/ekspor', [SettlementController::class, 'ekspor'])->whereNumber('id');
+        Route::post('settlement', [SettlementController::class, 'simpan'])->middleware('akses:settlement_simpan');
+        Route::get('/', [AnalitikController::class, 'index'])->name('analitik');
+        Route::get('{key}', [AnalitikController::class, 'laporan'])->where('key', '[a-z]+');
+        Route::get('{key}/ekspor', [AnalitikController::class, 'ekspor'])->where('key', '[a-z]+');
+    });
+
     // ---- Komisi: laporan per terapis, aturan (Admin kelola, Owner lihat)
     Route::middleware('akses:komisi')->prefix('komisi')->group(function () {
         Route::get('/', [KomisiController::class, 'index'])->name('komisi');
@@ -186,9 +200,11 @@ Route::middleware('auth')->group(function () {
         });
     });
 
+    Route::get('/', [BerandaController::class, 'index'])->middleware('akses:beranda')->name('beranda');
+
     // ---- Menu utama yang belum dibangun: halaman 'Segera'
     foreach (config('permissions.menus') as $key => $menu) {
-        if (! in_array($key, ['pengaturan', 'produk', 'customer', 'agenda', 'kasir', 'voucher', 'komisi'], true)) {
+        if (! in_array($key, ['pengaturan', 'produk', 'customer', 'agenda', 'kasir', 'voucher', 'komisi', 'analitik', 'beranda'], true)) {
             Route::get($menu['path'], fn () => Inertia::render('Segera', ['title' => $menu['label']]))
                 ->middleware("akses:$key")->name($key);
         }

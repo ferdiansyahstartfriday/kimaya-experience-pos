@@ -18,4 +18,16 @@ class Cabang
 
         return [$branches, (int) $dipilih];
     }
+
+    // Cabang untuk laporan/beranda: CS terkunci ke cabangnya; Admin/Owner boleh ?cabang=id, kosong = semua cabang (null)
+    public static function filter(Request $request): ?int
+    {
+        $u = $request->user();
+        if ($u->role === 'cs') {
+            return (int) $u->branch_id;
+        }
+        $id = (int) $request->query('cabang');
+
+        return $id && DB::table('branches')->where('id', $id)->exists() ? $id : null;
+    }
 }

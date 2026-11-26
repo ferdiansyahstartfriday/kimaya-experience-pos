@@ -1,0 +1,112 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+// Beranda: kartu, seri harian, agenda 7 hari ke depan, top layanan/produk. Hari ini 26 Nov 2026 10.00 WIB.
+class BerandaTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected int $a;
+    protected int $b;
+    protected int $v;
+    protected int $cust;
+    protected int $ter;
+    protected User $cs;
+    protected User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-11-26 03:00:00');
+        $this->a = DB::table('branches')->insertGetId(['code' => 'AAA', 'name' => 'Kimaya A', 'created_at' => now(), 'updated_at' => now()]);
+        $this->b = DB::table('branches')->insertGetId(['code' => 'BBB', 'name' => 'Kimaya B', 'created_at' => now(), 'updated_at' => now()]);
+        $cat = DB::table('service_categories')->insertGetId(['name' => 'Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $svc = DB::table('services')->insertGetId(['category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $this->v = DB::table('service_variants')->insertGetId(['service_id' => $svc, 'name' => 'Balinese 60', 'duration_min' => 60, 'base_price' => 200000, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('variant_branch_prices')->insert(['variant_id' => $this->v, 'branch_id' => $this->b, 'price' => 300000]);   // cabang B lebih mahal
+        $this->ter = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'name' => 'Aya', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->cust = DB::table('customers')->insertGetId(['name' => 'Sari Test', 'phone' => '6281234567890', 'created_at' => now(), 'updated_at' => now()]);
+        $this->cs = User::factory()->create(['role' => 'cs', 'branch_id' => $this->a]);
+        $this->admin = User::factory()->create(['role' => 'admin']);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    protected function agenda(int $cabang, string $status, string $waktuUtc): int
+    {
+        $id = DB::table('appointments')->insertGetId(['number' => 'AG-'.uniqid(), 'branch_id' => $cabang, 'customer_id' => $this->cust, 'start_at' => $waktuUtc, 'status' => $status, 'created_by' => $this->cs->id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('appointment_items')->insert(['appointment_id' => $id, 'variant_id' => $this->v, 'therapist_id' => $this->ter, 'start_at' => $waktuUtc, 'end_at' => Carbon::parse($waktuUtc)->addHour()]);
+
+        return $id;
+    }
+
+    protected function faktur(int $cabang, string $waktuUtc, int $qty = 1, string $tipe = 'service'): void
+    {
+        $sale = DB::table('sales')->insertGetId(['invoice_no' => 'INV-'.uniqid(), 'branch_id' => $cabang, 'customer_id' => $this->cust, 'cashier_id' => $this->cs->id, 'status' => 'completed', 'sold_at' => $waktuUtc, 'subtotal' => 200000 * $qty, 'discount_total' => 0, 'tax_total' => 0, 'service_total' => 0, 'grand_total' => 200000 * $qty, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('sale_items')->insert(['sale_id' => $sale, 'item_type' => $tipe, 'item_id' => $this->v, 'item_name' => 'Balinese 60', 'qty' => $qty, 'price' => 200000, 'discount' => 0, 'net_amount' => 200000 * $qty]);
+    }
+
+    public function test_semua_role_boleh_dan_cs_terkunci_cabangnya(): void
+    {
+        $this->actingAs($this->cs)->get('/')->assertOk()->assertInertia(fn (Assert $p) => $p->component('Beranda')->where('cabang', $this->a)->has('branches', 1));
+        $this->get("/?cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('cabang', $this->a));
+        $this->actingAs($this->admin)->get('/')->assertInertia(fn (Assert $p) => $p->where('cabang', null)->has('branches', 2));
+        $this->get("/?cabang={$this->b}&hari=30")->assertInertia(fn (Assert $p) => $p->where('cabang', $this->b)->where('hari', 30)->has('seri', 30));
+        $this->get('/?hari=99')->assertInertia(fn (Assert $p) => $p->where('hari', 7)->has('seri', 7));   // nilai di luar 7/14/30 jadi 7
+    }
+
+    public function test_kartu_dan_seri_penjualan_serta_nilai_agenda(): void
+    {
+        $this->faktur($this->a, '2026-11-26 03:00:00');                                   // hari ini 10.00 WIB, 200rb
+        $this->faktur($this->a, '2026-11-24 20:00:00');                                   // 25 Nov 03.00 WIB (batas hari WIB)
+        $this->faktur($this->a, '2026-11-10 03:00:00');                                   // di luar 7 hari
+        $void = DB::table('sales')->insertGetId(['invoice_no' => 'V', 'branch_id' => $this->a, 'cashier_id' => $this->cs->id, 'status' => 'void', 'sold_at' => '2026-11-26 03:00:00', 'subtotal' => 999000, 'discount_total' => 0, 'tax_total' => 0, 'service_total' => 0, 'grand_total' => 999000, 'created_at' => now(), 'updated_at' => now()]);
+        $this->agenda($this->a, 'done', '2026-11-25 03:00:00');                           // 200rb (harga dasar)
+        $this->agenda($this->b, 'booked', '2026-11-25 03:00:00');                         // 300rb (harga cabang B)
+        $this->agenda($this->a, 'cancelled', '2026-11-25 03:00:00');                      // tidak dihitung
+
+        $this->actingAs($this->admin)->get('/')->assertInertia(fn (Assert $p) => $p
+            ->where('kartu.penjualan', 400000)->where('kartu.agenda', 500000)
+            ->where('seri', fn ($s) => collect($s)->firstWhere('tgl', '2026-11-25')['penjualan'] === 200000 && collect($s)->firstWhere('tgl', '2026-11-26')['penjualan'] === 200000 && collect($s)->firstWhere('tgl', '2026-11-25')['agenda'] === 500000));
+        $this->get("/?cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('kartu.penjualan', 0)->where('kartu.agenda', 300000));
+    }
+
+    public function test_agenda_akan_datang_dan_dibatalkan(): void
+    {
+        $this->agenda($this->a, 'booked', '2026-11-26 07:00:00');                         // hari ini
+        $this->agenda($this->a, 'booked', '2026-11-28 03:00:00');
+        $this->agenda($this->a, 'cancelled', '2026-11-28 05:00:00');
+        $this->agenda($this->a, 'booked', '2026-12-03 03:00:00');                         // hari ke-8, di luar jendela
+        $this->agenda($this->b, 'booked', '2026-11-27 03:00:00');                         // cabang lain
+
+        $this->actingAs($this->cs)->get('/')->assertInertia(fn (Assert $p) => $p
+            ->where('kartu.akan', 3)->where('kartu.ok', 2)->where('kartu.batal', 1)->has('akan', 7)
+            ->where('akan.0', ['tgl' => '2026-11-26', 'ok' => 1, 'batal' => 0])->where('akan.2', ['tgl' => '2026-11-28', 'ok' => 1, 'batal' => 1]));
+    }
+
+    public function test_teratas_dengan_arah_dan_aktivitas(): void
+    {
+        $this->faktur($this->a, '2026-11-26 03:00:00', 3);                                // periode ini 3
+        $this->faktur($this->a, '2026-11-18 03:00:00', 1);                                // periode lalu 1 -> naik
+        $this->faktur($this->a, '2026-11-25 03:00:00', 2, 'product');
+        $this->faktur($this->a, '2026-11-17 03:00:00', 2, 'product');                     // sama -> arah 0
+        $ag = $this->agenda($this->a, 'arrived', '2026-11-26 04:00:00');
+
+        $this->actingAs($this->cs)->get('/')->assertInertia(fn (Assert $p) => $p
+            ->where('layanan.0', ['nama' => 'Balinese 60', 'n' => 3, 'arah' => 1])
+            ->where('produk.0', ['nama' => 'Balinese 60', 'n' => 2, 'arah' => 0])
+            ->where('aktivitas.0.id', $ag)->where('aktivitas.0.layanan', 'Balinese 60')->where('aktivitas.0.nilai', 200000)->where('aktivitas.0.tambahan', 0));
+    }
+}

@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Support\Cabang;
+use App\Support\Jadwal;
+use App\Support\Periode;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+
+// Beranda (PRD M11): ringkasan penjualan dan agenda satu cabang atau semua cabang, rentang 7/14/30 hari terakhir.
+// Penjualan = penjualan bersih faktur selesai. Nilai agenda = harga layanan (harga cabang, kalau tidak ada harga dasar)
+// semua agenda yang tidak batal/tidak datang. Hari = tanggal WIB.
+class BerandaController extends Controller
+{
+    public function index(Request $request)
+    {
+        $cabang = Cabang::filter($request);
+        $n = in_array((int) $request->query('hari'), [7, 14, 30], true) ? (int) $request->query('hari') : 7;
+        $hari = Jadwal::hariIni();
+        $dari = Carbon::parse($hari)->subDays($n - 1)->toDateString();
+        $pDari = Carbon::parse($dari)->subDays($n)->toDateString();
+        [$a, $b] = Periode::utc($dari, $hari);
+        [$pa, $pb] = Periode::utc($pDari, Carbon::parse($dari)->subDay()->toDateString());
+        // 7 hari ke depan, mulai hari ini
+        [$fa, $fb] = Periode::utc($hari, Carbon::parse($hari)->addDays(6)->toDateString());
+
+        $cs = $cabang ? ' AND s.branch_id = ?' : '';
+        $ca = $cabang ? ' AND a.branch_id = ?' : '';
+        $cb = $cabang ? [$cabang] : [];
+        $tgl = fn (string $kolom) => "DATE(DATE_ADD($kolom, INTERVAL 7 HOUR))";
+
+        $jual = array_column(DB::select("SELECT {$tgl('s.sold_at')} AS d, CAST(SUM(s.subtotal - s.discount_total) AS SIGNED) AS v FROM sales s WHERE s.status = 'completed' AND s.sold_at >= ? AND s.sold_at < ?$cs GROUP BY d", [$a, $b, ...$cb]), 'v', 'd');
+        $nilai = array_column(DB::select("SELECT {$tgl('a.start_at')} AS d, CAST(SUM(COALESCE(p.price, v.base_price)) AS SIGNED) AS v FROM appointments a JOIN appointment_items i ON i.appointment_id = a.id JOIN service_variants v ON v.id = i.variant_id LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = a.branch_id WHERE a.status NOT IN ('cancelled', 'no_show') AND a.start_at >= ? AND a.start_at < ?$ca GROUP BY d", [$a, $b, ...$cb]), 'v', 'd');
+        $depan = array_column(DB::select("SELECT {$tgl('a.start_at')} AS d, SUM(a.status <> 'cancelled') AS ok, SUM(a.status = 'cancelled') AS batal FROM appointments a WHERE a.start_at >= ? AND a.start_at < ?$ca GROUP BY d", [$fa, $fb, ...$cb]), null, 'd');
+
+        $seri = [];
+        for ($t = Carbon::parse($dari); $t->toDateString() <= $hari; $t->addDay()) {
+            $d = $t->toDateString();
+            $seri[] = ['tgl' => $d, 'penjualan' => (int) ($jual[$d] ?? 0), 'agenda' => (int) ($nilai[$d] ?? 0)];
+        }
+        $akan = [];
+        for ($t = Carbon::parse($hari), $i = 0; $i < 7; $i++, $t->addDay()) {
+            $d = $t->toDateString();
+            $akan[] = ['tgl' => $d, 'ok' => (int) ($depan[$d]->ok ?? 0), 'batal' => (int) ($depan[$d]->batal ?? 0)];
+        }
+        $ok = array_sum(array_column($akan, 'ok'));
+        $batal = array_sum(array_column($akan, 'batal'));
+
+        return Inertia::render('Beranda', [
+            'branches' => $request->user()->role === 'cs' ? DB::select('SELECT id, name FROM branches WHERE id = ?', [$cabang]) : DB::select('SELECT id, name FROM branches ORDER BY name'),
+            'cabang' => $cabang, 'hari' => $n, 'dari' => $dari, 'sampai' => $hari,
+            'kartu' => ['penjualan' => array_sum($jual), 'agenda' => array_sum($nilai), 'akan' => $ok + $batal, 'ok' => $ok, 'batal' => $batal],
+            'seri' => $seri, 'akan' => $akan,
+            'aktivitas' => DB::select("SELECT a.id, a.status, a.start_at, c.name AS customer,
+                    (SELECT v.name FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id WHERE i.appointment_id = a.id ORDER BY i.start_at, i.id LIMIT 1) AS layanan,
+                    (SELECT t.name FROM appointment_items i JOIN therapists t ON t.id = i.therapist_id WHERE i.appointment_id = a.id ORDER BY i.start_at, i.id LIMIT 1) AS terapis,
+                    (SELECT COUNT(*) - 1 FROM appointment_items i WHERE i.appointment_id = a.id) AS tambahan,
+                    (SELECT CAST(SUM(COALESCE(p.price, v.base_price)) AS SIGNED) FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = a.branch_id WHERE i.appointment_id = a.id) AS nilai
+                FROM appointments a JOIN customers c ON c.id = a.customer_id
+                WHERE a.start_at >= ? AND a.start_at < ?$ca ORDER BY a.updated_at DESC, a.id DESC LIMIT 5", [$a, $b, ...$cb]),
+            'layanan' => $this->teratas('service', $a, $b, $pa, $pb, $cabang),
+            'produk' => $this->teratas('product', $a, $b, $pa, $pb, $cabang),
+        ]);
+    }
+
+    // 5 item terlaris (jumlah terjual) + arah dibanding periode sebelumnya yang sama panjang: naik 1, turun -1, sama 0
+    private function teratas(string $tipe, string $a, string $b, string $pa, string $pb, ?int $cabang): array
+    {
+        $cs = $cabang ? ' AND s.branch_id = ?' : '';
+        $cb = $cabang ? [$cabang] : [];
+        $sql = "SELECT i.item_name AS nama, CAST(SUM(i.qty) AS SIGNED) AS n FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE s.status = 'completed' AND i.item_type = ? AND s.sold_at >= ? AND s.sold_at < ?$cs GROUP BY i.item_name";
+        $lalu = array_column(DB::select($sql, [$tipe, $pa, $pb, ...$cb]), 'n', 'nama');
+        $rows = DB::select("$sql ORDER BY n DESC, nama LIMIT 5", [$tipe, $a, $b, ...$cb]);
+
+        return array_map(fn ($r) => ['nama' => $r->nama, 'n' => $r->n, 'arah' => $r->n <=> ($lalu[$r->nama] ?? 0)], $rows);
+    }
+}

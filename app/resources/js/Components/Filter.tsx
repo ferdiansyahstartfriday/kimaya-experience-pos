@@ -9,6 +9,7 @@ export const visit = (patch: Record<string, string | null>) => {
     delete next.vpage;
     delete next.mpage;
     delete next.rpage;
+    for (const k of ['p0', 'p1', 'p2', 'p3', 'dpage']) delete next[k];   // halaman tiap tabel laporan
     for (const [k, v] of Object.entries(patch)) v ? (next[k] = v) : delete next[k];
     router.get(window.location.pathname, next, { preserveState: true, replace: true });
 };

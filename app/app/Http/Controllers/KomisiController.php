@@ -7,7 +7,7 @@ use App\Support\Cabang;
 use App\Support\Jadwal;
 use App\Support\Komisi;
 use App\Support\Page;
-use Carbon\Carbon;
+use App\Support\Periode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -152,15 +152,9 @@ class KomisiController extends Controller
         return ['scope' => $in['scope'], 'therapist_id' => $terapis, 'item_id' => $item, 'type' => $in['type'], 'value' => (int) $in['value']];
     }
 
-    // 1 Nov 2026 s.d. hari ini (WIB) bila tidak dipilih; tanggal terbalik ditukar
     private function periode(Request $request): array
     {
-        $ok = fn ($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && Carbon::hasFormat($v, 'Y-m-d');
-        $hari = Jadwal::hariIni();
-        $dari = $ok($request->query('dari')) ? $request->query('dari') : substr($hari, 0, 8).'01';
-        $sampai = $ok($request->query('sampai')) ? $request->query('sampai') : $hari;
-
-        return $dari <= $sampai ? [$dari, $sampai] : [$sampai, $dari];
+        return Periode::baca($request);
     }
 
     // [cabang, awal UTC, akhir UTC (eksklusif)]

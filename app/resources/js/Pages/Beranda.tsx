@@ -1,0 +1,189 @@
+import { Head, Link } from '@inertiajs/react';
+import { useState } from 'react';
+import { shortName, type CabangOpt } from '@/Components/CabangScope';
+import { visit } from '@/Components/Filter';
+import { Badge } from '@/Components/ui';
+import AppLayout from '@/Layouts/AppLayout';
+import { num, rp, rpRingkas, tglHari, tglLokal } from '@/lib/format';
+
+type Seri = { tgl: string; penjualan: number; agenda: number };
+type Akan = { tgl: string; ok: number; batal: number };
+type Aktivitas = { id: number; status: string; customer: string; layanan: string | null; terapis: string | null; tambahan: number; nilai: number | null };
+type Top = { nama: string; n: number; arah: number };
+type Props = {
+    branches: CabangOpt[]; cabang: number | null; hari: number; dari: string; sampai: string;
+    kartu: { penjualan: number; agenda: number; akan: number; ok: number; batal: number };
+    seri: Seri[]; akan: Akan[]; aktivitas: Aktivitas[]; layanan: Top[]; produk: Top[];
+};
+
+const STATUS: Record<string, [string, 'green' | 'gold' | 'red' | 'blue' | 'grey']> = {
+    booked: ['Terkonfirmasi', 'gold'], arrived: ['Hadir', 'blue'], in_progress: ['Dilayani', 'blue'], done: ['Selesai', 'green'], cancelled: ['Dibatalkan', 'red'], no_show: ['Tidak datang', 'grey'],
+};
+const HIJAU = '#2EAE74';
+const BIRU = '#2563EB';
+const MERAH = '#E5483B';
+
+// Batas atas sumbu Y = 4 x langkah rapi (1, 2, 2.5, 5 x 10^n) supaya 4 garis bantu jatuh di angka bulat; bulat=true untuk hitungan (tanpa 2,5)
+const batas = (maks: number, bulat = false) => {
+    if (maks <= 0) return 4;
+    const p = 10 ** Math.floor(Math.log10(maks / 4));
+    return 4 * ([1, 2, 2.5, 5, 10].filter((k) => !bulat || k !== 2.5).map((k) => k * p).find((v) => v >= maks / 4) ?? maks / 4);
+};
+
+function GrafikGaris({ seri }: { seri: Seri[] }) {
+    const [i, setI] = useState<number | null>(null);
+    const W = 640, H = 250, L = 46, R = 12, T = 12, B = 28;
+    const maks = batas(Math.max(...seri.flatMap((s) => [s.penjualan, s.agenda])));
+    const x = (k: number) => L + (seri.length === 1 ? (W - L - R) / 2 : (k * (W - L - R)) / (seri.length - 1));
+    const y = (v: number) => T + (1 - v / maks) * (H - T - B);
+    const garis = (f: (s: Seri) => number) => seri.map((s, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)},${y(f(s)).toFixed(1)}`).join(' ');
+    const langkah = Math.ceil(seri.length / 7);
+
+    return (
+        <div className="relative">
+            <svg viewBox={`0 0 ${W} ${H}`} className="w-full" onMouseLeave={() => setI(null)}>
+                {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+                    <g key={f}>
+                        <line x1={L} x2={W - R} y1={y(maks * f)} y2={y(maks * f)} stroke="#E4E4E4" strokeDasharray="3 4" />
+                        <text x={L - 8} y={y(maks * f) + 4} textAnchor="end" fontSize="11" fill="#8C8C8C">{maks * f >= 1_000_000 ? `${(maks * f) / 1_000_000} jt`.replace('.', ',') : maks * f}</text>
+                    </g>
+                ))}
+                <path d={`${garis((s) => s.penjualan)} L${x(seri.length - 1)},${y(0)} L${x(0)},${y(0)} Z`} fill={BIRU} opacity="0.08" />
+                <path d={garis((s) => s.agenda)} fill="none" stroke={HIJAU} strokeWidth="2.5" strokeLinejoin="round" />
+                <path d={garis((s) => s.penjualan)} fill="none" stroke={BIRU} strokeWidth="2.5" strokeLinejoin="round" />
+                {seri.map((s, k) => (
+                    <g key={s.tgl}>
+                        {k % langkah === 0 && <text x={x(k)} y={H - 8} textAnchor={k === seri.length - 1 ? 'end' : 'middle'} fontSize="11" fill="#8C8C8C">{tglLokal(s.tgl)}</text>}
+                        <circle cx={x(k)} cy={y(s.agenda)} r={i === k ? 5 : 3.5} fill="#fff" stroke={HIJAU} strokeWidth="2" />
+                        <circle cx={x(k)} cy={y(s.penjualan)} r={i === k ? 5 : 3.5} fill="#fff" stroke={BIRU} strokeWidth="2" />
+                        <rect x={x(k) - (W - L - R) / seri.length / 2} y={T} width={(W - L - R) / seri.length} height={H - T - B} fill="transparent" onMouseEnter={() => setI(k)} />
+                    </g>
+                ))}
+            </svg>
+            {i !== null && (
+                <div className="pointer-events-none absolute top-2 rounded-xl bg-[#323131] px-3 py-2 text-[12px] text-white" style={{ left: `${Math.min(Math.max((x(i) / W) * 100, 12), 78)}%` }}>
+                    <div className="text-[#C8C8C8]">{tglLokal(seri[i].tgl)}</div>
+                    <div className="font-semibold">Penjualan {rpRingkas(seri[i].penjualan)}</div>
+                    <div className="font-semibold">Nilai agenda {rpRingkas(seri[i].agenda)}</div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function GrafikBatang({ data }: { data: Akan[] }) {
+    const W = 360, H = 250, L = 30, B = 40, T = 12;
+    const maks = batas(Math.max(...data.map((d) => d.ok + d.batal)), true);
+    const y = (v: number) => T + (1 - v / maks) * (H - T - B);
+    const lebar = (W - L) / data.length;
+    return (
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full">
+            {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+                <g key={f}>
+                    <line x1={L} x2={W} y1={y(maks * f)} y2={y(maks * f)} stroke="#E4E4E4" strokeDasharray="3 4" />
+                    <text x={L - 6} y={y(maks * f) + 4} textAnchor="end" fontSize="11" fill="#8C8C8C">{Math.round(maks * f)}</text>
+                </g>
+            ))}
+            {data.map((d, k) => {
+                const cx = L + lebar * k + lebar / 2;
+                const [, , tg] = d.tgl.split('-');
+                const hr = new Date(d.tgl + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'short' });
+                return (
+                    <g key={d.tgl}>
+                        <title>{`${tglLokal(d.tgl)}: ${d.ok} terkonfirmasi, ${d.batal} dibatalkan`}</title>
+                        <rect x={cx - 14} y={y(d.ok)} width="28" height={y(0) - y(d.ok)} fill={HIJAU} rx="3" />
+                        {d.batal > 0 && <rect x={cx - 14} y={y(d.ok + d.batal)} width="28" height={y(d.ok) - y(d.ok + d.batal)} fill={MERAH} rx="3" />}
+                        <text x={cx} y={H - 22} textAnchor="middle" fontSize="11" fill="#5F5F5F">{hr}</text>
+                        <text x={cx} y={H - 8} textAnchor="middle" fontSize="11" fontWeight="600">{Number(tg)}</text>
+                    </g>
+                );
+            })}
+        </svg>
+    );
+}
+
+function Teratas({ judul, data }: { judul: string; data: Top[] }) {
+    return (
+        <section className="rounded-3xl bg-white p-6">
+            <h2 className="text-[18px] font-semibold">{judul}</h2>
+            <p className="mb-2 text-[12px] text-[#8C8C8C]">Panah: dibanding periode sebelumnya</p>
+            {data.length === 0 && <div className="py-8 text-center text-[13px] text-[#8C8C8C]">Belum ada penjualan.</div>}
+            {data.map((d, k) => (
+                <div key={d.nama} className="flex items-center gap-3 border-b border-[#EEE] py-2.5 text-[14px] last:border-0">
+                    <span className="w-4 text-[#8C8C8C]">{k + 1}</span>
+                    <span className="min-w-0 flex-1 truncate">{d.nama}</span>
+                    <span className={`flex items-center gap-1 font-semibold ${d.arah > 0 ? 'text-[#2EAE74]' : d.arah < 0 ? 'text-[#E5483B]' : ''}`}>{num(d.n)}{d.arah !== 0 && <span className="text-[10px]">{d.arah > 0 ? '▲' : '▼'}</span>}</span>
+                </div>
+            ))}
+        </section>
+    );
+}
+
+export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, seri, akan, aktivitas, layanan, produk }: Props) {
+    const sel = 'h-12 rounded-full bg-white px-5 text-[14px] font-medium outline-none';
+    const periode = `${tglLokal(dari)} - ${tglLokal(sampai, true)}`;
+    const cards: [string, string, string, string][] = [
+        ['Total penjualan', rp(kartu.penjualan), periode, 'bg-pri'],
+        ['Nilai agenda', rp(kartu.agenda), periode, 'bg-[#2EAE74]'],
+        ['Agenda akan datang', `${num(kartu.akan)} agenda`, `${num(kartu.ok)} terkonfirmasi`, 'bg-[#F5B731]'],
+        ['Dibatalkan', `${num(kartu.batal)} agenda`, '7 hari ke depan', 'bg-[#E5483B]'],
+    ];
+
+    return (
+        <AppLayout
+            title="Beranda"
+            subtitle={`${cabang ? branches.find((b) => b.id === cabang)?.name : 'Semua cabang'} · ${tglHari(sampai)}`}
+            action={
+                <>
+                    <select value={cabang ?? ''} disabled={branches.length < 2} onChange={(e) => visit({ cabang: e.target.value || null })} className={sel}>{branches.length > 1 && <option value="">Semua cabang</option>}{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select>
+                    <select value={hari} onChange={(e) => visit({ hari: e.target.value })} className={sel}>{[7, 14, 30].map((n) => <option key={n} value={n}>{n} hari terakhir</option>)}</select>
+                </>
+            }
+        >
+            <Head title="Beranda" />
+            <div className="grid grid-cols-4 gap-5">
+                {cards.map(([label, nilai, sub, warna]) => (
+                    <div key={label} className="flex items-center gap-4 rounded-3xl bg-white p-5">
+                        <span className={`size-12 shrink-0 rounded-full ${warna}`} />
+                        <div className="min-w-0"><div className="text-[13px] text-[#5F5F5F]">{label}</div><div className="truncate text-[22px] font-semibold leading-tight">{nilai}</div><div className="text-[11px] text-[#8C8C8C]">{sub}</div></div>
+                    </div>
+                ))}
+            </div>
+
+            <div className="mt-5 grid grid-cols-[minmax(0,5fr)_minmax(0,3fr)] gap-5">
+                <section className="rounded-3xl bg-white p-6">
+                    <div className="mb-2 flex items-center justify-between">
+                        <div className="flex items-center gap-4"><h2 className="text-[18px] font-semibold">Penjualan terakhir</h2><span className="flex items-center gap-1.5 text-[12px]"><i className="h-0.5 w-4 bg-[#2563EB]" />Penjualan</span><span className="flex items-center gap-1.5 text-[12px]"><i className="h-0.5 w-4 bg-[#2EAE74]" />Nilai agenda</span></div>
+                        <Link href="/analitik/harian" className="text-[13px] font-medium text-pri">Laporan harian &rarr;</Link>
+                    </div>
+                    <GrafikGaris seri={seri} />
+                </section>
+                <section className="rounded-3xl bg-white p-6">
+                    <div className="flex items-start justify-between"><div><h2 className="text-[18px] font-semibold">Agenda akan datang</h2><p className="text-[12px] text-[#8C8C8C]">7 hari ke depan</p></div><div className="text-[12px]"><span className="mr-3 inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-[#2EAE74]" />Terkonfirmasi</span><span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-[#E5483B]" />Dibatalkan</span></div></div>
+                    <GrafikBatang data={akan} />
+                </section>
+            </div>
+
+            <div className="mt-5 grid grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)] gap-5">
+                <section className="rounded-3xl bg-white p-6">
+                    <div className="flex items-center justify-between"><div><h2 className="text-[18px] font-semibold">Aktivitas agenda</h2><p className="text-[12px] text-[#8C8C8C]">{hari} hari terakhir</p></div><Link href="/agenda" className="text-[13px] font-medium text-pri">Buka agenda &rarr;</Link></div>
+                    <div className="mt-3 space-y-2">
+                        {aktivitas.length === 0 && <div className="py-8 text-center text-[13px] text-[#8C8C8C]">Belum ada agenda di periode ini.</div>}
+                        {aktivitas.map((a) => {
+                            const [label, tone] = STATUS[a.status] ?? [a.status, 'grey' as const];
+                            return (
+                                <div key={a.id} className="flex items-center gap-3 rounded-2xl bg-[#F6F6F6] px-4 py-3">
+                                    <div className="min-w-0 flex-1"><div className="truncate text-[14px] font-medium">{a.layanan ?? '-'}</div><div className="truncate text-[12px] text-[#8C8C8C]">{a.customer}{a.terapis && ` · dengan ${a.terapis}`}{a.tambahan > 0 && ` · +${a.tambahan} layanan`}</div></div>
+                                    <Badge tone={tone}>{label}</Badge>
+                                    <span className="w-24 text-right text-[14px] font-semibold">{rp(a.nilai ?? 0)}</span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+                <Teratas judul="Layanan teratas" data={layanan} />
+                <Teratas judul="Produk teratas" data={produk} />
+            </div>
+        </AppLayout>
+    );
+}

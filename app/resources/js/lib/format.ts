@@ -27,3 +27,8 @@ export const hpTampil = (hp: string | null) => (!hp ? '-' : hp.startsWith('62') 
 // "24 Nov 14.32" (WIB), untuk daftar pergerakan
 export const tglPendek = (utc: string) =>
     new Date(utc.replace(' ', 'T') + 'Z').toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(', ', ' ');
+// "Selasa, 24 Nov 2026" dari kolom DATE 'Y-m-d'
+export const tglHari = (ymd: string) => {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+};
