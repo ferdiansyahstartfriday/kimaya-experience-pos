@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Pengaturan\AkunController;
 use App\Http\Controllers\Pengaturan\CabangController;
+use App\Http\Controllers\Pengaturan\MetodeController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -18,10 +19,13 @@ Route::middleware('auth')->group(function () {
     Route::middleware('akses:pengaturan')->prefix('pengaturan')->group(function () {
         Route::redirect('/', '/pengaturan/cabang');
         Route::get('cabang', [CabangController::class, 'index']);
+        Route::get('metode', [MetodeController::class, 'index']);
         Route::middleware('akses:pengaturan_ubah')->group(function () {
             Route::post('cabang', [CabangController::class, 'store']);
             Route::put('cabang/{id}', [CabangController::class, 'update'])->whereNumber('id');
             Route::delete('cabang/{id}', [CabangController::class, 'destroy'])->whereNumber('id');
+            Route::post('metode', [MetodeController::class, 'store']);
+            Route::put('metode/{id}', [MetodeController::class, 'update'])->whereNumber('id');
         });
 
         // Akun staf: Admin saja (Owner tidak melihat sama sekali)
@@ -34,7 +38,7 @@ Route::middleware('auth')->group(function () {
 
         // sub-menu yang belum dibangun
         foreach (config('permissions.pengaturan') as $key => $sub) {
-            if (! in_array($key, ['cabang', 'akun'], true)) {
+            if (! in_array($key, ['cabang', 'akun', 'metode'], true)) {
                 Route::get($key, fn () => Inertia::render('Segera', ['title' => $sub['label'], 'pengaturan' => true]))
                     ->middleware('akses:pengaturan.'.$key);
             }

@@ -7,13 +7,14 @@ import type { Paged, SharedProps } from '@/types';
 type Branch = {
     id: number; code: string; name: string; address: string | null; phone: string | null; opening_hours: string | null;
     tax_enabled: number; tax_percent: string; service_enabled: number; service_percent: string;
-    price_mode: 'exclusive' | 'inclusive'; is_active: number;
+    price_mode: 'exclusive' | 'inclusive'; is_active: number; method_ids: number[];
 };
+type Metode = { id: number; name: string; all_branches: boolean };
 
-const kosong = { code: '', name: '', address: '', phone: '', opening_hours: '', tax_enabled: false, tax_percent: '', service_enabled: false, service_percent: '', price_mode: 'exclusive', is_active: true };
+const kosong = { code: '', name: '', address: '', phone: '', opening_hours: '', tax_enabled: false, tax_percent: '', service_enabled: false, service_percent: '', price_mode: 'exclusive', is_active: true, method_ids: [] as number[] };
 const pct = (on: number, v: string) => (on ? `${Number(v)}%` : 'Nonaktif');
 
-export default function Cabang({ branches }: { branches: Paged<Branch> }) {
+export default function Cabang({ branches, methods }: { branches: Paged<Branch>; methods: Metode[] }) {
     const { can, errors } = usePage<SharedProps>().props;
     const [form, setForm] = useState<Branch | 'baru' | null>(null);
     const [hapus, setHapus] = useState<Branch | null>(null);
@@ -27,19 +28,20 @@ export default function Cabang({ branches }: { branches: Paged<Branch> }) {
             <Head title="Cabang & pajak" />
             <table className="w-full border-separate border-spacing-0 text-[14px]">
                 <thead>
-                    <tr><Th className="w-14">No</Th><Th>Cabang</Th><Th>Pajak</Th><Th>Service charge</Th><Th>Mode harga</Th><Th>Status</Th>{can.pengaturanUbah && <Th>Aksi</Th>}</tr>
+                    <tr><Th className="w-12 !px-3">No</Th><Th className="!px-3">Cabang</Th><Th className="!px-3">Pajak</Th><Th className="!px-3">Service charge</Th><Th className="!px-3">Mode harga</Th><Th className="!px-3">Metode bayar</Th><Th className="!px-3">Status</Th>{can.pengaturanUbah && <Th className="!px-3">Aksi</Th>}</tr>
                 </thead>
                 <tbody>
                     {branches.rows.map((b, i) => (
                         <tr key={b.id} className={zebra(i)}>
-                            <td className="px-4 py-3 text-[#8C8C8C]">{(branches.page - 1) * branches.per + i + 1}</td>
-                            <td className="px-4 py-3"><div className="font-semibold">{b.name.replace(/^Kimaya Experience /, '')}</div><div className="text-[11px] text-[#8C8C8C]">{b.code} &middot; {b.address}</div></td>
-                            <td className="px-4 py-3"><span className="flex items-center gap-2"><Toggle on={!!b.tax_enabled} /> {pct(b.tax_enabled, b.tax_percent)}</span></td>
-                            <td className="px-4 py-3"><span className="flex items-center gap-2"><Toggle on={!!b.service_enabled} /> {pct(b.service_enabled, b.service_percent)}</span></td>
-                            <td className="px-4 py-3"><Badge tone={b.price_mode === 'inclusive' ? 'gold' : 'grey'}>{b.price_mode === 'inclusive' ? 'Inclusive' : 'Exclusive'}</Badge></td>
-                            <td className="px-4 py-3"><Badge tone={b.is_active ? 'green' : 'grey'}>{b.is_active ? 'Aktif' : 'Nonaktif'}</Badge></td>
+                            <td className="px-3 py-3 text-[#8C8C8C]">{(branches.page - 1) * branches.per + i + 1}</td>
+                            <td className="px-3 py-3"><div className="font-semibold">{b.name.replace(/^Kimaya Experience /, '')}</div><div title={b.address ?? ''} className="max-w-[130px] truncate text-[11px] text-[#8C8C8C]">{b.code} &middot; {b.address}</div></td>
+                            <td className="px-3 py-3"><span className="flex items-center gap-2"><Toggle on={!!b.tax_enabled} /> {pct(b.tax_enabled, b.tax_percent)}</span></td>
+                            <td className="px-3 py-3"><span className="flex items-center gap-2"><Toggle on={!!b.service_enabled} /> {pct(b.service_enabled, b.service_percent)}</span></td>
+                            <td className="px-3 py-3"><Badge tone={b.price_mode === 'inclusive' ? 'gold' : 'grey'}>{b.price_mode === 'inclusive' ? 'Inclusive' : 'Exclusive'}</Badge></td>
+                            <td className="whitespace-nowrap px-3 py-3 text-[#5F5F5F]">{b.method_ids.length} metode</td>
+                            <td className="px-3 py-3"><Badge tone={b.is_active ? 'green' : 'grey'}>{b.is_active ? 'Aktif' : 'Nonaktif'}</Badge></td>
                             {can.pengaturanUbah && (
-                                <td className="px-4 py-3">
+                                <td className="px-3 py-3">
                                     <div className="flex gap-2">
                                         <button onClick={() => setForm(b)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</button>
                                         <button onClick={() => setHapus(b)} className="rounded-full bg-[#FDE8E6] px-3 py-1 text-[12px] font-semibold text-[#E5483B]">Hapus</button>
@@ -52,7 +54,7 @@ export default function Cabang({ branches }: { branches: Paged<Branch> }) {
             </table>
             <Pager total={branches.total} page={branches.page} per={branches.per} noun="cabang" />
 
-            {form && <CabangForm branch={form === 'baru' ? null : form} onClose={() => setForm(null)} />}
+            {form && <CabangForm branch={form === 'baru' ? null : form} methods={methods} onClose={() => setForm(null)} />}
 
             {hapus && (
                 <Modal title="Hapus cabang?" sub={hapus.name} onClose={() => setHapus(null)}>
@@ -68,12 +70,12 @@ export default function Cabang({ branches }: { branches: Paged<Branch> }) {
     );
 }
 
-function CabangForm({ branch, onClose }: { branch: Branch | null; onClose: () => void }) {
+function CabangForm({ branch, methods, onClose }: { branch: Branch | null; methods: Metode[]; onClose: () => void }) {
     const { data, setData, post, put, processing, errors } = useForm(branch ? {
         ...branch, address: branch.address ?? '', phone: branch.phone ?? '', opening_hours: branch.opening_hours ?? '',
         tax_enabled: !!branch.tax_enabled, service_enabled: !!branch.service_enabled, is_active: !!branch.is_active,
         tax_percent: String(Number(branch.tax_percent)), service_percent: String(Number(branch.service_percent)),
-    } : kosong);
+    } : { ...kosong, method_ids: methods.filter((m) => m.all_branches).map((m) => m.id) }); // cabang baru: metode "semua cabang" tercentang
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
         const opt = { preserveScroll: true, onSuccess: onClose };
@@ -109,6 +111,18 @@ function CabangForm({ branch, onClose }: { branch: Branch | null; onClose: () =>
                     </div>
                     <span className="text-[12px] text-[#8C8C8C]">{data.price_mode === 'exclusive' ? 'Exclusive: pajak ditambahkan di atas harga' : 'Inclusive: pajak sudah termasuk di harga, struk menampilkan rinciannya'}</span>
                 </div>
+
+                <h3 className="col-span-2 mt-2 border-t border-[#EEE] pt-4 text-[15px] font-semibold">Metode bayar aktif di cabang ini</h3>
+                <div className="col-span-2 grid grid-cols-4 gap-x-4 gap-y-2">
+                    {methods.map((m) => (
+                        <label key={m.id} className="flex items-center gap-2 text-[13px]">
+                            <input type="checkbox" className="size-4 accent-[#2563EB]" checked={data.method_ids.includes(m.id)}
+                                onChange={() => setData('method_ids', data.method_ids.includes(m.id) ? data.method_ids.filter((x) => x !== m.id) : [...data.method_ids, m.id])} />
+                            {m.name}
+                        </label>
+                    ))}
+                </div>
+                {errors.method_ids && <p className="col-span-2 text-[12px] text-[#E5483B]">{errors.method_ids}</p>}
 
                 <div className="col-span-2 flex items-center gap-3 border-t border-[#EEE] pt-4">
                     <span className="text-[15px] font-semibold">Status cabang</span>

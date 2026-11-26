@@ -69,6 +69,6 @@ export const Pager = ({ total, page, per, noun }: { total: number; page: number;
 
 // Tabel gaya desain: header biru solid, kolom No, baris zebra, tanpa ikon.
 export const Th = ({ children, className = '' }: { children?: ReactNode; className?: string }) => (
-    <th className={`bg-pri px-4 py-3 text-left text-[12px] font-semibold text-white first:rounded-tl-xl last:rounded-tr-xl ${className}`}>{children}</th>
+    <th className={`whitespace-nowrap bg-pri px-4 py-3 text-left text-[12px] font-semibold text-white first:rounded-tl-xl last:rounded-tr-xl ${className}`}>{children}</th>
 );
 export const zebra = (i: number) => (i % 2 ? 'bg-[#F8F8F8]' : 'bg-white');

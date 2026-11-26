@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pengaturan;
 
 use App\Http\Controllers\Controller;
+use App\Support\MetodeBayar;
 use App\Support\Page;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -14,22 +15,42 @@ class CabangController extends Controller
 {
     public function index(Request $request)
     {
+        $data = Page::of('*', 'FROM branches', [], 'name', (int) $request->query('page', 1));
+
+        // metode bayar aktif yang berlaku di tiap cabang (untuk kolom "N metode" dan centang di form)
+        $berlaku = MetodeBayar::cabangPerMetode();
+        $data['rows'] = array_map(function ($b) use ($berlaku) {
+            $ids = array_keys(array_filter($berlaku, fn ($cabang) => in_array($b->id, $cabang, true)));
+
+            return (object) [...(array) $b, 'method_ids' => $ids];
+        }, $data['rows']);
+
         return Inertia::render('Pengaturan/Cabang', [
-            'branches' => Page::of('*', 'FROM branches', [], 'name', (int) $request->query('page', 1)),
+            'branches' => $data,
+            'methods' => array_map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'all_branches' => ! DB::table('payment_method_branches')->where('payment_method_id', $m->id)->exists()],
+                DB::select('SELECT id, name FROM payment_methods WHERE is_active = 1 ORDER BY id')),
         ]);
     }
 
     public function store(Request $request)
     {
-        DB::insert('INSERT INTO branches (code, name, address, phone, opening_hours, tax_enabled, tax_percent, service_enabled, service_percent, price_mode, is_active, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', $this->validated($request));
+        $d = $this->validated($request);
+        DB::transaction(function () use ($request, $d) {
+            DB::insert('INSERT INTO branches (code, name, address, phone, opening_hours, tax_enabled, tax_percent, service_enabled, service_percent, price_mode, is_active, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', $d);
+            $request->has('method_ids') && MetodeBayar::syncCabang((int) DB::getPdo()->lastInsertId(), $request->input('method_ids'));
+        });
 
         return back();
     }
 
     public function update(Request $request, int $id)
     {
-        DB::update('UPDATE branches SET code=?, name=?, address=?, phone=?, opening_hours=?, tax_enabled=?, tax_percent=?, service_enabled=?, service_percent=?, price_mode=?, is_active=?, updated_at=NOW() WHERE id=?', [...$this->validated($request, $id), $id]);
+        $d = $this->validated($request, $id);
+        DB::transaction(function () use ($request, $d, $id) {
+            DB::update('UPDATE branches SET code=?, name=?, address=?, phone=?, opening_hours=?, tax_enabled=?, tax_percent=?, service_enabled=?, service_percent=?, price_mode=?, is_active=?, updated_at=NOW() WHERE id=?', [...$d, $id]);
+            $request->has('method_ids') && MetodeBayar::syncCabang($id, $request->input('method_ids'));
+        });
 
         return back();
     }
@@ -61,6 +82,8 @@ class CabangController extends Controller
             'service_percent' => 'required_if:service_enabled,true|nullable|numeric|between:0,100',
             'price_mode' => 'required|in:exclusive,inclusive',
             'is_active' => 'boolean',
+            'method_ids' => 'array',
+            'method_ids.*' => 'integer',
         ]);
 
         return [

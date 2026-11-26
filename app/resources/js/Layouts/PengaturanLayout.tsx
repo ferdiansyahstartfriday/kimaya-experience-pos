@@ -31,7 +31,7 @@ export default function PengaturanLayout({ title, sub, action, children }: { tit
                         </div>
                         {action}
                     </div>
-                    {children}
+                    <div className="overflow-x-auto">{children}</div>
                 </section>
             </div>
         </AppLayout>

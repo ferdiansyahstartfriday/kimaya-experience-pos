@@ -33,6 +33,16 @@ class DatabaseSeeder extends Seeder
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
+        // metode contoh: [nama, tipe, aktif, kode cabang pembatas (kosong = semua cabang)]
+        foreach ([['EDC BCA', 'edc', true, ['SBY', 'MLG', 'DPS', 'JKS', 'BDG', 'YGY']], ['EDC Mandiri', 'edc', true, ['SBY', 'JKS']], ['EDC BRI', 'edc', false, ['DPS']], ['Transfer BCA', 'transfer', true, []]] as [$name, $type, $active, $codes]) {
+            DB::table('payment_methods')->updateOrInsert(['name' => $name], ['type' => $type, 'is_active' => $active, 'created_at' => now(), 'updated_at' => now()]);
+            $mid = DB::table('payment_methods')->where('name', $name)->value('id');
+            DB::table('payment_method_branches')->where('payment_method_id', $mid)->delete();
+            foreach ($codes as $c) {
+                DB::table('payment_method_branches')->insert(['payment_method_id' => $mid, 'branch_id' => DB::table('branches')->where('code', $c)->value('id')]);
+            }
+        }
+
         $id = fn (string $code) => DB::table('branches')->where('code', $code)->value('id');
 
         foreach ([
