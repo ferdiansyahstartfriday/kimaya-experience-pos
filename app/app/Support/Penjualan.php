@@ -126,10 +126,10 @@ class Penjualan
             $sale = (int) DB::getPdo()->lastInsertId();
 
             foreach ($r['lines'] as $l) {
-                $komisi = $l['type'] === 'voucher' ? 0 : Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
-                DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, item_name, options, therapist_id, qty, price, discount, discount_kind, discount_type_id, discount_reason, net_amount, commission_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+                [$komisi, $label] = $l['type'] === 'voucher' ? [0, null] : Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
+                DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, item_name, options, therapist_id, qty, price, discount, discount_kind, discount_type_id, discount_reason, net_amount, commission_amount, commission_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
                     $sale, $l['type'], $l['item_id'], $l['name'], $l['options'] ? json_encode($l['options']) : null, $l['therapist_id'], $l['qty'], $l['price'],
-                    $l['discount'], $l['kind'], $l['type_id'], $l['reason'], $l['net'], $komisi,
+                    $l['discount'], $l['kind'], $l['type_id'], $l['reason'], $l['net'], $komisi, $label,
                 ]);
                 self::potongStok($l, $cabang, $user->id, $sale, $invoice);
                 if ($l['type'] === 'voucher') {

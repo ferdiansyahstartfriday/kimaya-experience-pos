@@ -16,6 +16,7 @@ use App\Http\Controllers\Pengaturan\WaController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\FakturController;
 use App\Http\Controllers\KasirController;
+use App\Http\Controllers\KomisiController;
 use App\Http\Controllers\ProdukController;
 use App\Http\Controllers\VoucherController;
 use Illuminate\Support\Facades\Route;
@@ -96,6 +97,7 @@ Route::middleware('auth')->group(function () {
         Route::get('cari', [CustomerController::class, 'cari']);
         Route::get('faktur/{id}', [FakturController::class, 'show'])->whereNumber('id');
         Route::post('faktur/{id}/ajukan', [FakturController::class, 'ajukan'])->whereNumber('id')->middleware('akses:sale_ajukan');
+        Route::put('faktur/{id}/komisi/{item}', [FakturController::class, 'koreksiKomisi'])->whereNumber(['id', 'item'])->middleware('akses:komisi_koreksi');
         Route::middleware('akses:customer_ubah')->group(function () {
             Route::get('cek-hp', [CustomerController::class, 'cekHp']);
             Route::post('/', [CustomerController::class, 'store']);
@@ -172,9 +174,21 @@ Route::middleware('auth')->group(function () {
         });
     });
 
+    // ---- Komisi: laporan per terapis, aturan (Admin kelola, Owner lihat)
+    Route::middleware('akses:komisi')->prefix('komisi')->group(function () {
+        Route::get('/', [KomisiController::class, 'index'])->name('komisi');
+        Route::get('ekspor', [KomisiController::class, 'ekspor']);
+        Route::get('aturan', [KomisiController::class, 'aturan']);
+        Route::middleware('akses:komisi_kelola')->group(function () {
+            Route::post('aturan', [KomisiController::class, 'store']);
+            Route::put('aturan/{id}', [KomisiController::class, 'update'])->whereNumber('id');
+            Route::delete('aturan/{id}', [KomisiController::class, 'destroy'])->whereNumber('id');
+        });
+    });
+
     // ---- Menu utama yang belum dibangun: halaman 'Segera'
     foreach (config('permissions.menus') as $key => $menu) {
-        if (! in_array($key, ['pengaturan', 'produk', 'customer', 'agenda', 'kasir', 'voucher'], true)) {
+        if (! in_array($key, ['pengaturan', 'produk', 'customer', 'agenda', 'kasir', 'voucher', 'komisi'], true)) {
             Route::get($menu['path'], fn () => Inertia::render('Segera', ['title' => $menu['label']]))
                 ->middleware("akses:$key")->name($key);
         }

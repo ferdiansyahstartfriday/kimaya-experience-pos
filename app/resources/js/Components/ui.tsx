@@ -15,7 +15,7 @@ export const Toggle = ({ on, onChange }: { on: boolean; onChange?: (v: boolean) 
 
 const BADGE = { green: 'bg-[#E3F6EC] text-[#2EAE74]', grey: 'bg-[#ECECEC] text-[#5F5F5F]', gold: 'bg-[#FFF4D6] text-[#B7791F]', red: 'bg-[#FDE8E6] text-[#E5483B]', blue: 'bg-pri-tint text-pri', purple: 'bg-[#EFEAFB] text-[#7C5CDB]' };
 export const Badge = ({ tone, children }: { tone: keyof typeof BADGE; children: ReactNode }) => (
-    <span className={`inline-block rounded-full px-3 py-1 text-[12px] font-semibold ${BADGE[tone]}`}>{children}</span>
+    <span className={`inline-block whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold ${BADGE[tone]}`}>{children}</span>
 );
 
 export const Modal = ({ title, sub, onClose, children }: { title: string; sub?: string; onClose: () => void; children: ReactNode }) => (

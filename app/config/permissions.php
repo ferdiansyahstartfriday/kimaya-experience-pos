@@ -43,5 +43,7 @@ return [
         'sale_putuskan' => ['admin', 'owner'], // setujui/tolak void & refund, tandai refund selesai
         'voucher_lihat' => ['admin', 'owner'],  // tab Template dan Kode voucher; CS hanya Cek Voucher
         'voucher_kelola' => ['admin'],          // template, terbit gratis, batalkan kode
+        'komisi_kelola' => ['admin'],           // tambah/ubah/hapus aturan komisi; Owner hanya lihat laporan
+        'komisi_koreksi' => ['cs', 'admin'],    // ganti terapis / nilai komisi per baris faktur (CS hanya cabangnya)
     ],
 ];

@@ -63,9 +63,45 @@ class FakturController extends Controller
             'sale' => $s, 'items' => $items, 'payments' => $bayar, 'customer' => $cust,
             'poin' => $cust ? ['earned' => (int) array_sum(array_map(fn ($l) => $l->type === 'earn' ? $l->points : 0, $ledger)), 'balance' => (int) DB::selectOne('SELECT COALESCE(SUM(points), 0) AS s FROM point_ledger WHERE customer_id = ?', [$cust->id])->s] : null,
             'komisi' => array_values(array_filter($items, fn ($i) => $i->therapist && $i->commission_amount > 0)),
+            // terapis cabang faktur untuk Koreksi komisi (baris voucher tidak berkomisi)
+            'terapisCabang' => DB::select('SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 ORDER BY name', [$s->branch_id]),
             'riwayat' => $riwayat, 'vouchers' => $kodeJual,
             'pengajuan' => $pengajuan ? end($pengajuan) : null,   // pengajuan terakhir menentukan tombol di layar
         ]);
+    }
+
+    // Koreksi komisi satu baris faktur: ganti terapis dan/atau nilai komisi bila salah input. Alasan wajib, tercatat di audit.
+    // Hanya faktur selesai; CS hanya cabangnya. Hasilnya menjadi snapshot baru, bukan dihitung ulang dari aturan.
+    public function koreksiKomisi(Request $request, int $id, int $item)
+    {
+        $d = $request->validate(['therapist_id' => 'nullable|integer', 'commission_amount' => 'required|integer|min:0|max:100000000', 'reason' => 'required|string|min:3|max:255']);
+        $u = $request->user();
+
+        DB::transaction(function () use ($id, $item, $d, $u) {
+            $s = DB::selectOne('SELECT id, branch_id, status, invoice_no FROM sales WHERE id = ? FOR UPDATE', [$id]);
+            abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
+            if ($s->status !== 'completed') {
+                throw ValidationException::withMessages(['commission_amount' => 'Faktur void tidak bisa dikoreksi.']);
+            }
+            $i = DB::selectOne("SELECT id, item_name, therapist_id, commission_amount FROM sale_items WHERE id = ? AND sale_id = ? AND item_type <> 'voucher'", [$item, $id]);
+            abort_unless($i, 404);
+
+            $terapis = $d['therapist_id'] ?? null;
+            if ($terapis && ! DB::selectOne('SELECT 1 AS x FROM therapists WHERE id = ? AND branch_id = ?', [$terapis, $s->branch_id])) {
+                throw ValidationException::withMessages(['therapist_id' => 'Terapis harus dari cabang faktur ini.']);
+            }
+            if ($d['commission_amount'] > 0 && ! $terapis) {
+                throw ValidationException::withMessages(['therapist_id' => 'Pilih terapis untuk baris yang berkomisi.']);
+            }
+            if ((int) $i->therapist_id === (int) $terapis && (int) $i->commission_amount === (int) $d['commission_amount']) {
+                throw ValidationException::withMessages(['commission_amount' => 'Tidak ada yang berubah.']);
+            }
+
+            DB::update('UPDATE sale_items SET therapist_id = ?, commission_amount = ?, commission_corrected = 1 WHERE id = ?', [$terapis, $d['commission_amount'], $item]);
+            Audit::catat($u->id, 'komisi.koreksi', 'sale_items', $item, ['terapis' => $i->therapist_id, 'komisi' => (int) $i->commission_amount], ['terapis' => $terapis, 'komisi' => (int) $d['commission_amount'], 'invoice' => $s->invoice_no, 'item' => $i->item_name, 'alasan' => trim($d['reason'])]);
+        });
+
+        return back();
     }
 
     // CS (atau Admin) mengajukan void/refund. Satu pengajuan menunggu per faktur; faktur dikunci supaya dua klik tidak membuat dua pengajuan.

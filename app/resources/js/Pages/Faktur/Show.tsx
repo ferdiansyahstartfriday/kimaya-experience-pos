@@ -8,18 +8,50 @@ import { StateBadge, type State } from '@/Pages/Voucher/shared';
 import { num, rp, tgl } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
-type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; commission_amount: number };
+type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; therapist_id: number | null; commission_amount: number; commission_label: string | null; commission_corrected: number };
 type Props = {
     sale: { id: number; invoice_no: string; sold_at: string; branch: string; cashier: string; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number };
     items: Item[]; customer: { id: number; name: string; member_id: string | null } | null;
     payments: { name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null }[];
     poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
     pengajuan: { type: 'void' | 'refund'; status: 'pending' | 'approved' | 'rejected' } | null;
+    terapisCabang: { id: number; name: string }[];
     vouchers: { code: string; name: string; berlaku: string; cabang: string; state: State; wa: string | null }[];
 };
 
 const JENIS: Record<string, string> = { service: 'Layanan', product: 'Produk', voucher: 'Voucher', membership: 'Magic Card' };
 const LABEL_DISKON: Record<string, string> = { member: 'Diskon member', birthday: 'Ulang tahun', preset: 'Diskon', manual: 'Diskon manual' };
+
+// Koreksi komisi satu baris: ganti terapis atau nilai komisi bila salah input. Alasan wajib dan tercatat di audit.
+function KoreksiKomisi({ saleId, item, terapis, onClose }: { saleId: number; item: Item; terapis: { id: number; name: string }[]; onClose: () => void }) {
+    const [t, setT] = useState(item.therapist_id ? String(item.therapist_id) : '');
+    const [nilai, setNilai] = useState(String(item.commission_amount));
+    const [reason, setReason] = useState('');
+    const [err, setErr] = useState<Record<string, string>>({});
+
+    return (
+        <Modal title="Koreksi komisi" sub={`${item.item_name} - dasar ${rp(item.net_amount)}${item.commission_label ? `, aturan ${item.commission_label}` : ''}`} onClose={onClose}>
+            <div className="space-y-3">
+                <Field label="Terapis" error={err.therapist_id}>
+                    <select value={t} onChange={(e) => setT(e.target.value)} className={inputCls}>
+                        <option value="">Tanpa terapis</option>
+                        {terapis.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                </Field>
+                <Field label="Komisi (Rp)" error={err.commission_amount} hint="Isi 0 bila baris ini tidak berkomisi">
+                    <input type="number" min={0} value={nilai} onChange={(e) => setNilai(e.target.value)} className={inputCls} />
+                </Field>
+                <Field label="Alasan (wajib)" error={err.reason}>
+                    <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Contoh: Salah pilih terapis saat kasir" className={inputCls} />
+                </Field>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Batal</Btn>
+                <Btn disabled={reason.trim().length < 3 || nilai === ''} onClick={() => router.put(`/customer/faktur/${saleId}/komisi/${item.id}`, { therapist_id: t || null, commission_amount: Number(nilai), reason }, { preserveScroll: true, onError: setErr, onSuccess: onClose })}>Simpan koreksi</Btn>
+            </div>
+        </Modal>
+    );
+}
 
 // Form pengajuan void/refund (CS). Keputusan ada di Pengaturan > Persetujuan void.
 function Ajukan({ saleId, onClose }: { saleId: number; onClose: () => void }) {
@@ -45,13 +77,17 @@ function Ajukan({ saleId, onClose }: { saleId: number; onClose: () => void }) {
     );
 }
 
-export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers }: Props) {
+export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers, terapisCabang }: Props) {
     const { can } = usePage<SharedProps>().props;
     const [ajukan, setAjukan] = useState(false);
+    const [koreksi, setKoreksi] = useState<Item | null>(null);
     const lunas = sale.status === 'completed';
     const menunggu = pengajuan?.status === 'pending';
     const pctSvc = Number(sale.service_percent), pctTax = Number(sale.tax_percent);
     const adaMember = items.some((i) => i.discount_kind === 'member');
+    // Koreksi komisi: semua baris selain voucher (termasuk yang belum punya terapis); tanpa izin: hanya yang berkomisi
+    const bisaKoreksi = can.komisiKoreksi && lunas;
+    const barisKomisi = bisaKoreksi ? items.filter((i) => i.item_type !== 'voucher') : komisi;
     const keterangan = (i: Item) => (i.options.length ? `${i.options[0].group}: ${i.options.map((o) => o.product).join(', ')}` : JENIS[i.item_type]);
 
     return (
@@ -133,14 +169,20 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                             </div>
                         </div>
                     )}
-                    {komisi.length > 0 && (
+                    {barisKomisi.length > 0 && (
                         <div>
                             <h2 className="text-[16px] font-semibold">Komisi terapis</h2>
                             <div className="mt-2 space-y-2">
-                                {komisi.map((k) => (
-                                    <div key={k.id} className="flex items-center justify-between rounded-2xl bg-[#F7F7F7] px-4 py-3">
-                                        <div><div className="text-[14px] font-semibold">{k.therapist}</div><div className="text-[11px] text-[#8C8C8C]">{k.item_name}</div></div>
-                                        <b className="text-[15px]">{rp(k.commission_amount)}</b>
+                                {barisKomisi.map((k) => (
+                                    <div key={k.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#F7F7F7] px-4 py-3">
+                                        <div className="min-w-0">
+                                            <div className={`text-[14px] font-semibold ${k.therapist ? '' : 'text-[#8C8C8C]'}`}>{k.therapist ?? 'Tanpa terapis'}{k.commission_corrected ? <span className="ml-2 align-middle"><Badge tone="purple">Dikoreksi</Badge></span> : null}</div>
+                                            <div className="truncate text-[11px] text-[#8C8C8C]">{k.item_name}{k.commission_label && !k.commission_corrected ? ` - ${k.commission_label}` : ''}</div>
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-3">
+                                            <b className="text-[15px]">{rp(k.commission_amount)}</b>
+                                            {bisaKoreksi && <button onClick={() => setKoreksi(k)} className="rounded-full border border-[#DADADA] bg-white px-3 py-1 text-[12px] font-semibold">Koreksi</button>}
+                                        </div>
                                     </div>
                                 ))}
                             </div>
@@ -154,6 +196,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
             </div>
 
             {ajukan && <Ajukan saleId={sale.id} onClose={() => setAjukan(false)} />}
+            {koreksi && <KoreksiKomisi saleId={sale.id} item={koreksi} terapis={terapisCabang} onClose={() => setKoreksi(null)} />}
 
             {/* Struk thermal 80mm: tersembunyi di layar, satu-satunya yang tampil saat dicetak */}
             <div id="struk" className="hidden font-mono text-[11px] leading-snug text-black">
