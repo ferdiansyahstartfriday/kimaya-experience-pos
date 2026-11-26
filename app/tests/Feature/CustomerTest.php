@@ -1,0 +1,277 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\CustomerController;
+use App\Models\User;
+use App\Support\Member;
+use App\Support\Phone;
+use App\Support\Poin;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class CustomerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function as(string $role): User
+    {
+        $u = User::factory()->create(['role' => $role]);
+        $this->actingAs($u);
+
+        return $u;
+    }
+
+    private function cust(array $o = []): int
+    {
+        static $n = 0;
+        $n++;
+
+        return DB::table('customers')->insertGetId(array_merge(['name' => "Customer $n", 'phone' => '628100000'.str_pad((string) $n, 3, '0', STR_PAD_LEFT), 'created_at' => now(), 'updated_at' => now()], $o));
+    }
+
+    private function form(array $o = []): array
+    {
+        return array_merge(['name' => 'Meilinda Kusuma', 'phone' => '812 6655 3301', 'gender' => 'F', 'birth_date' => '1994-05-14', 'email' => 'm@x.com', 'notes' => 'Alergi'], $o);
+    }
+
+    // ---------- Phone & Member (tanpa HTTP)
+
+    public function test_normalisasi_hp(): void
+    {
+        $this->assertSame('628126655330' . '1', Phone::normalize('0812 6655 3301'));
+        $this->assertSame('6281266553301', Phone::normalize('+62 812-6655-3301'));
+        $this->assertSame('6281266553301', Phone::normalize('812 6655 3301'));
+        $this->assertSame('6581234567', Phone::normalize('+65 8123 4567'));   // luar negeri dibiarkan
+        $this->assertNull(Phone::normalize('0812'));                          // terlalu pendek
+        $this->assertNull(Phone::normalize('abc'));
+        $this->assertNull(Phone::normalize(null));
+    }
+
+    public function test_jendela_ulang_tahun_termasuk_menyeberang_tahun_dan_29_februari(): void
+    {
+        $j = fn (string $lahir, string $hari) => Member::jendela($lahir, 1, Carbon::parse($hari, 'Asia/Jakarta')->startOfDay());
+
+        $this->assertSame(['start' => '2026-12-02', 'until' => '2027-01-02', 'year' => 2026], $j('1990-12-02', '2026-12-20'));
+        $this->assertSame(2026, $j('1990-12-02', '2027-01-02')['year']);      // hari terakhir masih berlaku, tahun klaim = tahun lahir di jendela
+        $this->assertNull($j('1990-12-02', '2027-01-03'));
+        $this->assertNull($j('1990-12-02', '2026-12-01'));
+        $this->assertSame('2027-02-28', $j('1992-02-29', '2027-02-28')['start']); // 29 Feb di tahun non-kabisat = 28 Feb
+        $this->assertNull(Member::jendela(null));
+    }
+
+    public function test_poin_ubah_saldo_tidak_boleh_minus_kecuali_void(): void
+    {
+        $c = $this->cust();
+        $this->assertSame(100, Poin::ubah($c, 'earn', 100, null));
+        $this->assertSame(60, Poin::ubah($c, 'redeem', -40, null));
+        try {
+            Poin::ubah($c, 'adjust', -100, null);
+            $this->fail('harus ditolak');
+        } catch (ValidationException) {
+            $this->assertSame(60, Poin::saldo($c));
+        }
+        $this->assertSame(-10, Poin::ubah($c, 'void', -70, null, null, null, true));
+    }
+
+    // ---------- Tambah / ubah
+
+    public function test_cs_menambah_customer_dan_hp_dinormalisasi(): void
+    {
+        $this->as('cs');
+        $this->post('/customer', $this->form())->assertSessionHasNoErrors();
+        $c = DB::table('customers')->first();
+        $this->assertSame('6281266553301', $c->phone);
+        $this->assertSame('F', $c->gender);
+        $this->assertNull($c->member_id);
+    }
+
+    public function test_hp_ganda_dan_tidak_valid_ditolak_dengan_nama_pemilik(): void
+    {
+        $this->as('cs');
+        $this->cust(['name' => 'Pemilik Lama', 'phone' => '6281266553301']);
+        $r = $this->post('/customer', $this->form())->assertSessionHasErrors('phone');
+        $this->assertStringContainsString('Pemilik Lama', session('errors')->first('phone'));
+        $this->post('/customer', $this->form(['phone' => '0812']))->assertSessionHasErrors('phone');
+        $this->post('/customer', $this->form(['name' => '']))->assertSessionHasErrors('name');
+        $this->post('/customer', $this->form(['phone' => '0899 1111 2222', 'birth_date' => '2999-01-01']))->assertSessionHasErrors('birth_date');
+        $this->assertSame(1, DB::table('customers')->count());
+    }
+
+    public function test_cek_hp_menormalkan_dan_menunjukkan_pemilik(): void
+    {
+        $this->as('cs');
+        $id = $this->cust(['name' => 'Ada Orang', 'phone' => '6281266553301']);
+        $this->getJson('/customer/cek-hp?phone=0812-6655-3301')->assertJson(['phone' => '6281266553301', 'ada' => ['id' => $id, 'name' => 'Ada Orang']]);
+        $this->getJson("/customer/cek-hp?phone=0812-6655-3301&except=$id")->assertJson(['ada' => null]);  // saat mengedit diri sendiri
+        $this->getJson('/customer/cek-hp?phone=0813-0000-1111')->assertJson(['phone' => '6281300001111', 'ada' => null]);
+    }
+
+    public function test_tanggal_lahir_member_dikunci_untuk_cs_tapi_boleh_admin(): void
+    {
+        $id = $this->cust(['member_id' => 'MC-X-1', 'birth_date' => '1990-12-02', 'phone' => '6281200000001']);
+        $payload = $this->form(['phone' => '6281200000001']);
+
+        $this->as('cs');
+        $this->put("/customer/$id", [...$payload, 'birth_date' => '1991-01-01'])->assertSessionHasErrors('birth_date');
+        $this->put("/customer/$id", [...$payload, 'birth_date' => '1990-12-02', 'name' => 'Nama Baru'])->assertSessionHasNoErrors(); // tidak diubah = boleh
+        $this->assertSame('Nama Baru', DB::table('customers')->where('id', $id)->value('name'));
+
+        $this->as('admin');
+        $this->put("/customer/$id", [...$payload, 'birth_date' => '1991-01-01'])->assertSessionHasNoErrors();
+        $this->assertSame('1991-01-01', DB::table('customers')->where('id', $id)->value('birth_date'));
+    }
+
+    public function test_non_member_tanggal_lahirnya_bebas_dan_hp_sendiri_tidak_dianggap_ganda(): void
+    {
+        $this->as('cs');
+        $id = $this->cust(['birth_date' => '1990-01-01', 'phone' => '6281200000009']);
+        $this->put("/customer/$id", $this->form(['phone' => '0812 0000 0009', 'birth_date' => '1995-05-05']))->assertSessionHasNoErrors();
+        $this->assertSame('1995-05-05', DB::table('customers')->where('id', $id)->value('birth_date'));
+    }
+
+    // ---------- Daftar, filter, profil
+
+    public function test_daftar_cari_tab_member_dan_saldo(): void
+    {
+        $this->as('cs');
+        $rina = $this->cust(['name' => 'Rina Wijaya', 'phone' => '6281234567890', 'member_id' => 'MC-1']);
+        $this->cust(['name' => 'Andre Gunawan', 'phone' => '6285744102231']);
+        Poin::ubah($rina, 'migration', 1240, null);
+
+        $this->get('/customer')->assertInertia(fn (Assert $p) => $p->where('customers.total', 2)->where('total', 2));
+        $this->get('/customer?q=rina')->assertInertia(fn (Assert $p) => $p->where('customers.total', 1)->where('customers.rows.0.points', 1240)->where('selected.id', $rina));
+        $this->get('/customer?q=0812-3456')->assertInertia(fn (Assert $p) => $p->where('customers.total', 1));  // cari lewat HP gaya 0xxx
+        $this->get('/customer?tab=member')->assertInertia(fn (Assert $p) => $p->where('customers.total', 1)->where('selected.points', 1240)->where('selected.points_rp', 20000));
+    }
+
+    public function test_tab_ulang_tahun_dan_kartu_benefit_belum_dan_sudah_diklaim(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-11-26 10:00:00', 'Asia/Jakarta'));
+        $this->as('cs');
+        $aktif = $this->cust(['name' => 'Ulang Tahun', 'member_id' => 'MC-2', 'birth_date' => '1992-11-10']);
+        $this->cust(['name' => 'Bukan Jendela', 'member_id' => 'MC-3', 'birth_date' => '1990-12-02']);
+        $this->cust(['name' => 'Non Member', 'birth_date' => '1992-11-10']);
+
+        $this->get('/customer?tab=ulangtahun')->assertInertia(fn (Assert $p) => $p->where('customers.total', 1)->where('customers.rows.0.id', $aktif)
+            ->where('selected.birthday.claimed', false)->where('selected.birthday.until', '2026-12-10'));
+
+        DB::table('birthday_claims')->insert(['customer_id' => $aktif, 'year' => 2026]);
+        $this->get("/customer?id=$aktif")->assertInertia(fn (Assert $p) => $p->where('selected.birthday.claimed', true));
+    }
+
+    public function test_filter_sql_ulang_tahun_sama_dengan_hitungan_php_untuk_29_februari(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2027-03-05 10:00:00', 'Asia/Jakarta'));
+        $this->as('cs');
+        $id = $this->cust(['member_id' => 'MC-4', 'birth_date' => '1992-02-29']);
+        $this->assertNotNull(Member::jendela('1992-02-29'));
+        $this->get('/customer?tab=ulangtahun')->assertInertia(fn (Assert $p) => $p->where('customers.rows.0.id', $id));
+    }
+
+    // ---------- Poin manual, hapus, gabung
+
+    public function test_admin_menyesuaikan_poin_dengan_alasan_dan_tercatat_audit(): void
+    {
+        $admin = $this->as('admin');
+        $c = $this->cust();
+        Poin::ubah($c, 'migration', 100, null);
+
+        $this->post("/customer/$c/poin", ['points' => 50, 'note' => 'Kompensasi keluhan'])->assertSessionHasNoErrors();
+        $this->assertSame(150, Poin::saldo($c));
+        $l = DB::table('point_ledger')->where('type', 'adjust')->first();
+        $this->assertSame($admin->id, (int) $l->user_id);
+        $this->assertSame('Kompensasi keluhan', $l->note);
+        $this->assertSame('poin.adjust', DB::table('audit_logs')->value('action'));
+
+        $this->post("/customer/$c/poin", ['points' => 10, 'note' => ''])->assertSessionHasErrors('note');
+        $this->post("/customer/$c/poin", ['points' => 0, 'note' => 'x'])->assertSessionHasErrors('points');
+        $this->post("/customer/$c/poin", ['points' => -999, 'note' => 'koreksi'])->assertSessionHasErrors('points'); // saldo tidak cukup
+        $this->assertSame(150, Poin::saldo($c));
+    }
+
+    public function test_hapus_hanya_admin_dan_ditolak_bila_punya_riwayat(): void
+    {
+        $bersih = $this->cust();
+        $berpoin = $this->cust();
+        Poin::ubah($berpoin, 'migration', 10, null);
+
+        $this->as('cs');
+        $this->delete("/customer/$bersih")->assertForbidden();
+        $this->as('owner');
+        $this->delete("/customer/$bersih")->assertForbidden();
+
+        $this->as('admin');
+        $this->delete("/customer/$berpoin")->assertSessionHasErrors('hapus');
+        $this->assertDatabaseHas('customers', ['id' => $berpoin]);
+        $this->delete("/customer/$bersih")->assertRedirect('/customer');
+        $this->assertDatabaseMissing('customers', ['id' => $bersih]);
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'customer.hapus')->count());
+    }
+
+    public function test_gabung_memindahkan_riwayat_melengkapi_data_dan_memindahkan_member(): void
+    {
+        $this->as('admin');
+        $target = $this->cust(['name' => 'Target', 'email' => null, 'notes' => 'Catatan T', 'zenwel_visits' => 3, 'zenwel_total_sales' => 100000]);
+        $dup = $this->cust(['name' => 'Duplikat', 'member_id' => 'MC-DUP', 'email' => 'dup@x.com', 'birth_date' => '1990-01-01', 'notes' => 'Catatan D', 'zenwel_visits' => 2, 'zenwel_total_sales' => 50000]);
+        Poin::ubah($target, 'migration', 100, null);
+        Poin::ubah($dup, 'migration', 40, null);
+        DB::table('birthday_claims')->insert([['customer_id' => $target, 'year' => 2025], ['customer_id' => $dup, 'year' => 2025], ['customer_id' => $dup, 'year' => 2026]]);
+
+        $this->post("/customer/$dup/gabung", ['target_id' => $target])->assertRedirect("/customer?id=$target");
+
+        $this->assertDatabaseMissing('customers', ['id' => $dup]);
+        $t = DB::table('customers')->where('id', $target)->first();
+        $this->assertSame('MC-DUP', $t->member_id);
+        $this->assertSame('dup@x.com', $t->email);
+        $this->assertSame('1990-01-01', $t->birth_date);
+        $this->assertSame("Catatan T\nCatatan D", $t->notes);
+        $this->assertSame(5, (int) $t->zenwel_visits);
+        $this->assertSame(150000, (int) $t->zenwel_total_sales);
+        $this->assertSame(140, Poin::saldo($target));
+        $this->assertEqualsCanonicalizing([2025, 2026], DB::table('birthday_claims')->where('customer_id', $target)->pluck('year')->map(fn ($y) => (int) $y)->all());
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'customer.gabung')->count());
+    }
+
+    public function test_gabung_ditolak_untuk_dua_member_diri_sendiri_dan_non_admin(): void
+    {
+        $a = $this->cust(['member_id' => 'MC-A']);
+        $b = $this->cust(['member_id' => 'MC-B']);
+        $this->as('cs');
+        $this->post("/customer/$a/gabung", ['target_id' => $b])->assertForbidden();
+
+        $this->as('admin');
+        $this->post("/customer/$a/gabung", ['target_id' => $b])->assertSessionHasErrors('target_id');
+        $this->post("/customer/$a/gabung", ['target_id' => $a])->assertSessionHasErrors('target_id');
+        $this->assertDatabaseHas('customers', ['id' => $a]);
+    }
+
+    public function test_semua_tabel_ber_customer_id_sudah_terdaftar_untuk_gabung_duplikat(): void
+    {
+        $tabel = collect(DB::select("SELECT DISTINCT table_name AS t FROM information_schema.columns WHERE table_schema = DATABASE() AND column_name = 'customer_id'"))->pluck('t')->all();
+        $this->assertEqualsCanonicalizing(CustomerController::REFERENSI, $tabel, 'Tabel baru dengan customer_id harus ditambah ke CustomerController::REFERENSI.');
+    }
+
+    // ---------- Akses
+
+    public function test_owner_hanya_melihat_dan_pencarian_ringkas_berfungsi(): void
+    {
+        $this->cust(['name' => 'Dewi Anggraini']);
+        $this->as('owner');
+        $this->get('/customer')->assertOk();
+        $this->post('/customer', $this->form())->assertForbidden();
+        $this->getJson('/customer/cari?q=dewi')->assertJsonCount(1)->assertJsonPath('0.name', 'Dewi Anggraini');
+        $this->getJson('/customer/cari?q=d')->assertExactJson([]);
+        $this->getJson('/customer/cek-hp?phone=0812')->assertForbidden();
+    }
+}

@@ -36,5 +36,7 @@ return [
         'produk_ubah' => ['admin'],     // tambah/ubah/hapus produk; CS dan Owner hanya lihat
         'restock' => ['cs', 'admin'],   // CS hanya di cabangnya sendiri
         'opname' => ['admin'],
+        'customer_ubah' => ['cs', 'admin'],  // tambah/ubah customer; Owner hanya lihat
+        'customer_hapus' => ['admin'],       // hapus, gabung duplikat, sesuaikan poin
     ],
 ];

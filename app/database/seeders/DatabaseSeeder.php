@@ -184,5 +184,28 @@ class DatabaseSeeder extends Seeder
         }
         Setting::put('membership', [...Setting::DEFAULTS['membership'], 'birthday_variant_id' => $varian('Traditional 60')]);
         Setting::put('poin', Setting::DEFAULTS['poin']);
+
+        // customer contoh (desain 06): [nama, HP, member_id, saldo poin, kunjungan terakhir, total belanja, jumlah kunjungan, lahir]
+        DB::table('point_ledger')->delete();
+        DB::table('birthday_claims')->delete();
+        DB::table('customers')->delete();
+        $hariIni = now('Asia/Jakarta');
+        foreach ([
+            ['Rina Wijaya', '6281234567890', 'MC-SBY-00418', 1240, '2026-11-24', 8420000, 23, '1990-12-02', 'F', 'Alergi minyak kacang. Suka tekanan medium, ruangan tidak terlalu dingin.'],
+            ['Maya Lestari', '6281322119087', 'MC-SBY-00301', 860, '2026-11-24', 5130000, 14, '1988-03-14', 'F', null],
+            ['Andre Gunawan', '6285744102231', null, 0, '2026-11-24', 1260000, 4, null, 'M', null],
+            ['Sari Dewi', '6281133007782', 'MC-MLG-00112', 2110, '2026-11-24', 12640000, 31, '1985-07-22', 'F', null],
+            ['Clara Santoso', '6282177661203', null, 0, '2026-11-24', 700000, 2, null, 'F', null],
+            ['Hendra Saputra', '6287812905531', 'MC-DPS-00077', 340, '2026-11-21', 2950000, 9, '1992-01-30', 'M', null],
+            ['Wulan Sari', '6281290871122', null, 0, '2026-11-18', 495000, 2, null, 'F', null],
+            // ulang tahun 10 hari lalu: jendela benefit sedang aktif
+            ['Putri Ayu', '6283855210091', 'MC-SBY-00266', 1575, '2026-11-15', 7310000, 18, $hariIni->copy()->subDays(10)->setYear(1992)->toDateString(), 'F', null],
+        ] as $i => [$nama, $hp, $mid, $poin, $kunj, $total, $n, $lahir, $jk, $cat]) {
+            $cid = DB::table('customers')->insertGetId(['name' => $nama, 'phone' => $hp, 'gender' => $jk, 'birth_date' => $lahir, 'notes' => $cat, 'member_id' => $mid,
+                'member_since' => $mid ? '2025-03-12 03:00:00' : null, 'zenwel_visits' => $n, 'zenwel_total_sales' => $total, 'zenwel_last_visit_at' => \Carbon\Carbon::parse("$kunj 07:00:00")->subMinutes($i * 5)->toDateTimeString(), 'created_at' => now(), 'updated_at' => now()]);
+            if ($poin) {
+                DB::table('point_ledger')->insert(['customer_id' => $cid, 'type' => 'migration', 'points' => $poin, 'note' => 'Saldo Loyalty Point Zenwel', 'created_at' => now()]);
+            }
+        }
     }
 }

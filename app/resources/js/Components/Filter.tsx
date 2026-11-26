@@ -25,7 +25,7 @@ export function Tabs({ param, value, items }: { param: string; value: string | n
 }
 
 // Kotak cari: mengirim ?q= otomatis 300 ms setelah berhenti mengetik.
-export function Cari({ initial, placeholder }: { initial: string; placeholder: string }) {
+export function Cari({ initial, placeholder, className = 'w-[260px]' }: { initial: string; placeholder: string; className?: string }) {
     const [q, setQ] = useState(initial);
     const first = useRef(true);
     useEffect(() => {
@@ -35,7 +35,7 @@ export function Cari({ initial, placeholder }: { initial: string; placeholder: s
     }, [q]);
 
     return (
-        <div className="relative w-[260px]">
+        <div className={`relative ${className}`}>
             <span className="absolute left-3 top-2.5 text-[#8C8C8C]"><Icon name="search" /></span>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} className="h-10 w-full rounded-full bg-[#F4F4F4] pl-11 pr-4 text-[13px] outline-none focus:ring-2 focus:ring-pri/30" />
         </div>

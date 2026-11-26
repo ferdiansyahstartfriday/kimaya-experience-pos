@@ -11,6 +11,7 @@ use App\Http\Controllers\Pengaturan\MetodeController;
 use App\Http\Controllers\Pengaturan\ResepController;
 use App\Http\Controllers\Pengaturan\TerapisController;
 use App\Http\Controllers\Pengaturan\WaController;
+use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ProdukController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -79,6 +80,22 @@ Route::middleware('auth')->group(function () {
         }
     });
 
+    // ---- Customer: lihat = CS + Admin + Owner; tambah/ubah = CS + Admin; hapus, gabung, poin manual = Admin
+    Route::middleware('akses:customer')->prefix('customer')->group(function () {
+        Route::get('/', [CustomerController::class, 'index'])->name('customer');
+        Route::get('cari', [CustomerController::class, 'cari']);
+        Route::middleware('akses:customer_ubah')->group(function () {
+            Route::get('cek-hp', [CustomerController::class, 'cekHp']);
+            Route::post('/', [CustomerController::class, 'store']);
+            Route::put('{id}', [CustomerController::class, 'update'])->whereNumber('id');
+        });
+        Route::middleware('akses:customer_hapus')->group(function () {
+            Route::delete('{id}', [CustomerController::class, 'destroy'])->whereNumber('id');
+            Route::post('{id}/gabung', [CustomerController::class, 'gabung'])->whereNumber('id');
+            Route::post('{id}/poin', [CustomerController::class, 'poin'])->whereNumber('id');
+        });
+    });
+
     // ---- Produk: lihat = CS + Admin + Owner; restock = CS (cabangnya) + Admin; kelola produk = Admin
     Route::middleware('akses:produk')->prefix('produk')->group(function () {
         Route::get('/', [ProdukController::class, 'index'])->name('produk');
@@ -101,7 +118,7 @@ Route::middleware('auth')->group(function () {
 
     // ---- Menu utama yang belum dibangun: halaman 'Segera'
     foreach (config('permissions.menus') as $key => $menu) {
-        if (! in_array($key, ['pengaturan', 'produk'], true)) {
+        if (! in_array($key, ['pengaturan', 'produk', 'customer'], true)) {
             Route::get($menu['path'], fn () => Inertia::render('Segera', ['title' => $menu['label']]))
                 ->middleware("akses:$key")->name($key);
         }

@@ -5,7 +5,7 @@ import { Cari, visit } from '@/Components/Filter';
 import { modal, ProdukForm, ProdukTabs, STATUS, stokCls, type ProdukRow, type StatusStok } from '@/Components/Stok';
 import { Badge, Btn, Modal, Pager, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
-import { num, rp } from '@/lib/format';
+import { num, rp, rpRingkas } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 
 type Row = ProdukRow & { qty: number; status: StatusStok };
@@ -20,8 +20,6 @@ type Props = {
 
 const pill = 'h-11 rounded-full bg-white px-5 text-[14px] font-medium outline-none';
 const sel = 'h-10 rounded-full bg-[#F4F4F4] px-4 text-[13px] font-medium outline-none';
-// nilai stok ringkas: Rp 23,4 jt
-const ringkas = (n: number) => (n >= 1_000_000 ? `Rp ${(n / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt` : rp(n));
 
 function Kpi({ label, value, sub, tint, children }: { label: string; value: string; sub: string; tint: string; children: ReactNode }) {
     return (
@@ -54,7 +52,7 @@ export default function ProdukIndex({ products, stats, branches, cabang, filter,
                 <Kpi label="Total produk" value={num(stats.total)} sub={`${stats.jual} jual · ${stats.bahan} bahan treatment`} tint="bg-pri">P</Kpi>
                 <Kpi label="Stok menipis" value={num(stats.menipis)} sub="di bawah batas minimum" tint="bg-[#F5B731]">!</Kpi>
                 <Kpi label="Habis / minus" value={num(stats.habis)} sub="perlu restock segera" tint="bg-[#E5483B]">&times;</Kpi>
-                <Kpi label="Nilai stok" value={ringkas(stats.nilai)} sub={`harga modal, cabang ${namaCabang}`} tint="bg-[#2EAE74]">Rp</Kpi>
+                <Kpi label="Nilai stok" value={rpRingkas(stats.nilai)} sub={`harga modal, cabang ${namaCabang}`} tint="bg-[#2EAE74]">Rp</Kpi>
             </div>
 
             <section className="mt-5 rounded-3xl bg-white p-6">

@@ -1,0 +1,225 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Support\Audit;
+use App\Support\Member;
+use App\Support\Page;
+use App\Support\Phone;
+use App\Support\Poin;
+use App\Support\Setting;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+
+// Customer: satu database lintas cabang. CS lihat/tambah/ubah, Admin juga hapus, gabung duplikat, dan sesuaikan poin, Owner lihat.
+class CustomerController extends Controller
+{
+    // Tabel yang menyimpan customer_id; gabung duplikat memindahkan semuanya. Tabel baru (agenda, penjualan) WAJIB ditambah di sini
+    // (CustomerTest memeriksa otomatis dari skema).
+    public const REFERENSI = ['point_ledger', 'birthday_claims'];
+
+    private const SALDO = '(SELECT CAST(COALESCE(SUM(l.points), 0) AS SIGNED) FROM point_ledger l WHERE l.customer_id = c.id)';
+
+    public function index(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        $tab = in_array($request->query('tab'), ['member', 'ulangtahun'], true) ? $request->query('tab') : null;
+
+        $where = ['1=1'];
+        $bind = [];
+        if ($q !== '') {
+            $digit = preg_replace('/\D/', '', $q);
+            $hp = str_starts_with($digit, '0') ? '62'.substr($digit, 1) : $digit;
+            $where[] = '(c.name LIKE ?'.(strlen($digit) >= 3 ? ' OR c.phone LIKE ?' : '').')';
+            array_push($bind, "%$q%");
+            if (strlen($digit) >= 3) {
+                $bind[] = "%$hp%";
+            }
+        }
+        if ($tab === 'member') {
+            $where[] = 'c.member_id IS NOT NULL';
+        } elseif ($tab === 'ulangtahun') {
+            [$sql, $b] = Member::sqlJendela('c.birth_date');
+            $where[] = "c.member_id IS NOT NULL AND c.birth_date IS NOT NULL AND $sql";
+            array_push($bind, ...$b);
+        }
+
+        $list = Page::of(
+            'c.id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, c.notes, c.member_id, '.self::SALDO.' AS points, c.zenwel_last_visit_at AS last_visit, c.zenwel_total_sales AS total_sales',
+            'FROM customers c WHERE '.implode(' AND ', $where),
+            $bind, 'c.zenwel_last_visit_at DESC, c.id DESC', (int) $request->query('page', 1), 8,
+        );
+
+        $id = (int) $request->query('id');
+        if (! DB::table('customers')->where('id', $id)->exists()) {
+            $id = $list['rows'][0]->id ?? 0;
+        }
+
+        return Inertia::render('Customer/Index', [
+            'customers' => $list,
+            'selected' => $id ? $this->profil($id) : null,
+            'total' => (int) DB::selectOne('SELECT COUNT(*) AS n FROM customers')->n,
+            'filter' => ['q' => $q, 'tab' => $tab],
+            'poin' => Setting::get('poin'),
+        ]);
+    }
+
+    // Profil + saldo + benefit ulang tahun untuk panel kanan.
+    private function profil(int $id): object
+    {
+        $c = DB::selectOne('SELECT c.*, '.self::SALDO.' AS points FROM customers c WHERE c.id = ?', [$id]);
+        $poin = Setting::get('poin');
+        $c->points_rp = intdiv((int) $c->points, max(1, (int) $poin['redeem_step'])) * (int) $poin['redeem_value'];
+
+        $c->birthday = null;
+        if ($c->member_id && ($j = Member::jendela($c->birth_date))) {
+            $v = DB::selectOne('SELECT s.name AS service, v.duration_min FROM service_variants v JOIN services s ON s.id = v.service_id WHERE v.id = ?', [Setting::get('membership')['birthday_variant_id']]);
+            $c->birthday = [...$j, 'treatment' => $v ? "{$v->service} {$v->duration_min} menit" : null,
+                'claimed' => DB::table('birthday_claims')->where(['customer_id' => $id, 'year' => $j['year']])->exists()];
+        }
+
+        return $c;
+    }
+
+    // Cek nomor saat mengetik di form: hasil normalisasi + siapa yang sudah memakainya.
+    public function cekHp(Request $request)
+    {
+        $hp = Phone::normalize($request->query('phone'));
+        $ada = $hp ? DB::selectOne('SELECT id, name FROM customers WHERE phone = ? AND id <> ?', [$hp, (int) $request->query('except')]) : null;
+
+        return response()->json(['phone' => $hp, 'ada' => $ada]);
+    }
+
+    // Pencarian ringkas (pemilih customer: gabung duplikat, nanti agenda dan kasir).
+    public function cari(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        if (mb_strlen($q) < 2) {
+            return response()->json([]);
+        }
+        $digit = preg_replace('/\D/', '', $q);
+        $hp = str_starts_with($digit, '0') ? '62'.substr($digit, 1) : $digit;
+
+        return response()->json(DB::select('SELECT id, name, phone, member_id FROM customers WHERE name LIKE ?'.(strlen($digit) >= 3 ? ' OR phone LIKE ?' : '').' ORDER BY name LIMIT 8',
+            strlen($digit) >= 3 ? ["%$q%", "%$hp%"] : ["%$q%"]));
+    }
+
+    public function store(Request $request)
+    {
+        $d = $this->validated($request);
+        DB::insert('INSERT INTO customers (name, phone, gender, birth_date, email, address, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
+            [$d['name'], $d['phone'], $d['gender'], $d['birth_date'], $d['email'], $d['address'], $d['notes']]);
+
+        return redirect('/customer?id='.DB::getPdo()->lastInsertId());
+    }
+
+    public function update(Request $request, int $id)
+    {
+        $c = DB::selectOne('SELECT id, member_id, birth_date FROM customers WHERE id = ?', [$id]);
+        abort_unless($c, 404);
+        $d = $this->validated($request, $id);
+
+        // tanggal lahir member dikunci (cegah penyalahgunaan benefit ulang tahun): hanya Admin yang boleh mengubah
+        if ($c->member_id && $c->birth_date && $d['birth_date'] !== $c->birth_date && $request->user()->role !== 'admin') {
+            throw ValidationException::withMessages(['birth_date' => 'Tanggal lahir member dikunci, hanya Admin yang bisa mengubah.']);
+        }
+
+        DB::update('UPDATE customers SET name=?, phone=?, gender=?, birth_date=?, email=?, address=?, notes=?, updated_at=NOW() WHERE id=?',
+            [$d['name'], $d['phone'], $d['gender'], $d['birth_date'], $d['email'], $d['address'], $d['notes'], $id]);
+
+        return back();
+    }
+
+    public function destroy(Request $request, int $id)
+    {
+        $c = DB::selectOne('SELECT * FROM customers WHERE id = ?', [$id]);
+        abort_unless($c, 404);
+        // punya riwayat (poin, klaim, nanti agenda/transaksi) ditolak foreign key: customer tidak dihapus demi jejak
+        try {
+            DB::delete('DELETE FROM customers WHERE id = ?', [$id]);
+        } catch (QueryException) {
+            return back()->withErrors(['hapus' => 'Customer ini punya riwayat (poin atau transaksi), tidak bisa dihapus.']);
+        }
+        Audit::catat($request->user()->id, 'customer.hapus', 'customers', $id, (array) $c);
+
+        return redirect('/customer');
+    }
+
+    // Gabungkan $id (duplikat) ke target_id: semua riwayat pindah, data kosong di target dilengkapi, duplikat dihapus.
+    public function gabung(Request $request, int $id)
+    {
+        $d = $request->validate(['target_id' => 'required|integer|exists:customers,id']);
+        $target = (int) $d['target_id'];
+        if ($target === $id) {
+            throw ValidationException::withMessages(['target_id' => 'Pilih customer lain sebagai tujuan gabung.']);
+        }
+
+        DB::transaction(function () use ($id, $target, $request) {
+            $s = DB::selectOne('SELECT * FROM customers WHERE id = ? FOR UPDATE', [$id]);
+            $t = DB::selectOne('SELECT * FROM customers WHERE id = ? FOR UPDATE', [$target]);
+            abort_unless($s, 404);
+            if ($s->member_id && $t->member_id) {
+                throw ValidationException::withMessages(['target_id' => 'Kedua customer sudah member, tidak bisa digabung otomatis.']);
+            }
+
+            // member_id unik: lepas dari duplikat dulu, baru dipindah ke target
+            DB::update('UPDATE customers SET member_id = NULL WHERE id = ?', [$id]);
+            foreach (self::REFERENSI as $tabel) {
+                DB::update("UPDATE IGNORE $tabel SET customer_id = ? WHERE customer_id = ?", [$target, $id]);
+            }
+            DB::delete('DELETE FROM birthday_claims WHERE customer_id = ?', [$id]); // klaim tahun yang sama sudah ada di target
+
+            $catatan = trim(($t->notes ?? '').($t->notes && $s->notes ? "\n" : '').($s->notes ?? '')) ?: null;
+            DB::update('UPDATE customers SET gender = COALESCE(gender, ?), birth_date = COALESCE(birth_date, ?), email = COALESCE(email, ?), address = COALESCE(address, ?), notes = ?,
+                member_id = COALESCE(member_id, ?), member_since = COALESCE(member_since, ?), member_sale_id = COALESCE(member_sale_id, ?),
+                zenwel_visits = zenwel_visits + ?, zenwel_no_shows = zenwel_no_shows + ?, zenwel_total_sales = zenwel_total_sales + ?,
+                zenwel_last_visit_at = GREATEST(COALESCE(zenwel_last_visit_at, ?), COALESCE(?, zenwel_last_visit_at)), updated_at = NOW() WHERE id = ?',
+                [$s->gender, $s->birth_date, $s->email, $s->address, $catatan, $s->member_id, $s->member_since, $s->member_sale_id,
+                    $s->zenwel_visits, $s->zenwel_no_shows, $s->zenwel_total_sales, $s->zenwel_last_visit_at, $s->zenwel_last_visit_at, $target]);
+            DB::delete('DELETE FROM customers WHERE id = ?', [$id]);
+            Audit::catat($request->user()->id, 'customer.gabung', 'customers', $target, (array) $s, ['merged_from' => $id]);
+        });
+
+        return redirect("/customer?id=$target");
+    }
+
+    // Penyesuaian poin manual (Admin): wajib alasan, tercatat di ledger dan audit log.
+    public function poin(Request $request, int $id)
+    {
+        abort_unless(DB::table('customers')->where('id', $id)->exists(), 404);
+        $d = $request->validate(['points' => 'required|integer|not_in:0|between:-1000000,1000000', 'note' => 'required|string|max:255']);
+        $saldo = Poin::ubah($id, 'adjust', (int) $d['points'], $request->user()->id, trim($d['note']));
+        Audit::catat($request->user()->id, 'poin.adjust', 'customers', $id, null, ['points' => (int) $d['points'], 'saldo' => $saldo, 'note' => trim($d['note'])]);
+
+        return back();
+    }
+
+    private function validated(Request $request, ?int $id = null): array
+    {
+        $d = $request->validate([
+            'name' => 'required|string|max:255',
+            'phone' => 'required|string|max:30',
+            'gender' => 'nullable|in:F,M',
+            'birth_date' => 'nullable|date_format:Y-m-d|before:today',
+            'email' => 'nullable|email|max:255',
+            'address' => 'nullable|string|max:255',
+            'notes' => 'nullable|string|max:1000',
+        ]);
+
+        $hp = Phone::normalize($d['phone']);
+        if (! $hp) {
+            throw ValidationException::withMessages(['phone' => 'Nomor HP tidak valid (9 sampai 15 digit).']);
+        }
+        if ($ada = DB::selectOne('SELECT name FROM customers WHERE phone = ? AND id <> ?', [$hp, (int) $id])) {
+            throw ValidationException::withMessages(['phone' => "Nomor sudah terdaftar atas nama {$ada->name}."]);
+        }
+
+        return [
+            'name' => trim($d['name']), 'phone' => $hp, 'gender' => $d['gender'] ?? null, 'birth_date' => $d['birth_date'] ?? null,
+            'email' => ($d['email'] ?? null) ?: null, 'address' => ($d['address'] ?? null) ?: null, 'notes' => ($d['notes'] ?? null) ?: null,
+        ];
+    }
+}

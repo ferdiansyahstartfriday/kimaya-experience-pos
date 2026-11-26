@@ -15,6 +15,15 @@ export const sandiAcak = () => {
 export const tglSaja = (utc: string) => new Date(utc.replace(' ', 'T') + 'Z').toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric' });
 export const num = (n: number) => n.toLocaleString('id-ID');
 export const rp = (n: number) => 'Rp ' + num(n);
+// ringkas: Rp 23,4 jt
+export const rpRingkas = (n: number) => (n >= 1_000_000 ? `Rp ${(n / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt` : rp(n));
+// tanggal tanpa jam (kolom DATE 'Y-m-d', tanpa konversi zona): "2 Des" atau "2 Des 1990"
+export const tglLokal = (ymd: string, tahun = false) => {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', ...(tahun ? { year: 'numeric' } : {}) });
+};
+// 6281234567890 -> 0812 3456 7890 (nomor luar negeri tampil +kode)
+export const hpTampil = (hp: string | null) => (!hp ? '-' : hp.startsWith('62') ? ('0' + hp.slice(2)).replace(/^(\d{4})(\d{4})(\d+)$/, '$1 $2 $3') : '+' + hp);
 // "24 Nov 14.32" (WIB), untuk daftar pergerakan
 export const tglPendek = (utc: string) =>
     new Date(utc.replace(' ', 'T') + 'Z').toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(', ', ' ');
