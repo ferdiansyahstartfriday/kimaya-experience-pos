@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 // Katalog dan isi semua laporan Analitik (PRD M11). Tiap laporan r_<kunci>() mengembalikan
@@ -13,6 +14,22 @@ class Laporan
 {
     private const SEMUA = ['cs', 'admin', 'owner'];
     private const AO = ['admin', 'owner'];
+
+
+    private const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+    // Keterangan di bawah judul tiap laporan (desain 07c-07f)
+    public const KET = [
+        'harian' => 'faktur void tidak dihitung', 'rentang' => 'faktur void tidak dihitung', 'keuangan' => 'penjualan bersih = setelah diskon, sebelum pajak & service charge',
+        'pembayaran' => 'voucher dan poin = penggunaan, bukan uang', 'diskon' => 'semua jenis diskon pada baris faktur selesai',
+        'performa' => 'omzet = setelah diskon, sebelum pajak & service charge', 'produk' => 'hanya produk yang dijual lewat kasir', 'percs' => 'akun yang membuat faktur',
+        'perjam' => 'jam dalam waktu lokal (WIB)', 'void' => 'faktur yang dibatalkan beserta alasan dan status refund', 'faktur' => 'termasuk faktur void',
+        'stok' => 'posisi stok sekarang per cabang', 'gerak' => 'semua mutasi stok, termasuk bahan treatment yang terpotong otomatis', 'konsumsi' => 'pemakaian bersih bahan dan produk',
+        'vjual' => 'voucher yang dijual lewat kasir', 'vtukar' => 'voucher yang dipakai sebagai pembayaran', 'vsaldo' => 'kode yang masih aktif dan belum kedaluwarsa',
+        'batal' => 'agenda dibatalkan atau tidak datang', 'agenda' => 'semua agenda di periode ini', 'topbelanja' => 'berdasarkan faktur selesai atas nama customer',
+        'retensi' => 'pelanggan baru dan pelanggan kembali', 'member' => 'customer yang menjadi member di periode ini', 'saldopoin' => 'saldo = jumlah semua mutasi di ledger, poin tidak kedaluwarsa',
+        'ulangtahun' => 'treatment gratis ulang tahun yang diklaim', 'koreksi' => 'perubahan terapis atau komisi dari detail faktur',
+    ];
 
     // kunci => [kategori, judul, role yang boleh, jenis tanggal (hari|rentang|tanpa), tautan luar]
     public const KATALOG = [
@@ -63,17 +80,25 @@ class Laporan
         $m = 'r_'.$key;
         $d = self::$m($c);
         foreach ($d['bagian'] as $i => &$b) {
-            $from = $b['from'].' '.$b['where'];
+            if (isset($b['rows'])) {   // bagian yang datanya sudah disiapkan laporan (riwayat per member), tanpa paginasi
+                $b['data'] = ['rows' => $b['rows'], 'total' => count($b['rows']), 'page' => 1, 'per' => max(1, count($b['rows']))];
+                unset($b['rows']);
+
+                continue;
+            }
+            $dasar = $b['from'].' '.$b['where'];
             $bind = $b['bind'];
             if ($c->q !== '' && ! empty($b['cari'])) {
-                $from .= ' AND ('.implode(' OR ', array_map(fn ($e) => "$e LIKE ?", $b['cari'])).')';
+                $dasar .= ' AND ('.implode(' OR ', array_map(fn ($e) => "$e LIKE ?", $b['cari'])).')';
                 $bind = [...$bind, ...array_fill(0, count($b['cari']), "%{$c->q}%")];
             }
-            $from .= ' '.($b['group'] ?? '');
+            $from = $dasar.' '.($b['group'] ?? '');
+            // baris Total di bawah tabel (mis. jumlah faktur dan nominal semua metode)
+            $b['total_row'] = isset($b['jumlah']) && ! $semua ? DB::selectOne("SELECT {$b['jumlah']} $dasar", $bind) : null;
             $b['data'] = $semua
                 ? ['rows' => DB::select("SELECT {$b['select']} $from ORDER BY {$b['order']} LIMIT ".($b['maks'] ?? 50000), $bind)]
                 : Page::grup($b['select'], $from, $bind, $b['order'], (int) ($halaman[$i] ?? 1), $b['per'] ?? 10, $b['maks'] ?? null);
-            unset($b['from'], $b['where'], $b['group'], $b['bind'], $b['select'], $b['order']);
+            unset($b['from'], $b['where'], $b['group'], $b['bind'], $b['select'], $b['order'], $b['jumlah']);
         }
 
         return $d;
@@ -92,21 +117,22 @@ class Laporan
     private const METODE = "(SELECT GROUP_CONCAT(m.name ORDER BY p.id SEPARATOR ' + ') FROM sale_payments p JOIN payment_methods m ON m.id = p.payment_method_id WHERE p.sale_id = s.id)";
     private const URUT_METODE = "FIELD(m.type, 'cash', 'qris', 'edc', 'transfer', 'voucher', 'point'), m.name";
 
-    private static function satu(string $sql, array $bind): object
+    private static function satu(string $sql, array $bind): ?object
     {
         return DB::selectOne($sql, $bind);
     }
 
     // Baris daftar faktur (dipakai harian, rentang, daftar faktur)
-    private static function fakturBagian(string $judul, string $where, array $bind, bool $lengkap, bool $status = false): array
+    private static function fakturBagian(string $judul, string $where, array $bind, bool $lengkap, bool $status = false, bool $aksi = false): array
     {
         $kolom = [['invoice_no', 'Faktur', 'faktur'], $lengkap ? ['sold_at', 'Tanggal', 'tgl'] : ['sold_at', 'Jam', 'jam'], ['customer', 'Customer']];
         $lengkap && $kolom[] = ['cabang', 'Cabang'];
         $kolom[] = ['metode', 'Metode'];
-        $kolom[] = ['grand_total', 'Total', 'rp'];
+        $kolom[] = ['grand_total', 'Total', 'rpb'];
         $status && $kolom[] = ['status', 'Status', 'status'];
+        $aksi && $kolom[] = ['aksi', 'Aksi', 'struk'];
 
-        return ['judul' => $judul, 'kolom' => $kolom, 'cari' => ['s.invoice_no', 'c.name'],
+        return ['judul' => $judul, 'noun' => 'faktur', 'cariPh' => 'Cari faktur atau customer', 'cari' => ['s.invoice_no', 'c.name'], 'kolom' => $kolom, 'per' => $aksi ? 6 : 10,
             'select' => "s.id AS sale_id, s.invoice_no, s.sold_at, COALESCE(c.name, 'Umum') AS customer, b.name AS cabang, ".self::METODE.' AS metode, s.grand_total, s.status',
             'from' => 'FROM sales s JOIN branches b ON b.id = s.branch_id LEFT JOIN customers c ON c.id = s.customer_id', 'where' => $where, 'bind' => $bind, 'order' => 's.sold_at DESC, s.id DESC'];
     }
@@ -118,14 +144,28 @@ class Laporan
         [$w, $b] = self::jual($c);
         $k = self::satu("SELECT COUNT(*) AS n, CAST(COALESCE(SUM(s.subtotal - s.discount_total), 0) AS SIGNED) AS bersih, CAST(COALESCE(SUM(s.discount_total), 0) AS SIGNED) AS diskon, CAST(COALESCE(SUM(s.grand_total), 0) AS SIGNED) AS total FROM sales s $w", $b);
         $baris = self::satu("SELECT COUNT(*) AS n FROM sale_items i JOIN sales s ON s.id = i.sale_id $w AND i.discount > 0", $b)->n;
+        // pembanding: jumlah faktur hari sebelumnya
+        $kemarin = Carbon::parse($c->dari)->subDay();
+        [$pa, $pb] = Periode::utc($kemarin->toDateString(), $kemarin->toDateString());
+        [$cs, $cb] = $c->cab('s.branch_id');
+        $lalu = self::satu("SELECT COUNT(*) AS n FROM sales s WHERE s.status = 'completed' AND s.sold_at >= ? AND s.sold_at < ?$cs", [$pa, $pb, ...$cb])->n;
+        $nama = self::HARI[$kemarin->dayOfWeek];
+        $selisih = $k->n - $lalu;
 
         return [
-            'kpi' => [['Jumlah faktur', $k->n, 'num', 'faktur selesai'], ['Penjualan bersih', $k->bersih, 'rp', 'setelah diskon'], ['Diskon', $k->diskon, 'rp', "$baris baris"], ['Total diterima', $k->total, 'rp', 'termasuk pajak & SC']],
+            'kpi' => [
+                ['Jumlah faktur', $k->n, 'num', $selisih === 0 ? "sama dengan $nama" : sprintf('%+d dari %s', $selisih, $nama), 'kasir', 'pri'],
+                ['Penjualan bersih', $k->bersih, 'rp', 'setelah diskon', 'cash', 'green'],
+                ['Diskon', $k->diskon, 'rp', "$baris baris", 'tag', 'gold'],
+                ['Total diterima', $k->total, 'rp', 'termasuk pajak & SC', 'card', 'red'],
+            ],
+            'tata' => ['1fr', '2fr'],
             'bagian' => [
-                ['judul' => 'Per metode bayar', 'ket' => 'Voucher dan poin = penggunaan, bukan uang', 'kolom' => [['name', 'Metode', 'txt', 'ket'], ['n', 'Faktur', 'num'], ['total', 'Total', 'rp']], 'per' => 8,
-                    'select' => "m.name, CASE WHEN m.type IN ('voucher', 'point') THEN 'penggunaan' END AS ket, COUNT(*) AS n, CAST(SUM(p.amount) AS SIGNED) AS total",
-                    'from' => 'FROM sale_payments p JOIN sales s ON s.id = p.sale_id JOIN payment_methods m ON m.id = p.payment_method_id', 'where' => $w, 'bind' => $b, 'group' => 'GROUP BY m.id, m.name, m.type', 'order' => self::URUT_METODE],
-                self::fakturBagian('Daftar faktur', $w, $b, false),
+                ['judul' => 'Per metode bayar', 'ket' => 'Voucher dan poin (abu-abu) = penggunaan, bukan uang', 'noun' => 'metode', 'kolom' => [['name', 'Metode', 'b'], ['n', 'Faktur', 'num'], ['total', 'Total', 'rpr']], 'per' => 8,
+                    'select' => "m.name, m.type IN ('voucher', 'point') AS redup, COUNT(*) AS n, CAST(SUM(p.amount) AS SIGNED) AS total",
+                    'from' => 'FROM sale_payments p JOIN sales s ON s.id = p.sale_id JOIN payment_methods m ON m.id = p.payment_method_id', 'where' => $w, 'bind' => $b, 'group' => 'GROUP BY m.id, m.name, m.type', 'order' => self::URUT_METODE,
+                    'jumlah' => 'COUNT(*) AS n, CAST(COALESCE(SUM(p.amount), 0) AS SIGNED) AS total'],
+                self::fakturBagian('Daftar faktur', $w, $b, false, false, true),
             ],
         ];
     }
@@ -186,18 +226,31 @@ class Laporan
     private static function r_performa(LaporanCtx $c): array
     {
         [$w, $b] = self::jual($c);
-        $k = self::satu("SELECT CAST(COALESCE(SUM(i.qty), 0) AS SIGNED) AS n, CAST(COALESCE(SUM(i.net_amount), 0) AS SIGNED) AS omzet, COUNT(DISTINCT i.therapist_id) AS terapis FROM sale_items i JOIN sales s ON s.id = i.sale_id $w AND i.item_type = 'service'", $b);
+        $k = self::satu("SELECT CAST(COALESCE(SUM(i.qty), 0) AS SIGNED) AS n, CAST(COALESCE(SUM(i.net_amount), 0) AS SIGNED) AS omzet, COUNT(DISTINCT i.therapist_id) AS terapis, COUNT(DISTINCT t.branch_id) AS cabang FROM sale_items i JOIN sales s ON s.id = i.sale_id LEFT JOIN therapists t ON t.id = i.therapist_id $w AND i.item_type = 'service'", $b);
+        $bersih = (int) self::satu("SELECT COALESCE(SUM(s.subtotal - s.discount_total), 0) AS v FROM sales s $w", $b)->v;
+        // pembanding: rentang sama panjang tepat sebelum rentang ini
+        $hari = Carbon::parse($c->dari)->diffInDays(Carbon::parse($c->sampai)) + 1;
+        [$pa, $pb] = Periode::utc(Carbon::parse($c->dari)->subDays($hari)->toDateString(), Carbon::parse($c->dari)->subDay()->toDateString());
+        [$cs, $cb] = $c->cab('s.branch_id');
+        $lalu = (int) self::satu("SELECT COALESCE(SUM(i.qty), 0) AS n FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE s.status = 'completed' AND i.item_type = 'service' AND s.sold_at >= ? AND s.sold_at < ?$cs", [$pa, $pb, ...$cb])->n;
+        $pct = $lalu ? round(($k->n - $lalu) / $lalu * 100, 1) : null;
         $dasar = 'FROM sale_items i JOIN sales s ON s.id = i.sale_id';
         $hitung = 'CAST(SUM(i.qty) AS SIGNED) AS n, CAST(SUM(i.net_amount) AS SIGNED) AS omzet, CAST(SUM(i.net_amount) / SUM(i.qty) AS SIGNED) AS rata';
 
         return [
-            'kpi' => [['Treatment terjual', $k->n, 'num', 'jumlah layanan'], ['Omzet treatment', $k->omzet, 'rp', 'setelah diskon, sebelum pajak & SC'], ['Rata-rata per treatment', $k->n ? intdiv($k->omzet, $k->n) : 0, 'rp', 'omzet / jumlah'], ['Terapis bertugas', $k->terapis, 'num', 'ada treatment di periode ini']],
+            'kpi' => [
+                ['Treatment terjual', $k->n, 'num', $pct === null ? 'belum ada pembanding' : ($pct >= 0 ? '+' : '').number_format($pct, 1, ',', '.').'% dari periode lalu', 'leaf', 'pri'],
+                ['Omzet treatment', $k->omzet, 'rpr', ($bersih ? round($k->omzet / $bersih * 100) : 0).'% dari penjualan', 'cash', 'green'],
+                ['Rata-rata per treatment', $k->n ? intdiv($k->omzet, $k->n) : 0, 'rp', 'omzet / jumlah', 'tag', 'gold'],
+                ['Terapis bertugas', $k->terapis, 'num', "di {$k->cabang} cabang", 'user', 'red'],
+            ],
+            'tata' => ['1fr', '1fr'],
             'bagian' => [
-                ['judul' => 'Per treatment', 'kolom' => [['nama', 'Treatment'], ['n', 'Jumlah', 'num'], ['omzet', 'Omzet', 'rpbar'], ['rata', 'Rata-rata', 'rp']],
+                ['judul' => 'Per treatment', 'tipe' => 'bar', 'toggle' => ['omzet' => 'Omzet', 'jumlah' => 'Jumlah'], 'noun' => 'layanan', 'per' => 8, 'kolom' => [['nama', 'Treatment'], ['n', 'Jumlah', 'num'], ['omzet', 'Omzet', 'rp'], ['rata', 'Rata-rata', 'rp']],
                     'select' => "COALESCE(sv.name, i.item_name) AS nama, $hitung", 'from' => "$dasar LEFT JOIN service_variants v ON v.id = i.item_id LEFT JOIN services sv ON sv.id = v.service_id",
-                    'where' => "$w AND i.item_type = 'service'", 'bind' => $b, 'group' => 'GROUP BY COALESCE(sv.name, i.item_name)', 'order' => 'omzet DESC'],
-                ['judul' => 'Per terapis', 'kolom' => [['nama', 'Terapis', 'txt', 'cabang'], ['n', 'Treatment', 'num'], ['omzet', 'Omzet', 'rpbar'], ['rata', 'Rata-rata', 'rp']],
-                    'select' => "t.name AS nama, b.name AS cabang, $hitung", 'from' => "$dasar JOIN therapists t ON t.id = i.therapist_id JOIN branches b ON b.id = t.branch_id",
+                    'where' => "$w AND i.item_type = 'service'", 'bind' => $b, 'group' => 'GROUP BY COALESCE(sv.name, i.item_name)', 'order' => $c->filter === 'jumlah' ? 'n DESC, omzet DESC' : 'omzet DESC, n DESC'],
+                ['judul' => 'Per terapis', 'noun' => 'terapis', 'per' => 6, 'kolom' => [['nama', 'Terapis', 'b', 'cabang'], ['n', 'Treatment', 'num'], ['omzet', 'Omzet', 'rpb'], ['rata', 'Rata-rata', 'rp']],
+                    'select' => "t.name AS nama, REPLACE(b.name, 'Kimaya Experience ', '') AS cabang, $hitung", 'from' => "$dasar JOIN therapists t ON t.id = i.therapist_id JOIN branches b ON b.id = t.branch_id",
                     'where' => "$w AND i.item_type = 'service'", 'bind' => $b, 'group' => 'GROUP BY t.id, t.name, b.name', 'order' => 'omzet DESC'],
             ],
         ];
@@ -296,11 +349,19 @@ class Laporan
         $jenis = ['restock' => 'Restock', 'sale' => 'Terjual', 'usage' => 'Terpakai', 'void' => 'Void', 'adjust' => 'Koreksi', 'opname' => 'Opname'];
         $n = array_column(DB::select("SELECT m.type, COUNT(*) AS n, CAST(SUM(m.qty) AS SIGNED) AS qty FROM stock_movements m $w GROUP BY m.type", $b), null, 'type');
         $filter = isset($jenis[$c->filter]) ? ' AND m.type = ?' : '';
+        $faktur = self::satu("SELECT COUNT(DISTINCT m.sale_id) AS n FROM stock_movements m $w AND m.type = 'usage'", $b)->n;
+        $koreksi = self::satu("SELECT COUNT(DISTINCT p.unit) AS u, MIN(p.unit) AS unit FROM stock_movements m JOIN products p ON p.id = m.product_id $w AND m.type IN ('adjust', 'opname')", $b);
+        $selisih = ($n['adjust']->qty ?? 0) + ($n['opname']->qty ?? 0);
 
         return [
-            'kpi' => [['Restock', $n['restock']->qty ?? 0, 'num', ($n['restock']->n ?? 0).' kali'], ['Terjual', $n['sale']->qty ?? 0, 'num', 'produk jual di kasir'], ['Terpakai', $n['usage']->qty ?? 0, 'num', 'bahan treatment'], ['Koreksi & opname', ($n['adjust']->n ?? 0) + ($n['opname']->n ?? 0), 'num', 'kali']],
-            'filter' => ['Semua jenis', $jenis],
-            'bagian' => [['judul' => 'Mutasi stok', 'kolom' => [['created_at', 'Waktu', 'tgl'], ['nama', 'Produk', 'txt', 'sku'], ['cabang', 'Cabang'], ['jenis', 'Jenis'], ['jumlah', 'Jumlah'], ['sisa', 'Stok setelah'], ['ref', 'Referensi', 'faktur'], ['oleh', 'Oleh']], 'cari' => ['p.name', 'p.sku'],
+            'kpi' => [
+                ['Restock', $n['restock']->qty ?? 0, 'item', ($n['restock']->n ?? 0).' kali restock', 'produk', 'green'],
+                ['Terjual', $n['sale']->qty ?? 0, 'item', 'produk jual di kasir', 'kasir', 'pri'],
+                ['Bahan terpakai', $n['usage']->qty ?? 0, 'item', "dari $faktur faktur", 'leaf', 'purple'],
+                ['Koreksi & opname', ($n['adjust']->n ?? 0) + ($n['opname']->n ?? 0), 'kali', 'selisih '.($selisih > 0 ? '+' : '').$selisih.($koreksi->u == 1 ? " {$koreksi->unit}" : ''), 'tag', 'gold'],
+            ],
+            'filter' => ['Semua', $jenis],
+            'bagian' => [['judul' => 'Mutasi stok', 'noun' => 'mutasi', 'cariPh' => 'Cari produk atau SKU', 'kolom' => [['created_at', 'Waktu', 'tglp'], ['nama', 'Produk', 'b', 'sku'], ['jenis', 'Jenis', 'jenis'], ['jumlah', 'Jumlah', 'tanda'], ['sisa', 'Stok setelah', 'sisa'], ['ref', 'Referensi', 'ref'], ['oleh', 'Oleh']], 'cari' => ['p.name', 'p.sku'],
                 'select' => "m.sale_id, m.created_at, p.name AS nama, p.sku, b.name AS cabang, CASE m.type WHEN 'restock' THEN 'Restock' WHEN 'sale' THEN 'Terjual' WHEN 'usage' THEN 'Terpakai' WHEN 'void' THEN 'Void' WHEN 'adjust' THEN 'Koreksi' ELSE 'Opname' END AS jenis, CONCAT(IF(m.qty > 0, '+', ''), m.qty, ' ', p.unit) AS jumlah, CONCAT(m.balance, ' ', p.unit) AS sisa, COALESCE(sl.invoice_no, m.note) AS ref, COALESCE(u.name, '-') AS oleh",
                 'from' => 'FROM stock_movements m JOIN products p ON p.id = m.product_id JOIN branches b ON b.id = m.branch_id LEFT JOIN sales sl ON sl.id = m.sale_id LEFT JOIN users u ON u.id = m.user_id',
                 'where' => $w.$filter, 'bind' => [...$b, ...($filter ? [$c->filter] : [])], 'order' => 'm.created_at DESC, m.id DESC']],
@@ -467,15 +528,36 @@ class Laporan
         $poin = Setting::get('poin');
         $step = max(1, (int) $poin['redeem_step']);
         $nilai = (int) $poin['redeem_value'];
+        $rupiah = fn (int $p) => 'Rp '.number_format(intdiv(max($p, 0), $step) * $nilai, 0, ',', '.');
         $from = 'FROM customers c JOIN point_ledger l ON l.customer_id = c.id LEFT JOIN sales ms ON ms.id = c.member_sale_id';
         $w = "WHERE c.member_id IS NOT NULL$cs";
-        $k = self::satu("SELECT CAST(COALESCE(SUM(l.points), 0) AS SIGNED) AS saldo, CAST(COALESCE(SUM(CASE WHEN l.type = 'earn' AND l.created_at >= ? AND l.created_at < ? THEN l.points END), 0) AS SIGNED) AS dapat, CAST(COALESCE(SUM(CASE WHEN l.type = 'redeem' AND l.created_at >= ? AND l.created_at < ? THEN -l.points END), 0) AS SIGNED) AS tukar, COUNT(DISTINCT CASE WHEN l.points > 0 THEN c.id END) AS punya $from $w", [$c->a, $c->b, $c->a, $c->b, ...$cb]);
+        $k = self::satu("SELECT CAST(COALESCE(SUM(l.points), 0) AS SIGNED) AS saldo, CAST(COALESCE(SUM(CASE WHEN l.type = 'earn' AND l.created_at >= ? AND l.created_at < ? THEN l.points END), 0) AS SIGNED) AS dapat, CAST(COALESCE(SUM(CASE WHEN l.type = 'redeem' AND l.created_at >= ? AND l.created_at < ? THEN -l.points END), 0) AS SIGNED) AS tukar $from $w", [$c->a, $c->b, $c->a, $c->b, ...$cb]);
+        $punya = self::satu("SELECT COUNT(*) AS n FROM (SELECT c.id $from $w GROUP BY c.id HAVING SUM(l.points) > 0) t", $cb)->n;
+        $semua = self::satu("SELECT COUNT(*) AS n FROM customers c LEFT JOIN sales ms ON ms.id = c.member_sale_id WHERE c.member_id IS NOT NULL$cs", $cb)->n;
+
+        // member yang riwayatnya ditampilkan di kanan: ?member= (harus lolos filter cabang), bawaan saldo terbesar
+        $id = $c->pilih ?: (int) (self::satu("SELECT c.id $from $w GROUP BY c.id ORDER BY SUM(l.points) DESC, c.id LIMIT 1", $cb)->id ?? 0);
+        $m = $id ? self::satu("SELECT c.id, c.name, c.member_id, CAST(SUM(l.points) AS SIGNED) AS saldo $from $w AND c.id = ? GROUP BY c.id, c.name, c.member_id", [...$cb, $id]) : null;
+        $riwayat = $m ? DB::select('SELECT l.type, l.points, l.note, l.created_at, s.id AS sale_id, s.invoice_no,
+                (SELECT CAST(SUM(x.points) AS SIGNED) FROM point_ledger x WHERE x.customer_id = l.customer_id AND (x.created_at < l.created_at OR (x.created_at = l.created_at AND x.id <= l.id))) AS saldo
+            FROM point_ledger l LEFT JOIN sales s ON s.id = l.sale_id WHERE l.customer_id = ? ORDER BY l.created_at DESC, l.id DESC LIMIT 30', [$m->id]) : [];
 
         return [
-            'kpi' => [['Total saldo poin', $k->saldo, 'num', 'senilai Rp '.number_format(intdiv($k->saldo, $step) * $nilai, 0, ',', '.')], ['Poin didapat', $k->dapat, 'num', 'periode ini'], ['Poin ditukar', $k->tukar, 'num', 'periode ini'], ['Member punya poin', $k->punya, 'num', 'riwayat poin positif']],
-            'bagian' => [['judul' => 'Saldo per member', 'ket' => "Saldo = jumlah semua mutasi ledger, poin tidak kedaluwarsa. Tukar kelipatan $step poin = Rp ".number_format($nilai, 0, ',', '.'), 'kolom' => [['nama', 'Member', 'txt', 'member_id'], ['saldo', 'Saldo', 'num'], ['dapat', 'Didapat', 'num'], ['tukar', 'Ditukar', 'num'], ['rupiah', 'Nilai', 'rp']], 'cari' => ['c.name', 'c.member_id'],
-                'select' => "c.name AS nama, c.member_id, CAST(SUM(l.points) AS SIGNED) AS saldo, CAST(SUM(CASE WHEN l.type = 'earn' AND l.created_at >= '{$c->a}' AND l.created_at < '{$c->b}' THEN l.points ELSE 0 END) AS SIGNED) AS dapat, CAST(SUM(CASE WHEN l.type = 'redeem' AND l.created_at >= '{$c->a}' AND l.created_at < '{$c->b}' THEN -l.points ELSE 0 END) AS SIGNED) AS tukar, CAST(FLOOR(GREATEST(SUM(l.points), 0) / $step) * $nilai AS SIGNED) AS rupiah",
-                'from' => $from, 'where' => $w, 'bind' => $cb, 'group' => 'GROUP BY c.id, c.name, c.member_id', 'order' => 'saldo DESC, c.id']],
+            'kpi' => [
+                ['Total saldo poin', $k->saldo, 'num', 'senilai '.$rupiah($k->saldo), 'star', 'gold'],
+                ['Poin didapat', $k->dapat, 'snum', 'periode ini', 'plus', 'green'],
+                ['Poin ditukar', -$k->tukar, 'snum', 'senilai '.$rupiah($k->tukar), 'cash', 'pri'],
+                ['Member punya poin', $punya, 'num', 'dari '.number_format($semua, 0, ',', '.').' member', 'user', 'red'],
+            ],
+            'tata' => ['3fr', '2fr'],
+            'bagian' => [
+                ['judul' => 'Saldo per member', 'noun' => 'member', 'pilih' => 'member', 'terpilih' => $id, 'cariPh' => 'Cari nama atau Member ID', 'per' => 6,
+                    'kolom' => [['nama', 'Member', 'b', 'member_id'], ['saldo', 'Saldo', 'bnum'], ['dapat', 'Didapat', 'plus'], ['tukar', 'Ditukar', 'minus'], ['rupiah', 'Nilai', 'rp']], 'cari' => ['c.name', 'c.member_id'],
+                    'select' => "c.id, c.name AS nama, c.member_id, CAST(SUM(l.points) AS SIGNED) AS saldo, CAST(SUM(CASE WHEN l.type = 'earn' AND l.created_at >= '{$c->a}' AND l.created_at < '{$c->b}' THEN l.points ELSE 0 END) AS SIGNED) AS dapat, CAST(SUM(CASE WHEN l.type = 'redeem' AND l.created_at >= '{$c->a}' AND l.created_at < '{$c->b}' THEN -l.points ELSE 0 END) AS SIGNED) AS tukar, CAST(FLOOR(GREATEST(SUM(l.points), 0) / $step) * $nilai AS SIGNED) AS rupiah",
+                    'from' => $from, 'where' => $w, 'bind' => $cb, 'group' => 'GROUP BY c.id, c.name, c.member_id', 'order' => 'saldo DESC, c.id'],
+                ['judul' => 'Riwayat poin', 'tipe' => 'riwayat', 'ket' => $m ? "{$m->name} · {$m->member_id} · saldo ".number_format($m->saldo, 0, ',', '.').' poin' : 'Belum ada member', 'rows' => $riwayat,
+                    'catatan' => "Tukar kelipatan $step poin = Rp ".number_format($nilai, 0, ',', '.').'. Penyesuaian manual wajib alasan dan tercatat di audit log.', 'kolom' => []],
+            ],
         ];
     }
 

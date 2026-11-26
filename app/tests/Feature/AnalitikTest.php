@@ -127,7 +127,7 @@ class AnalitikTest extends TestCase
             }
             foreach (['', "?cabang={$this->a}&q=a", "?cabang={$this->b}"] as $qs) {
                 $res = $this->get("/analitik/$key$qs");
-                $this->assertSame(200, $res->status(), "laporan $key$qs");
+                $this->assertSame(200, $res->status(), "laporan $key$qs ".($res->exception?->getMessage() ?? ''));
                 $res->assertInertia(fn (Assert $p) => $p->where('judul', $r[1])->has('kpi')->has('bagian'));
             }
             $this->get("/analitik/$key/ekspor")->assertOk()->assertDownload();
@@ -144,8 +144,8 @@ class AnalitikTest extends TestCase
         DB::table('sales')->where('id', $void)->update(['status' => 'void']);
 
         $this->get('/analitik/harian')->assertInertia(fn (Assert $p) => $p
-            ->where('kpi.0', ['Jumlah faktur', 2, 'num', 'faktur selesai'])->where('kpi.3.1', 400000)
-            ->where('bagian.0.data.rows.0.name', 'Tunai')->where('bagian.0.data.rows.0.total', 200000)->where('bagian.0.data.rows.1.name', 'QRIS')
+            ->where('kpi.0.1', 2)->where('kpi.0.3', '+2 dari Rabu')->where('kpi.3.1', 400000)
+            ->where('bagian.0.data.rows.0.name', 'Tunai')->where('bagian.0.data.rows.0.total', 200000)->where('bagian.0.total_row', fn ($r) => $r['n'] === 2 && $r['total'] === 400000)->where('bagian.0.data.rows.0.redup', 0)->where('bagian.0.data.rows.1.name', 'QRIS')
             ->where('bagian.1.data.total', 2)->where('bagian.1.data.rows.0.metode', 'QRIS'));
         $this->get('/analitik/harian?q=zzz')->assertInertia(fn (Assert $p) => $p->where('bagian.1.data.total', 0));
         $this->get('/analitik/harian?tgl=2026-11-25')->assertInertia(fn (Assert $p) => $p->where('kpi.0.1', 0)->where('dari', '2026-11-25'));
@@ -231,5 +231,34 @@ class AnalitikTest extends TestCase
         $csv = str_replace('"', '', $this->actingAs($this->admin)->get('/analitik/rentang/ekspor?dari=2026-11-01&sampai=2026-11-30')->assertDownload('rentang-2026-11-01-2026-11-30.csv')->streamedContent());
         $this->assertStringStartsWith("\xEF\xBB\xBFLaporan rentang tanggal - Daftar faktur\nFaktur;Tanggal;Customer;Cabang;Metode;Total", $csv);
         $this->assertStringContainsString("$inv;2026-11-26 10:00;Sari Test;Kimaya A;Tunai;200000", $csv);
+    }
+
+    public function test_saldo_poin_dengan_riwayat_member_terpilih(): void
+    {
+        $lain = DB::table('customers')->insertGetId(['name' => 'Budi Test', 'phone' => '6281234567891', 'member_id' => 'MC-AAA-00002', 'member_since' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('customers')->where('id', $this->cust)->update(['member_id' => 'MC-AAA-00001', 'member_since' => now()]);
+        DB::table('point_ledger')->insert([
+            ['customer_id' => $this->cust, 'type' => 'migration', 'points' => 500, 'note' => 'Saldo dari Zenwel', 'created_at' => '2026-11-01 03:00:00'],
+            ['customer_id' => $this->cust, 'type' => 'redeem', 'points' => -250, 'note' => null, 'created_at' => '2026-11-10 03:00:00'],
+            ['customer_id' => $lain, 'type' => 'earn', 'points' => 100, 'note' => null, 'created_at' => '2026-11-12 03:00:00'],
+        ]);
+
+        // bawaan: member saldo terbesar (Sari, 250) dengan saldo berjalan di tiap baris riwayat, terbaru di atas
+        $this->actingAs($this->admin)->get('/analitik/saldopoin')->assertInertia(fn (Assert $p) => $p
+            ->where('kpi.0.1', 350)->where('kpi.2.1', -250)->where('bagian.0.terpilih', $this->cust)
+            ->where('bagian.0.data.rows.0.nama', 'Sari Test')->where('bagian.0.data.rows.0.rupiah', 5000)
+            ->where('bagian.1.data.rows.0', fn ($r) => $r['type'] === 'redeem' && $r['points'] === -250 && $r['saldo'] === 250)
+            ->where('bagian.1.data.rows.1', fn ($r) => $r['note'] === 'Saldo dari Zenwel' && $r['saldo'] === 500));
+        // ?member= memilih member lain
+        $this->get("/analitik/saldopoin?member=$lain")->assertInertia(fn (Assert $p) => $p->where('bagian.0.terpilih', $lain)->where('bagian.1.data.total', 1)->where('bagian.1.data.rows.0.saldo', 100));
+    }
+
+    public function test_performa_urutan_jumlah_dan_baris_total_tidak_masuk_csv(): void
+    {
+        $this->jual($this->layanan(), 200000);
+        $this->actingAs($this->admin);
+        $this->get('/analitik/performa?filter=jumlah')->assertInertia(fn (Assert $p) => $p->where('filter', 'jumlah')->where('bagian.0.tipe', 'bar')->where('bagian.0.data.rows.0.n', 1)->where('bagian.1.data.rows.0.cabang', 'Kimaya A'));
+        $csv = $this->get('/analitik/harian/ekspor')->assertDownload()->streamedContent();
+        $this->assertStringNotContainsString('Struk', $csv);   // kolom tombol tidak ikut ekspor
     }
 }

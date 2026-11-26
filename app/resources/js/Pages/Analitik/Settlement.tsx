@@ -1,11 +1,11 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
-import { shortName, type CabangOpt } from '@/Components/CabangScope';
+import type { CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
 import { Badge, Btn, Th, zebra } from '@/Components/ui';
 import { num, rp, tglHari, tglLokal } from '@/lib/format';
 import type { SharedProps } from '@/types';
-import { AnalitikLayout } from './shared';
+import { AnalitikLayout, CabangPill } from './shared';
 
 type Metode = { id: number; name: string; type: string; n: number; total: number };
 type Rekap = { uang: Metode[]; info: Metode[]; ringkasan: { faktur: number; subtotal: number; diskon: number; pajak_sc: number; total: number } };
@@ -19,8 +19,8 @@ export default function Settlement({ branches, cabang, tgl, rekap, belum, sudah 
 
     return (
         <AnalitikLayout
-            sub={`${shortName(branches.find((b) => b.id === cabang)?.name ?? '')} · settlement per tanggal transaksi`}
-            action={branches.length > 1 && <select value={cabang} onChange={(e) => visit({ cabang: e.target.value, tgl: null })} className="h-12 rounded-full bg-white px-5 text-[14px] font-medium outline-none">{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select>}
+            sub={`${branches.find((b) => b.id === cabang)?.name ?? ''} · settlement per tanggal transaksi`}
+            action={<CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => visit({ cabang: v, tgl: null })} />}
         >
             <Head title="Settlement" />
             <div className="grid grid-cols-[290px_1fr] items-start gap-5">
@@ -82,7 +82,8 @@ function Form({ tgl, rekap, simpan, errors }: { tgl: string; rekap: Rekap; simpa
             {errors.tgl && <div className="mt-3 rounded-xl bg-[#FDE8E6] px-4 py-2 text-[13px] text-[#E5483B]">{errors.tgl}</div>}
             {errors.lines && <div className="mt-3 rounded-xl bg-[#FDE8E6] px-4 py-2 text-[13px] text-[#E5483B]">{errors.lines}</div>}
 
-            <table className="mt-4 w-full border-separate border-spacing-0 text-[13px]">
+            <div className="-mx-6 mt-4 overflow-x-auto">
+            <table className="w-full border-separate border-spacing-0 text-[13px] [&_td:first-child]:pl-6 [&_td:last-child]:pr-6 [&_th]:!rounded-none [&_th:first-child]:pl-6 [&_th:last-child]:pr-6">
                 <thead><tr><Th className="w-12">No</Th><Th>Metode</Th><Th>Transaksi</Th><Th>Total sistem</Th>{simpan && <><Th>Total aktual</Th><Th>Selisih</Th><Th>Catatan</Th></>}</tr></thead>
                 <tbody>
                     {rekap.uang.map((m, i) => {
@@ -95,9 +96,9 @@ function Form({ tgl, rekap, simpan, errors }: { tgl: string; rekap: Rekap; simpa
                                 <td className="whitespace-nowrap px-4 py-3">{rp(m.total)}</td>
                                 {simpan && (
                                     <>
-                                        <td className="px-4 py-2"><input type="number" min={0} value={aktual[m.id]} onChange={(e) => setAktual({ ...aktual, [m.id]: e.target.value })} className={`h-10 w-36 rounded-xl border bg-white px-3 text-[13px] font-semibold outline-none ${s ? 'border-[#E5483B]' : 'border-[#E4E4E4]'}`} /></td>
+                                        <td className="px-4 py-2"><input inputMode="numeric" value={'Rp ' + num(Number(aktual[m.id] || 0))} onChange={(e) => setAktual({ ...aktual, [m.id]: e.target.value.replace(/\D/g, '') })} className={`h-11 w-40 rounded-xl border bg-white px-4 text-[14px] font-semibold outline-none ${s ? 'border-[#E5483B]' : 'border-[#E4E4E4]'}`} /></td>
                                         <td className={`whitespace-nowrap px-4 py-3 font-semibold ${warna(s)}`}>{s < 0 ? '-' : s > 0 ? '+' : ''}{rp(Math.abs(s))}</td>
-                                        <td className="px-4 py-2">{s !== 0 ? <><input value={catatan[m.id] ?? ''} onChange={(e) => setCatatan({ ...catatan, [m.id]: e.target.value })} placeholder="Penyebab selisih" className="h-10 w-48 rounded-xl border border-[#E4E4E4] px-3 text-[12px] outline-none" />{errors[`lines.${m.id}.note`] && <div className="text-[11px] text-[#E5483B]">{errors[`lines.${m.id}.note`]}</div>}</> : <span className="text-[#8C8C8C]">-</span>}</td>
+                                        <td className="px-4 py-2">{s !== 0 ? <><input value={catatan[m.id] ?? ''} onChange={(e) => setCatatan({ ...catatan, [m.id]: e.target.value })} placeholder="Penyebab selisih" className="h-10 w-52 rounded-xl bg-[#FDE8E6] px-3 text-[12px] text-[#E5483B] outline-none placeholder:text-[#E5483B]/60" />{errors[`lines.${m.id}.note`] && <div className="text-[11px] text-[#E5483B]">{errors[`lines.${m.id}.note`]}</div>}</> : <span className="text-[#8C8C8C]">-</span>}</td>
                                     </>
                                 )}
                             </tr>
@@ -115,6 +116,7 @@ function Form({ tgl, rekap, simpan, errors }: { tgl: string; rekap: Rekap; simpa
                     ))}
                 </tbody>
             </table>
+            </div>
 
             <div className="mt-4 grid grid-cols-[1fr_340px] gap-4">
                 <div className="grid grid-cols-2 gap-x-8 gap-y-1 rounded-2xl bg-[#F7F7F7] p-4 text-[13px]">

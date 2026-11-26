@@ -1,10 +1,11 @@
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
-import { shortName, type CabangOpt } from '@/Components/CabangScope';
+import type { CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
-import { Badge } from '@/Components/ui';
+import { Badge, Icon } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp, rpRingkas, tglHari, tglLokal } from '@/lib/format';
+import { CabangPill, KpiCard, SelectPill, type Tone } from '@/Pages/Analitik/shared';
 
 type Seri = { tgl: string; penjualan: number; agenda: number };
 type Akan = { tgl: string; ok: number; batal: number };
@@ -30,13 +31,23 @@ const batas = (maks: number, bulat = false) => {
     return 4 * ([1, 2, 2.5, 5, 10].filter((k) => !bulat || k !== 2.5).map((k) => k * p).find((v) => v >= maks / 4) ?? maks / 4);
 };
 
+// Garis melengkung halus lewat semua titik
+const halus = (p: [number, number][], bawah: number, atas: number) => {
+    const y = (v: number) => Math.min(bawah, Math.max(atas, v));
+    return p.map((c, k) => {
+        if (!k) return `M${c[0].toFixed(1)},${c[1].toFixed(1)}`;
+        const [p0, p1, p3] = [p[k - 2] ?? p[k - 1], p[k - 1], p[k + 1] ?? c];
+        return `C${(p1[0] + (c[0] - p0[0]) / 6).toFixed(1)},${y(p1[1] + (c[1] - p0[1]) / 6).toFixed(1)} ${(c[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${y(c[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${c[0].toFixed(1)},${c[1].toFixed(1)}`;
+    }).join(' ');
+};
+
 function GrafikGaris({ seri }: { seri: Seri[] }) {
     const [i, setI] = useState<number | null>(null);
     const W = 640, H = 250, L = 46, R = 12, T = 12, B = 28;
     const maks = batas(Math.max(...seri.flatMap((s) => [s.penjualan, s.agenda])));
     const x = (k: number) => L + (seri.length === 1 ? (W - L - R) / 2 : (k * (W - L - R)) / (seri.length - 1));
     const y = (v: number) => T + (1 - v / maks) * (H - T - B);
-    const garis = (f: (s: Seri) => number) => seri.map((s, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)},${y(f(s)).toFixed(1)}`).join(' ');
+    const garis = (f: (s: Seri) => number) => halus(seri.map((s, k) => [x(k), y(f(s))]), y(0), T);
     const langkah = Math.ceil(seri.length / 7);
 
     return (
@@ -120,13 +131,12 @@ function Teratas({ judul, data }: { judul: string; data: Top[] }) {
 }
 
 export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, seri, akan, aktivitas, layanan, produk }: Props) {
-    const sel = 'h-12 rounded-full bg-white px-5 text-[14px] font-medium outline-none';
     const periode = `${tglLokal(dari)} - ${tglLokal(sampai, true)}`;
-    const cards: [string, string, string, string][] = [
-        ['Total penjualan', rp(kartu.penjualan), periode, 'bg-pri'],
-        ['Nilai agenda', rp(kartu.agenda), periode, 'bg-[#2EAE74]'],
-        ['Agenda akan datang', `${num(kartu.akan)} agenda`, `${num(kartu.ok)} terkonfirmasi`, 'bg-[#F5B731]'],
-        ['Dibatalkan', `${num(kartu.batal)} agenda`, '7 hari ke depan', 'bg-[#E5483B]'],
+    const cards: [string, string, string, string, Tone][] = [
+        ['Total penjualan', rp(kartu.penjualan), periode, 'cash', 'pri'],
+        ['Nilai agenda', rp(kartu.agenda), periode, 'kasir', 'green'],
+        ['Agenda akan datang', `${num(kartu.akan)} agenda`, `${num(kartu.ok)} terkonfirmasi`, 'clock', 'gold'],
+        ['Dibatalkan', `${num(kartu.batal)} agenda`, '7 hari ke depan', 'batal', 'red'],
     ];
 
     return (
@@ -135,19 +145,14 @@ export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, s
             subtitle={`${cabang ? branches.find((b) => b.id === cabang)?.name : 'Semua cabang'} · ${tglHari(sampai)}`}
             action={
                 <>
-                    <select value={cabang ?? ''} disabled={branches.length < 2} onChange={(e) => visit({ cabang: e.target.value || null })} className={sel}>{branches.length > 1 && <option value="">Semua cabang</option>}{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select>
-                    <select value={hari} onChange={(e) => visit({ hari: e.target.value })} className={sel}>{[7, 14, 30].map((n) => <option key={n} value={n}>{n} hari terakhir</option>)}</select>
+                    <CabangPill branches={branches} cabang={cabang} />
+                    <SelectPill icon="agenda" value={hari} onChange={(v) => visit({ hari: v })}>{[7, 14, 30].map((n) => <option key={n} value={n}>{n} hari terakhir</option>)}</SelectPill>
                 </>
             }
         >
             <Head title="Beranda" />
             <div className="grid grid-cols-4 gap-5">
-                {cards.map(([label, nilai, sub, warna]) => (
-                    <div key={label} className="flex items-center gap-4 rounded-3xl bg-white p-5">
-                        <span className={`size-12 shrink-0 rounded-full ${warna}`} />
-                        <div className="min-w-0"><div className="text-[13px] text-[#5F5F5F]">{label}</div><div className="truncate text-[22px] font-semibold leading-tight">{nilai}</div><div className="text-[11px] text-[#8C8C8C]">{sub}</div></div>
-                    </div>
-                ))}
+                {cards.map(([label, nilai, ket, ikon, tone]) => <KpiCard key={label} label={label} value={nilai} sub={ket} icon={ikon} tone={tone} />)}
             </div>
 
             <div className="mt-5 grid grid-cols-[minmax(0,5fr)_minmax(0,3fr)] gap-5">
@@ -164,7 +169,7 @@ export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, s
                 </section>
             </div>
 
-            <div className="mt-5 grid grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)] gap-5">
+            <div className="mt-5 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-5">
                 <section className="rounded-3xl bg-white p-6">
                     <div className="flex items-center justify-between"><div><h2 className="text-[18px] font-semibold">Aktivitas agenda</h2><p className="text-[12px] text-[#8C8C8C]">{hari} hari terakhir</p></div><Link href="/agenda" className="text-[13px] font-medium text-pri">Buka agenda &rarr;</Link></div>
                     <div className="mt-3 space-y-2">
@@ -173,8 +178,9 @@ export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, s
                             const [label, tone] = STATUS[a.status] ?? [a.status, 'grey' as const];
                             return (
                                 <div key={a.id} className="flex items-center gap-3 rounded-2xl bg-[#F6F6F6] px-4 py-3">
+                                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-pri-tint text-pri"><Icon name="leaf" /></span>
                                     <div className="min-w-0 flex-1"><div className="truncate text-[14px] font-medium">{a.layanan ?? '-'}</div><div className="truncate text-[12px] text-[#8C8C8C]">{a.customer}{a.terapis && ` · dengan ${a.terapis}`}{a.tambahan > 0 && ` · +${a.tambahan} layanan`}</div></div>
-                                    <Badge tone={tone}>{label}</Badge>
+                                    <span className="w-32 text-center"><Badge tone={tone}>{label}</Badge></span>
                                     <span className="w-24 text-right text-[14px] font-semibold">{rp(a.nilai ?? 0)}</span>
                                 </div>
                             );

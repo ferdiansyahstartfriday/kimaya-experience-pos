@@ -1,6 +1,11 @@
 import { Link, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import type { CabangOpt } from '@/Components/CabangScope';
+import { shortName } from '@/Components/CabangScope';
+import { visit } from '@/Components/Filter';
+import { Icon } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
+import { tglHari, tglLokal } from '@/lib/format';
 
 // Judul Analitik + tab Laporan / Settlement (desain 07 dan 07b)
 export function AnalitikLayout({ sub, action, children }: { sub: ReactNode; action?: ReactNode; children: ReactNode }) {
@@ -19,3 +24,80 @@ export function AnalitikLayout({ sub, action, children }: { sub: ReactNode; acti
         </AppLayout>
     );
 }
+
+// ---- Komponen header & kartu yang sama di Beranda, Analitik, dan semua laporan (desain 01, 07)
+
+export const TONE = { pri: 'bg-pri', green: 'bg-[#2EAE74]', gold: 'bg-[#F5B731]', red: 'bg-[#E5483B]', purple: 'bg-[#7C5CDB]' } as const;
+export type Tone = keyof typeof TONE;
+
+// Kartu ringkasan: lingkaran ikon berwarna di kiri, label, nilai besar, keterangan kecil
+export function KpiCard({ label, value, sub, icon, tone }: { label: string; value: string; sub?: ReactNode; icon: string; tone: Tone }) {
+    return (
+        <div className="flex items-center gap-4 rounded-3xl bg-white p-5">
+            <span className={`grid size-12 shrink-0 place-items-center rounded-full text-white ${TONE[tone]}`}><Icon name={icon} className="size-6" /></span>
+            <div className="min-w-0"><div className="text-[13px] text-[#5F5F5F]">{label}</div><div className="truncate text-[22px] font-semibold leading-tight">{value}</div><div className="truncate text-[11px] text-[#8C8C8C]">{sub}</div></div>
+        </div>
+    );
+}
+
+const pill = 'relative flex h-12 items-center gap-3 rounded-full bg-white pl-4 pr-3 text-[14px] font-medium';
+
+// Pilihan cabang berbentuk pill dengan ikon toko; tidak tampil kalau hanya ada satu cabang (CS)
+export function SelectPill({ icon, value, onChange, children }: { icon: string; value: string | number; onChange: (v: string) => void; children: ReactNode }) {
+    return (
+        <label className={pill}>
+            <span className="text-pri"><Icon name={icon} /></span>
+            <select value={value} onChange={(e) => onChange(e.target.value)} className="cursor-pointer appearance-none bg-transparent pr-1 outline-none">{children}</select>
+            <span className="pointer-events-none text-[#5F5F5F]"><Icon name="caret" /></span>
+        </label>
+    );
+}
+
+export function CabangPill({ branches, cabang, semua = true, onChange }: { branches: CabangOpt[]; cabang: number | null; semua?: boolean; onChange?: (v: string) => void }) {
+    if (branches.length < 2) return null;
+    return (
+        <SelectPill icon="store" value={cabang ?? ''} onChange={onChange ?? ((v) => visit({ cabang: v || null }))}>
+            {semua && <option value="">Semua cabang</option>}{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}
+        </SelectPill>
+    );
+}
+
+// "1 - 24 Nov 2026", "28 Okt - 24 Nov 2026", atau "24 Nov 2026"
+export const rentangLabel = (dari: string, sampai: string) => {
+    if (dari === sampai) return tglLokal(sampai, true);
+    const sama = dari.slice(0, 7) === sampai.slice(0, 7);
+    return `${sama ? Number(dari.slice(8)) : tglLokal(dari, dari.slice(0, 4) !== sampai.slice(0, 4))} - ${tglLokal(sampai, true)}`;
+};
+
+// Pill rentang tanggal: klik membuka dua isian tanggal
+export function RentangPill({ dari, sampai }: { dari: string; sampai: string }) {
+    const [buka, setBuka] = useState(false);
+    return (
+        <div className="relative">
+            <button type="button" onClick={() => setBuka(!buka)} className={`${pill} min-w-[210px]`}>
+                <span className="text-pri"><Icon name="agenda" /></span><span className="flex-1 text-left">{rentangLabel(dari, sampai)}</span><span className="text-[#5F5F5F]"><Icon name="caret" /></span>
+            </button>
+            {buka && (
+                <div className="absolute right-0 top-14 z-20 flex items-center gap-2 rounded-2xl bg-white p-3 shadow-lg ring-1 ring-black/5">
+                    <input type="date" value={dari} max={sampai} onChange={(e) => e.target.value && visit({ dari: e.target.value })} className="h-10 rounded-xl border border-[#E4E4E4] px-3 text-[13px] outline-none" />
+                    <span className="text-[#8C8C8C]">s.d.</span>
+                    <input type="date" value={sampai} min={dari} onChange={(e) => e.target.value && visit({ sampai: e.target.value })} className="h-10 rounded-xl border border-[#E4E4E4] px-3 text-[13px] outline-none" />
+                </div>
+            )}
+        </div>
+    );
+}
+
+// Pill satu tanggal ("Selasa, 24 Nov 2026"); input tanggal asli transparan di atasnya
+export function HariPill({ tgl }: { tgl: string }) {
+    return (
+        <label className={`${pill} min-w-[250px] cursor-pointer`}>
+            <span className="text-pri"><Icon name="agenda" /></span><span className="flex-1">{tglHari(tgl)}</span><span className="text-[#5F5F5F]"><Icon name="caret" /></span>
+            <input type="date" value={tgl} onChange={(e) => e.target.value && visit({ tgl: e.target.value })} onClick={(e) => e.currentTarget.showPicker?.()} className="absolute inset-0 cursor-pointer opacity-0" />
+        </label>
+    );
+}
+
+export const EksporBtn = ({ href }: { href: string }) => (
+    <a href={href} className="flex h-12 items-center gap-2 rounded-full border-[1.5px] border-pri bg-white px-6 text-[14px] font-semibold text-pri"><Icon name="download" />Ekspor CSV</a>
+);

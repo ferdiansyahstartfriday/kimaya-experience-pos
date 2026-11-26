@@ -7,7 +7,7 @@ class LaporanCtx
 {
     public function __construct(
         public ?int $cabang, public string $dari, public string $sampai, public string $a, public string $b,
-        public string $q = '', public string $filter = '',
+        public string $q = '', public string $filter = '', public int $pilih = 0,
     ) {}
 
     // " AND kolom = ?" untuk cabang terpilih, kosong bila semua cabang

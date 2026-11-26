@@ -48,6 +48,13 @@ export const Btn = ({ tone = 'pri', className = '', ...p }: React.ButtonHTMLAttr
     <button {...p} className={`h-11 rounded-full px-6 text-[14px] font-semibold disabled:opacity-60 ${tone === 'pri' ? 'bg-pri text-white' : tone === 'danger' ? 'bg-[#E5483B] text-white' : 'border border-[#DADADA] bg-white'} ${className}`} />
 );
 
+// Nomor halaman yang ditampilkan: 3 sekitar halaman aktif + pertama + terakhir, 0 = titik-titik. Contoh: 1 2 3 ... 7
+const nomor = (page: number, last: number) => {
+    const mulai = Math.max(1, Math.min(page - 1, last - 2));
+    const tengah = Array.from({ length: Math.min(3, last) }, (_, i) => mulai + i);
+    return [...(mulai > 1 ? (mulai > 2 ? [1, 0] : [1]) : []), ...tengah, ...(mulai + 2 < last ? (mulai + 3 < last ? [0, last] : [last]) : [])];
+};
+
 // Paginasi server: pindah halaman lewat ?page=
 export const Pager = ({ total, page, per, noun, param = 'page', compact }: { total: number; page: number; per: number; noun: string; param?: string; compact?: boolean }) => {
     const last = Math.max(1, Math.ceil(total / per));
@@ -60,7 +67,7 @@ export const Pager = ({ total, page, per, noun, param = 'page', compact }: { tot
             <span>{compact ? '' : 'Menampilkan '}{from}-{Math.min(page * per, total)} dari {total}{compact ? '' : ` ${noun}`}</span>
             <div className="flex items-center gap-2">
                 <button className={btn} disabled={page <= 1} onClick={() => go(page - 1)}>&lsaquo;</button>
-                <span className="grid size-9 place-items-center rounded-lg bg-pri font-semibold text-white">{page}</span>
+                {nomor(page, last).map((n, i) => n === 0 ? <span key={i} className="px-1">&hellip;</span> : n === page ? <span key={i} className="grid size-9 place-items-center rounded-lg bg-pri font-semibold text-white">{n}</span> : <button key={i} className={`${btn} text-[#2B2B2B]`} onClick={() => go(n)}>{n}</button>)}
                 <button className={btn} disabled={page >= last} onClick={() => go(page + 1)}>&rsaquo;</button>
             </div>
         </div>
