@@ -7,6 +7,7 @@ use App\Http\Controllers\Pengaturan\CabangController;
 use App\Http\Controllers\Pengaturan\DiskonController;
 use App\Http\Controllers\Pengaturan\LayananController;
 use App\Http\Controllers\Pengaturan\MetodeController;
+use App\Http\Controllers\Pengaturan\ResepController;
 use App\Http\Controllers\Pengaturan\TerapisController;
 use App\Http\Controllers\ProdukController;
 use Illuminate\Support\Facades\Route;
@@ -44,6 +45,13 @@ Route::middleware('auth')->group(function () {
             Route::post('layanan/{id}/varian', [LayananController::class, 'storeVarian'])->whereNumber('id');
             Route::put('varian/{id}', [LayananController::class, 'updateVarian'])->whereNumber('id');
             Route::delete('varian/{id}', [LayananController::class, 'destroyVarian'])->whereNumber('id');
+            Route::post('layanan/{id}/bahan', [ResepController::class, 'storeBahan'])->whereNumber('id');
+            Route::put('bahan/{id}', [ResepController::class, 'updateBahan'])->whereNumber('id');
+            Route::delete('bahan/{id}', [ResepController::class, 'destroyBahan'])->whereNumber('id');
+            Route::post('layanan/{id}/resep/salin', [ResepController::class, 'salin'])->whereNumber('id');
+            Route::post('layanan/{id}/grup', [ResepController::class, 'storeGrup'])->whereNumber('id');
+            Route::put('grup/{id}', [ResepController::class, 'updateGrup'])->whereNumber('id');
+            Route::delete('grup/{id}', [ResepController::class, 'destroyGrup'])->whereNumber('id');
             Route::post('terapis', [TerapisController::class, 'store']);
             Route::put('terapis/{id}', [TerapisController::class, 'update'])->whereNumber('id');
         });
@@ -71,6 +79,11 @@ Route::middleware('auth')->group(function () {
         Route::middleware('akses:restock')->group(function () {
             Route::get('restock', [ProdukController::class, 'restockForm']);
             Route::post('restock', [ProdukController::class, 'restockStore']);
+        });
+        Route::get('pergerakan', [ProdukController::class, 'pergerakan']);
+        Route::middleware('akses:opname')->group(function () {
+            Route::get('opname', [ProdukController::class, 'opnameForm']);
+            Route::post('opname', [ProdukController::class, 'opnameStore']);
         });
         Route::get('{id}', [ProdukController::class, 'show'])->whereNumber('id');
         Route::middleware('akses:produk_ubah')->group(function () {

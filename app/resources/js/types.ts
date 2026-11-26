@@ -5,7 +5,7 @@ export type SharedProps = {
     auth: { user: { name: string; role: Role; branch: string | null } | null };
     menu: MenuItem[];
     pengaturanMenu: SubMenuItem[];
-    can: { pengaturanUbah: boolean; produkUbah: boolean; restock: boolean };
+    can: { pengaturanUbah: boolean; produkUbah: boolean; restock: boolean; opname: boolean };
     errors: Record<string, string>;
 };
 export type Paged<T> = { rows: T[]; total: number; page: number; per: number };

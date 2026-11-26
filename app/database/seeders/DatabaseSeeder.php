@@ -153,5 +153,20 @@ class DatabaseSeeder extends Seeder
         ] as [$at, $type, $qty, $sisa, $email]) {
             DB::table('stock_movements')->insert(['product_id' => $scrub, 'branch_id' => $id('SBY'), 'type' => $type, 'qty' => $qty, 'balance' => $sisa, 'user_id' => $email ? $by($email) : null, 'created_at' => $at]);
         }
+
+        // resep contoh: Body Scrub 60 dan Balinese 60 di Surabaya, plus pilihan aroma scrub (sesuai PRD)
+        $sku = fn (string $s) => DB::table('products')->where('sku', $s)->value('id');
+        $varian = fn (string $n) => DB::table('service_variants')->where('name', $n)->value('id');
+        DB::table('service_materials')->delete();
+        foreach ([['Balinese 60', 'KE-MO-FRA1L', 30], ['Balinese 60', 'KE-BH-HDK', 1], ['Body Scrub 60', 'KE-BH-HDK', 1], ['Body Scrub 60', 'KE-MO-FRA1L', 15]] as [$v, $p, $q]) {
+            DB::table('service_materials')->insert(['variant_id' => $varian($v), 'branch_id' => $id('SBY'), 'product_id' => $sku($p), 'qty' => $q]);
+        }
+        DB::table('service_option_groups')->delete();
+        $svc = DB::table('services')->where('name', 'Body Scrub')->value('id');
+        DB::table('service_option_groups')->insert(['service_id' => $svc, 'name' => 'Aroma Scrub']);
+        $gid = DB::table('service_option_groups')->where('service_id', $svc)->value('id');
+        foreach (['KE-BH-AVO', 'KE-BH-GAYO'] as $p) {
+            DB::table('service_option_products')->insert(['group_id' => $gid, 'product_id' => $sku($p), 'qty' => 50]);
+        }
     }
 }

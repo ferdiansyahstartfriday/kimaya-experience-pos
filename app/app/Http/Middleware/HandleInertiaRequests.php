@@ -60,7 +60,7 @@ class HandleInertiaRequests extends Middleware
                     ->map(fn ($s, $key) => ['key' => $key, 'label' => $s['label'], 'icon' => $s['icon'], 'path' => "/pengaturan/$key"])
                     ->values()
                 : [],
-            'can' => collect(['pengaturanUbah' => 'pengaturan_ubah', 'produkUbah' => 'produk_ubah', 'restock' => 'restock'])
+            'can' => collect(['pengaturanUbah' => 'pengaturan_ubah', 'produkUbah' => 'produk_ubah', 'restock' => 'restock', 'opname' => 'opname'])
                 ->map(fn ($kunci) => in_array($request->user()?->role, config("permissions.abilities.$kunci"), true)),
         ];
     }

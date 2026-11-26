@@ -1,9 +1,26 @@
 import { Field, inputCls, Btn, Modal, Toggle } from './ui';
-import { useForm } from '@inertiajs/react';
+import { Link, useForm, usePage } from '@inertiajs/react';
+import type { SharedProps } from '@/types';
 import { rp } from '@/lib/format';
 
 export type StatusStok = 'aman' | 'menipis' | 'habis' | 'minus';
 export type ProdukRow = { id: number; sku: string; name: string; unit: string; price: number | null; cost: number; min_stock: number | null; is_sellable: number; is_active: number };
+
+export const JENIS = {
+    restock: ['Restock', 'green'], sale: ['Penjualan', 'blue'], usage: ['Pemakaian', 'purple'], void: ['Void', 'red'], adjust: ['Penyesuaian', 'grey'], opname: ['Opname', 'gold'],
+} as const;
+
+// Tab di atas halaman Produk (Opname hanya Admin)
+export function ProdukTabs({ cabang }: { cabang: number }) {
+    const { can } = usePage<SharedProps>().props;
+    const path = usePage().url.split('?')[0];
+    const tabs = [['/produk', 'Daftar produk'], ['/produk/pergerakan', 'Pergerakan stok'], ...(can.opname ? [['/produk/opname', 'Opname']] : [])];
+    return (
+        <div className="mb-5 inline-flex rounded-full bg-white p-1">
+            {tabs.map(([href, label]) => <Link key={href} href={`${href}?cabang=${cabang}`} className={`rounded-full px-6 py-2 text-[14px] ${path === href ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{label}</Link>)}
+        </div>
+    );
+}
 
 export const STATUS = { aman: ['Aman', 'green'], menipis: ['Menipis', 'gold'], habis: ['Habis', 'red'], minus: ['Minus', 'red'] } as const;
 // angka stok: merah bila habis/minus, emas bila menipis

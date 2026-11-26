@@ -18,7 +18,7 @@ class LayananController extends Controller
         $q = trim((string) $request->query('q', ''));
         $where = $q === '' ? '1=1' : 's.name LIKE ?';
         $list = Page::of(
-            's.id, s.name, s.is_active, c.name AS category, (SELECT COUNT(*) FROM service_variants v WHERE v.service_id = s.id) AS variants',
+            's.id, s.name, s.is_active, c.name AS category, (SELECT COUNT(*) FROM service_variants v WHERE v.service_id = s.id) AS variants, (SELECT g.name FROM service_option_groups g WHERE g.service_id = s.id ORDER BY g.id LIMIT 1) AS option_group',
             "FROM services s JOIN service_categories c ON c.id = s.category_id WHERE $where",
             $q === '' ? [] : ["%$q%"], 's.is_active DESC, s.name', (int) $request->query('page', 1), 8,
         );
@@ -35,6 +35,9 @@ class LayananController extends Controller
 
         $variants = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 5];
         $prices = [];
+        $materials = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 5];
+        $groups = [];
+        $variantList = [];
         if ($service) {
             // price_here = harga di cabang terpilih (null = ikut harga dasar), available_here = 0 bila dimatikan di cabang itu
             $variants = Page::of(
@@ -46,6 +49,16 @@ class LayananController extends Controller
             if ($ids) {
                 $prices = collect(DB::select('SELECT variant_id, branch_id, price, is_available FROM variant_branch_prices WHERE variant_id IN ('.implode(',', array_map('intval', $ids)).')'))->groupBy('variant_id');
             }
+
+            // resep bahan di cabang terpilih + grup pilihan produk (grup tidak per cabang)
+            $variantList = DB::select('SELECT id, name FROM service_variants WHERE service_id = ? ORDER BY duration_min, id', [$id]);
+            $materials = Page::of(
+                'm.id, m.variant_id, v.name AS variant, m.product_id, p.name AS product, p.sku, p.unit, m.qty',
+                'FROM service_materials m JOIN service_variants v ON v.id = m.variant_id JOIN products p ON p.id = m.product_id WHERE v.service_id = ? AND m.branch_id = ?',
+                [$id, $cabang], 'v.duration_min, v.id, p.name', (int) $request->query('rpage', 1), 5,
+            );
+            $pilihan = collect(DB::select('SELECT o.group_id, o.product_id, o.qty, p.name, p.unit FROM service_option_products o JOIN products p ON p.id = o.product_id JOIN service_option_groups g ON g.id = o.group_id WHERE g.service_id = ? ORDER BY p.name', [$id]))->groupBy('group_id');
+            $groups = array_map(fn ($g) => (object) [...(array) $g, 'items' => ($pilihan[$g->id] ?? collect())->values()], DB::select('SELECT id, name FROM service_option_groups WHERE service_id = ? ORDER BY id', [$id]));
         }
 
         return Inertia::render('Pengaturan/Layanan', [
@@ -53,6 +66,10 @@ class LayananController extends Controller
             'service' => $service,
             'variants' => $variants,
             'prices' => $prices,
+            'materials' => $materials,
+            'groups' => $groups,
+            'variantList' => $variantList,
+            'products' => DB::select('SELECT id, sku, name, unit FROM products WHERE is_active = 1 ORDER BY name'),
             'branches' => $branches,
             'cabang' => $cabang,
             'categories' => DB::select('SELECT id, name FROM service_categories ORDER BY sort_order, name'),

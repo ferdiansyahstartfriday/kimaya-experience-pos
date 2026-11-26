@@ -4,9 +4,10 @@ import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { Cari, visit } from '@/Components/Filter';
 import { Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import PengaturanLayout from '@/Layouts/PengaturanLayout';
+import { PilihanSection, ResepSection, type Bahan, type Grup, type ProdukOpt } from './LayananResep';
 import type { Paged, SharedProps } from '@/types';
 
-type Layanan = { id: number; name: string; is_active: number; category: string; variants?: number };
+type Layanan = { id: number; name: string; is_active: number; category: string; variants?: number; option_group?: string | null };
 type Varian = { id: number; name: string; duration_min: number; base_price: number; is_active: number; price_here: number | null; available_here: number };
 type Harga = { branch_id: number; price: number | null; is_available: number };
 type Props = {
@@ -14,6 +15,10 @@ type Props = {
     service: Layanan | null;
     variants: Paged<Varian>;
     prices: Record<number, Harga[]>;
+    materials: Paged<Bahan>;
+    groups: Grup[];
+    variantList: { id: number; name: string }[];
+    products: ProdukOpt[];
     branches: CabangOpt[];
     cabang: number;
     categories: { id: number; name: string }[];
@@ -23,7 +28,7 @@ type Props = {
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const linkCls = 'text-[13px] font-semibold text-pri';
 
-export default function LayananPage({ services, service, variants, prices, branches, cabang, categories, filter }: Props) {
+export default function LayananPage({ services, service, variants, prices, materials, groups, variantList, products, branches, cabang, categories, filter }: Props) {
     const { can, errors } = usePage<SharedProps>().props as SharedProps & { errors: Record<string, string> };
     const [layanan, setLayanan] = useState<Layanan | 'baru' | null>(null);
     const [varian, setVarian] = useState<Varian | 'baru' | null>(null);
@@ -34,6 +39,7 @@ export default function LayananPage({ services, service, variants, prices, branc
     const pilih = (id: number) => {
         const next: Record<string, string> = { ...Object.fromEntries(new URLSearchParams(window.location.search)), id: String(id) };
         delete next.vpage;
+        delete next.rpage;
         router.get(window.location.pathname, next, { preserveState: true, preserveScroll: true });
     };
 
@@ -53,7 +59,7 @@ export default function LayananPage({ services, service, variants, prices, branc
                             <button key={s.id} onClick={() => pilih(s.id)} className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left ${service?.id === s.id ? 'bg-pri-tint' : 'hover:bg-[#F7F7F7]'}`}>
                                 <span>
                                     <span className={`block text-[14px] font-semibold ${service?.id === s.id ? 'text-pri' : s.is_active ? '' : 'text-[#8C8C8C]'}`}>{s.name}</span>
-                                    <span className="text-[11px] text-[#8C8C8C]">{s.category} · {s.variants} varian</span>
+                                    <span className="text-[11px] text-[#8C8C8C]">{s.category} · {s.variants} varian{s.option_group ? ` · pilihan ${s.option_group.toLowerCase()}` : ''}</span>
                                 </span>
                                 {!s.is_active && <Badge tone="grey">Nonaktif</Badge>}
                             </button>
@@ -112,7 +118,8 @@ export default function LayananPage({ services, service, variants, prices, branc
                                 </tbody>
                             </table></div>
                             <Pager total={variants.total} page={variants.page} per={variants.per} noun="varian" param="vpage" />
-                            <p className="mt-5 rounded-xl bg-pri-tint px-4 py-3 text-[13px] text-pri">Resep bahan dan pilihan produk (mis. aroma scrub) ditambahkan setelah menu Produk selesai.</p>
+                            <ResepSection serviceId={service.id} cabang={cabang} branches={branches} variants={variantList} materials={materials} products={products} canEdit={!!can.pengaturanUbah} />
+                            <PilihanSection serviceId={service.id} groups={groups} products={products} canEdit={!!can.pengaturanUbah} />
                         </>
                     )}
                 </div>

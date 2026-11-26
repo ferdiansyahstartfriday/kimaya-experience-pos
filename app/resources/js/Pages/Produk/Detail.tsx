@@ -2,7 +2,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
-import { modal, ProdukForm, STATUS, stokCls, type ProdukRow, type StatusStok } from '@/Components/Stok';
+import { JENIS, modal, ProdukForm, STATUS, stokCls, type ProdukRow, type StatusStok } from '@/Components/Stok';
 import { Badge, Btn, Pager, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp, tglPendek } from '@/lib/format';
@@ -11,10 +11,6 @@ import type { Paged, SharedProps } from '@/types';
 type StokCabang = { id: number; name: string; qty: number; status: StatusStok };
 type Gerak = { id: number; type: keyof typeof JENIS; qty: number; balance: number; created_at: string; by_name: string };
 type Props = { product: ProdukRow; stock: Paged<StokCabang>; movements: Paged<Gerak>; total_stok: number; status: StatusStok; branches: CabangOpt[]; cabang: number; units: string[] };
-
-const JENIS = {
-    restock: ['Restock', 'green'], sale: ['Penjualan', 'blue'], usage: ['Pemakaian', 'purple'], void: ['Void', 'red'], adjust: ['Penyesuaian', 'grey'], opname: ['Opname', 'gold'],
-} as const;
 
 export default function ProdukDetail({ product: p, stock, movements, total_stok, status, branches, cabang, units }: Props) {
     const { can } = usePage<SharedProps>().props;

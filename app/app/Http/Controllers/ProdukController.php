@@ -118,7 +118,7 @@ class ProdukController extends Controller
 
         return Inertia::render('Produk/Restock', [
             // semua produk aktif + stok di cabang terpilih; dicari di sisi browser (jumlahnya kecil)
-            'products' => DB::select('SELECT p.id, p.sku, p.name, p.unit, p.cost, COALESCE(ps.qty, 0) AS qty FROM products p LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = ? WHERE p.is_active = 1 ORDER BY p.name', [$cabang]),
+            'products' => $this->produkAktif($cabang),
             'branches' => $branches,
             'cabang' => $cabang,
             'today' => CarbonImmutable::now('Asia/Jakarta')->toDateString(),
@@ -146,6 +146,69 @@ class ProdukController extends Controller
         });
 
         return redirect("/produk?cabang=$cabang");
+    }
+
+    public function opnameForm(Request $request)
+    {
+        [$branches, $cabang] = $this->cabang($request);
+
+        return Inertia::render('Produk/Opname', ['products' => $this->produkAktif($cabang), 'branches' => $branches, 'cabang' => $cabang]);
+    }
+
+    // Stok fisik hasil hitung menjadi stok baru; selisih terhadap stok SAAT INI dicatat sebagai pergerakan "opname".
+    public function opnameStore(Request $request)
+    {
+        $d = $request->validate([
+            'branch_id' => 'required|exists:branches,id',
+            'note' => 'nullable|string|max:255',
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => ['required', 'distinct', Rule::exists('products', 'id')->where('is_active', 1)],
+            'items.*.qty' => 'required|integer|min:0|max:100000000',
+        ]);
+        $cabang = (int) $d['branch_id'];
+        $note = trim((string) ($d['note'] ?? '')) ?: null;
+
+        DB::transaction(function () use ($d, $cabang, $note, $request) {
+            foreach ($d['items'] as $i) {
+                $sekarang = (int) (DB::selectOne('SELECT qty FROM product_stocks WHERE product_id = ? AND branch_id = ? FOR UPDATE', [$i['product_id'], $cabang])?->qty ?? 0);
+                $selisih = (int) $i['qty'] - $sekarang;
+                if ($selisih !== 0) {
+                    Stok::ubah((int) $i['product_id'], $cabang, 'opname', $selisih, $request->user()->id, $note);
+                }
+            }
+        });
+
+        return redirect("/produk/pergerakan?cabang=$cabang&jenis=opname");
+    }
+
+    // Log pergerakan stok semua produk di satu cabang.
+    public function pergerakan(Request $request)
+    {
+        [$branches, $cabang] = $this->cabang($request);
+        $jenis = in_array($request->query('jenis'), ['restock', 'sale', 'usage', 'void', 'adjust', 'opname'], true) ? $request->query('jenis') : null;
+        $q = trim((string) $request->query('q', ''));
+
+        $where = ['m.branch_id = ?'];
+        $bind = [$cabang];
+        if ($jenis) { $where[] = 'm.type = ?'; $bind[] = $jenis; }
+        if ($q !== '') { $where[] = '(p.name LIKE ? OR p.sku LIKE ?)'; array_push($bind, "%$q%", "%$q%"); }
+
+        return Inertia::render('Produk/Pergerakan', [
+            'movements' => Page::of(
+                "m.id, m.type, m.qty, m.balance, m.note, m.created_at, p.id AS product_id, p.name, p.sku, p.unit, COALESCE(u.name, 'Sistem') AS by_name",
+                'FROM stock_movements m JOIN products p ON p.id = m.product_id LEFT JOIN users u ON u.id = m.user_id WHERE '.implode(' AND ', $where),
+                $bind, 'm.id DESC', (int) $request->query('page', 1), 10,
+            ),
+            'branches' => $branches,
+            'cabang' => $cabang,
+            'filter' => ['q' => $q, 'jenis' => $jenis],
+        ]);
+    }
+
+    // Produk aktif + stok di cabang (untuk restock dan opname; dicari di sisi browser karena jumlahnya kecil)
+    private function produkAktif(int $cabang): array
+    {
+        return DB::select('SELECT p.id, p.sku, p.name, p.unit, p.cost, COALESCE(ps.qty, 0) AS qty FROM products p LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = ? WHERE p.is_active = 1 ORDER BY p.name', [$cabang]);
     }
 
     // Daftar cabang yang boleh dilihat + cabang terpilih. CS terkunci ke cabangnya sendiri.

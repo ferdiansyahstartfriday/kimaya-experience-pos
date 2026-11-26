@@ -35,5 +35,6 @@ return [
         'pengaturan_ubah' => ['admin'], // Owner hanya lihat
         'produk_ubah' => ['admin'],     // tambah/ubah/hapus produk; CS dan Owner hanya lihat
         'restock' => ['cs', 'admin'],   // CS hanya di cabangnya sendiri
+        'opname' => ['admin'],
     ],
 ];

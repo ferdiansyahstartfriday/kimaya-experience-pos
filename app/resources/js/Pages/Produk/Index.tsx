@@ -2,7 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { Cari, visit } from '@/Components/Filter';
-import { modal, ProdukForm, STATUS, stokCls, type ProdukRow, type StatusStok } from '@/Components/Stok';
+import { modal, ProdukForm, ProdukTabs, STATUS, stokCls, type ProdukRow, type StatusStok } from '@/Components/Stok';
 import { Badge, Btn, Modal, Pager, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp } from '@/lib/format';
@@ -49,6 +49,7 @@ export default function ProdukIndex({ products, stats, branches, cabang, filter,
             </>}
         >
             <Head title="Produk" />
+            <ProdukTabs cabang={cabang} />
             <div className="grid grid-cols-4 gap-5">
                 <Kpi label="Total produk" value={num(stats.total)} sub={`${stats.jual} jual · ${stats.bahan} bahan treatment`} tint="bg-pri">P</Kpi>
                 <Kpi label="Stok menipis" value={num(stats.menipis)} sub="di bawah batas minimum" tint="bg-[#F5B731]">!</Kpi>
