@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './ui';
 
 // Pindah ke ?param=... dengan membawa filter lain yang sedang aktif, halaman kembali ke 1.
-const visit = (patch: Record<string, string | null>) => {
+export const visit = (patch: Record<string, string | null>) => {
     const next: Record<string, string> = { ...Object.fromEntries(new URLSearchParams(window.location.search)) };
     delete next.page;
+    delete next.vpage;
     for (const [k, v] of Object.entries(patch)) v ? (next[k] = v) : delete next[k];
     router.get(window.location.pathname, next, { preserveState: true, replace: true });
 };

@@ -60,6 +60,30 @@ class DatabaseSeeder extends Seeder
             DB::table('cancellation_reasons')->updateOrInsert(['name' => $name], ['is_active' => $i < 6, 'created_at' => now(), 'updated_at' => now()]);
         }
 
+        // layanan contoh: [nama, kategori, aktif, [[varian, menit, harga dasar, [kode cabang => harga, null = mati di cabang itu]]]]
+        foreach ([
+            ['Balinese Massage', 'Massage', true, [['Balinese 60', 60, 250000, []], ['Balinese 90', 90, 350000, ['SBY' => 375000]], ['Balinese 120', 120, 450000, ['SBY' => null]]]],
+            ['Traditional Massage', 'Massage', true, [['Traditional 60', 60, 220000, []], ['Traditional 90', 90, 310000, []], ['Traditional 120', 120, 400000, []]]],
+            ['Lymphatic Massage', 'Massage', true, [['Lymphatic 60', 60, 300000, []], ['Lymphatic 90', 90, 420000, []]]],
+            ['Hot Stone Therapy', 'Massage', true, [['Hot Stone 90', 90, 400000, []]]],
+            ['Body Scrub', 'Body Care', true, [['Body Scrub 60', 60, 280000, []]]],
+            ['Signature Body Wrap', 'Body Care', true, [['Body Wrap 75', 75, 350000, []]]],
+            ['Hair Creambath', 'Hair', true, [['Creambath 45', 45, 150000, []]]],
+            ['Couple Massage', 'Massage', false, [['Couple 60', 60, 480000, []], ['Couple 90', 90, 680000, []]]],
+        ] as [$name, $cat, $active, $variants]) {
+            DB::table('service_categories')->insertOrIgnore(['name' => $cat, 'sort_order' => DB::table('service_categories')->count() + 1, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('services')->updateOrInsert(['name' => $name], ['category_id' => DB::table('service_categories')->where('name', $cat)->value('id'), 'is_active' => $active, 'created_at' => now(), 'updated_at' => now()]);
+            $sid = DB::table('services')->where('name', $name)->value('id');
+            foreach ($variants as [$vname, $min, $base, $perCabang]) {
+                DB::table('service_variants')->updateOrInsert(['service_id' => $sid, 'name' => $vname], ['duration_min' => $min, 'base_price' => $base, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+                $vid = DB::table('service_variants')->where('service_id', $sid)->where('name', $vname)->value('id');
+                DB::table('variant_branch_prices')->where('variant_id', $vid)->delete();
+                foreach ($perCabang as $code => $price) {
+                    DB::table('variant_branch_prices')->insert(['variant_id' => $vid, 'branch_id' => DB::table('branches')->where('code', $code)->value('id'), 'price' => $price, 'is_available' => $price !== null]);
+                }
+            }
+        }
+
         $id = fn (string $code) => DB::table('branches')->where('code', $code)->value('id');
 
         foreach ([

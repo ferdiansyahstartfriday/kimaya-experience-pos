@@ -49,15 +49,15 @@ export const Btn = ({ tone = 'pri', className = '', ...p }: React.ButtonHTMLAttr
 );
 
 // Paginasi server: pindah halaman lewat ?page=
-export const Pager = ({ total, page, per, noun }: { total: number; page: number; per: number; noun: string }) => {
+export const Pager = ({ total, page, per, noun, param = 'page', compact }: { total: number; page: number; per: number; noun: string; param?: string; compact?: boolean }) => {
     const last = Math.max(1, Math.ceil(total / per));
     // bawa filter yang sedang aktif (?role=..&q=..) saat pindah halaman
-    const go = (p: number) => router.get(window.location.pathname, { ...Object.fromEntries(new URLSearchParams(window.location.search)), page: p }, { preserveScroll: true, preserveState: true });
+    const go = (p: number) => router.get(window.location.pathname, { ...Object.fromEntries(new URLSearchParams(window.location.search)), [param]: p }, { preserveScroll: true, preserveState: true });
     const from = total ? (page - 1) * per + 1 : 0;
     const btn = 'grid size-9 place-items-center rounded-lg border border-[#E4E4E4] text-[14px] disabled:opacity-40';
     return (
         <div className="mt-4 flex items-center justify-between text-[13px] text-[#8C8C8C]">
-            <span>Menampilkan {from}-{Math.min(page * per, total)} dari {total} {noun}</span>
+            <span>{compact ? '' : 'Menampilkan '}{from}-{Math.min(page * per, total)} dari {total}{compact ? '' : ` ${noun}`}</span>
             <div className="flex items-center gap-2">
                 <button className={btn} disabled={page <= 1} onClick={() => go(page - 1)}>&lsaquo;</button>
                 <span className="grid size-9 place-items-center rounded-lg bg-pri font-semibold text-white">{page}</span>
