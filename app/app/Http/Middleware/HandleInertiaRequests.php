@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -37,7 +38,21 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
-            //
+            'auth' => ['user' => $request->user() ? [
+                'name' => $request->user()->name,
+                'role' => $request->user()->role,
+                // nama cabang CS untuk sidebar
+                'branch' => $request->user()->branch_id
+                    ? DB::selectOne('SELECT name FROM branches WHERE id = ?', [$request->user()->branch_id])?->name
+                    : null,
+            ] : null],
+            // menu yang boleh dilihat role ini, sumbernya sama dengan middleware `akses`
+            'menu' => fn () => $request->user()
+                ? collect(config('permissions.menus'))
+                    ->filter(fn ($m) => in_array($request->user()->role, $m['roles'], true))
+                    ->map(fn ($m, $key) => ['key' => $key, 'label' => $m['label'], 'path' => $m['path']])
+                    ->values()
+                : [],
         ];
     }
 }
