@@ -1,0 +1,436 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Support\Jadwal;
+use App\Support\Poin;
+use App\Support\Setting;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+// Mesin kasir (Support\Penjualan) lewat HTTP: harga, diskon, pajak, poin, stok, komisi, shift, agenda.
+// Cabang A: service charge 5%, pajak 10%, harga eksklusif. Layanan Rp200.000 (satu varian), produk Rp50.000.
+class KasirTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected int $a;
+    protected int $b;
+    protected int $aya;      // terapis cabang A
+    protected int $cici;     // terapis cabang B
+    protected int $v;        // varian layanan Rp200.000
+    protected int $service;
+    protected int $produk;   // dijual Rp50.000, stok awal 10
+    protected int $bahan;    // bahan resep layanan, stok awal 100
+    protected int $cust;     // bukan member
+    protected int $member;   // member, lahir 1 Jan (jendela ulang tahun tidak aktif di 26 Nov)
+    protected User $cs;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-11-26 03:00:00');   // 10.00 WIB
+        $this->a = DB::table('branches')->insertGetId(['code' => 'AAA', 'name' => 'Kimaya A', 'tax_enabled' => true, 'tax_percent' => 10, 'service_enabled' => true, 'service_percent' => 5, 'created_at' => now(), 'updated_at' => now()]);
+        $this->b = DB::table('branches')->insertGetId(['code' => 'BBB', 'name' => 'Kimaya B', 'created_at' => now(), 'updated_at' => now()]);
+        $this->aya = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'name' => 'Aya', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->cici = DB::table('therapists')->insertGetId(['branch_id' => $this->b, 'name' => 'Cici', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        foreach ([$this->aya, $this->cici] as $t) {
+            foreach (range(1, 7) as $w) {
+                DB::table('therapist_schedules')->insert(['therapist_id' => $t, 'weekday' => $w, 'start_time' => '00:00', 'end_time' => '23:59']);
+            }
+        }
+        $cat = DB::table('service_categories')->insertGetId(['name' => 'Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $this->service = DB::table('services')->insertGetId(['category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $this->v = DB::table('service_variants')->insertGetId(['service_id' => $this->service, 'name' => 'Balinese 60', 'duration_min' => 60, 'base_price' => 200000, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('member_benefit_services')->insert(['service_id' => $this->service, 'variant_id' => null]);
+
+        $this->produk = DB::table('products')->insertGetId(['sku' => 'P-1', 'name' => 'Body Lotion', 'unit' => 'pcs', 'price' => 50000, 'is_sellable' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->bahan = DB::table('products')->insertGetId(['sku' => 'B-1', 'name' => 'Minyak Pijat', 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
+        foreach ([[$this->produk, 10], [$this->bahan, 100]] as [$p, $q]) {
+            DB::table('product_stocks')->insert(['product_id' => $p, 'branch_id' => $this->a, 'qty' => $q]);
+        }
+        DB::table('service_materials')->insert(['variant_id' => $this->v, 'branch_id' => $this->a, 'product_id' => $this->bahan, 'qty' => 5]);
+
+        $this->cust = DB::table('customers')->insertGetId(['name' => 'Sari Test', 'phone' => '6281234567890', 'birth_date' => '1990-01-01', 'created_at' => now(), 'updated_at' => now()]);
+        $this->member = DB::table('customers')->insertGetId(['name' => 'Mira Member', 'phone' => '6281200000001', 'birth_date' => '1990-01-01', 'member_id' => 'MC-AAA-00001', 'member_since' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->cs = User::factory()->create(['role' => 'cs', 'branch_id' => $this->a]);
+        $this->actingAs($this->cs);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    protected function metode(string $type): int
+    {
+        return (int) DB::table('payment_methods')->where('type', $type)->value('id');
+    }
+
+    protected function buka(int $modal = 500000): void
+    {
+        $this->post('/kasir/shift', ['opening_cash' => $modal])->assertRedirect()->assertSessionDoesntHaveErrors();
+    }
+
+    protected function layanan(array $o = []): array
+    {
+        return array_merge(['type' => 'service', 'variant_id' => $this->v, 'therapist_id' => $this->aya, 'qty' => 1], $o);
+    }
+
+    // Pratinjau hasil hitung() lewat HTTP
+    protected function hitung(array $body): array
+    {
+        return $this->postJson('/kasir/hitung', $body)->assertOk()->json();
+    }
+
+    // ---------- akses dan shift
+
+    public function test_hanya_cs_yang_boleh_masuk_kasir(): void
+    {
+        $this->get('/kasir')->assertOk();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->get('/kasir')->assertForbidden();
+        $this->postJson('/kasir/hitung', ['items' => []])->assertForbidden();
+    }
+
+    public function test_satu_user_hanya_satu_shift_terbuka(): void
+    {
+        $this->buka();
+        $this->post('/kasir/shift', ['opening_cash' => 1000])->assertSessionHasErrors('opening_cash');
+        $this->assertSame(1, DB::table('shifts')->count());
+    }
+
+    public function test_tidak_bisa_bayar_tanpa_shift(): void
+    {
+        $this->post('/kasir/bayar', ['items' => [['type' => 'product', 'product_id' => $this->produk, 'qty' => 1]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 57750, 'tendered' => 60000]]])
+            ->assertSessionHasErrors('shift');
+        $this->assertSame(0, DB::table('sales')->count());
+    }
+
+    // ---------- harga
+
+    public function test_total_eksklusif_service_lalu_pajak(): void
+    {
+        // 200.000 + service 5% (10.000) = 210.000; pajak 10% = 21.000 -> 231.000
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()]]);
+        $this->assertSame(200000, $r['subtotal']);
+        $this->assertSame(10000, $r['service_total']);
+        $this->assertSame(21000, $r['tax_total']);
+        $this->assertSame(231000, $r['grand_total']);
+    }
+
+    public function test_total_inklusif_tidak_mengubah_harga(): void
+    {
+        DB::table('branches')->where('id', $this->a)->update(['price_mode' => 'inclusive']);
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()]]);
+        $this->assertSame(200000, $r['grand_total']);
+        $this->assertSame(200000, $r['service_total'] + $r['tax_total'] + (int) round(200000 / 1.05 / 1.1));
+    }
+
+    public function test_diskon_member_15_persen_dan_poin_dari_nilai_setelah_diskon(): void
+    {
+        // 200.000 - 30.000 = 170.000; service 8.500; pajak 10% dari 178.500 = 17.850 -> 196.350; poin 170
+        $r = $this->hitung(['customer_id' => $this->member, 'items' => [$this->layanan(['discount' => ['kind' => 'member']])]]);
+        $this->assertSame(30000, $r['discount_total']);
+        $this->assertSame(196350, $r['grand_total']);
+        $this->assertSame(170, $r['points_earned']);
+    }
+
+    public function test_non_member_tidak_dapat_diskon_atau_poin(): void
+    {
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan(['discount' => ['kind' => 'member']])]])->assertStatus(422);
+        $this->assertSame(0, $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()]])['points_earned']);
+    }
+
+    public function test_diskon_member_tidak_bisa_digabung_diskon_lain(): void
+    {
+        $tipe = DB::table('discount_types')->insertGetId(['name' => 'Promo 10%', 'type' => 'percent', 'value' => 10, 'all_branches' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [$this->layanan(['discount' => ['kind' => 'member']]), $this->layanan(['discount' => ['kind' => 'preset', 'type_id' => $tipe]])]])->assertStatus(422);
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [$this->layanan(['discount' => ['kind' => 'member']])], 'trx' => ['kind' => 'preset', 'type_id' => $tipe]])->assertStatus(422);
+    }
+
+    public function test_diskon_manual_wajib_alasan_dan_diskon_transaksi_dibagi_proporsional(): void
+    {
+        $item = [$this->layanan(), ['type' => 'product', 'product_id' => $this->produk, 'qty' => 1]];
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => $item, 'trx' => ['kind' => 'manual', 'mode' => 'nominal', 'value' => 25000]])->assertStatus(422);
+
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => $item, 'trx' => ['kind' => 'manual', 'mode' => 'nominal', 'value' => 25000, 'reason' => 'Komplain']]);
+        $this->assertSame(25000, $r['discount_total']);
+        $this->assertSame(25000, array_sum(array_column($r['lines'], 'discount')));   // pembagian tidak menyisakan rupiah
+        $this->assertSame(225000, array_sum(array_column($r['lines'], 'net')));
+    }
+
+    public function test_layanan_wajib_terapis_dan_customer(): void
+    {
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan(['therapist_id' => null])]]);
+        $this->assertStringContainsString('terapis', implode(' ', $r['problems']));
+
+        $r = $this->hitung(['items' => [$this->layanan()]]);
+        $this->assertStringContainsString('customer', implode(' ', $r['problems']));
+
+        // produk saja boleh tanpa customer (Umum)
+        $r = $this->hitung(['items' => [['type' => 'product', 'product_id' => $this->produk, 'qty' => 2]]]);
+        $this->assertStringNotContainsString('customer', implode(' ', $r['problems']));
+    }
+
+    public function test_terapis_cabang_lain_ditolak(): void
+    {
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan(['therapist_id' => $this->cici])]])->assertStatus(422);
+    }
+
+    public function test_pilihan_produk_layanan_wajib_dan_dicek(): void
+    {
+        $g = DB::table('service_option_groups')->insertGetId(['service_id' => $this->service, 'name' => 'Aroma']);
+        DB::table('service_option_products')->insert(['group_id' => $g, 'product_id' => $this->bahan, 'qty' => 3]);
+
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()]]);
+        $this->assertStringContainsString('Aroma', implode(' ', $r['problems']));
+
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan(['options' => [['group_id' => $g, 'product_id' => $this->bahan]]])]]);
+        $this->assertStringNotContainsString('Aroma', implode(' ', $r['problems']));
+
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan(['options' => [['group_id' => $g, 'product_id' => $this->produk]]])]])->assertStatus(422);
+    }
+
+    // ---------- simpan
+
+    protected function bayarLayananTunai(array $o = [], int $customer = null)
+    {
+        return $this->post('/kasir/bayar', array_merge([
+            'customer_id' => $customer ?? $this->cust, 'items' => [$this->layanan()],
+            'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 250000]],
+        ], $o));
+    }
+
+    public function test_bayar_menyimpan_faktur_stok_komisi_dan_kembalian(): void
+    {
+        $this->buka();
+        $this->bayarLayananTunai()->assertRedirect()->assertSessionDoesntHaveErrors();
+
+        $s = DB::table('sales')->first();
+        $this->assertSame('KE-AAA-261126-0001', $s->invoice_no);
+        $this->assertSame(231000, (int) $s->grand_total);
+        $this->assertSame('completed', $s->status);
+        $this->assertSame($this->cs->id, (int) $s->cashier_id);
+
+        $i = DB::table('sale_items')->first();
+        $this->assertSame('Balinese Massage 60 menit', $i->item_name);
+        $this->assertSame(10000, (int) $i->commission_amount);      // 5% x 200.000
+        $this->assertSame(95, (int) DB::table('product_stocks')->where(['product_id' => $this->bahan, 'branch_id' => $this->a])->value('qty'));   // resep -5
+        $this->assertSame(250000, (int) DB::table('sale_payments')->value('tendered'));
+        $this->assertSame(0, Poin::saldo($this->cust));              // non-member tidak dapat poin
+    }
+
+    public function test_nomor_faktur_berurutan(): void
+    {
+        $this->buka();
+        $this->bayarLayananTunai();
+        $this->bayarLayananTunai();
+        $this->assertSame(['KE-AAA-261126-0001', 'KE-AAA-261126-0002'], DB::table('sales')->orderBy('id')->pluck('invoice_no')->all());
+    }
+
+    public function test_pembayaran_harus_pas(): void
+    {
+        $this->buka();
+        $this->bayarLayananTunai(['payments' => [['method_id' => $this->metode('cash'), 'amount' => 200000, 'tendered' => 200000]]])->assertSessionHasErrors('problems');
+        $this->bayarLayananTunai(['payments' => [['method_id' => $this->metode('cash'), 'amount' => 231001, 'tendered' => 300000]]])->assertSessionHasErrors('problems');
+        $this->bayarLayananTunai(['payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 200000]]])->assertSessionHasErrors('problems');
+        $this->assertSame(0, DB::table('sales')->count());
+    }
+
+    public function test_pembayaran_gabungan_tunai_dan_qris(): void
+    {
+        $this->buka();
+        $this->bayarLayananTunai(['payments' => [
+            ['method_id' => $this->metode('cash'), 'amount' => 100000, 'tendered' => 100000],
+            ['method_id' => $this->metode('qris'), 'amount' => 131000, 'reference' => 'QR123'],
+        ]])->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame(2, DB::table('sale_payments')->count());
+    }
+
+    public function test_member_dapat_poin_dan_menukar_poin_sebagai_pembayaran(): void
+    {
+        $this->buka();
+        // 200.000 -> 231.000 tanpa diskon; poin earn = 200
+        $this->post('/kasir/bayar', ['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]]);
+        $this->assertSame(200, Poin::saldo($this->member));
+
+        // tukar 250 poin = Rp5.000 butuh saldo 250: saldo 200 kurang
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('point'), 'points' => 250]]])
+            ->assertOk()->assertJsonFragment(['problems' => ['Saldo poin tidak cukup, saldo 200.', 'Pembayaran masih kurang Rp 226.000.']]);
+
+        Poin::ubah($this->member, 'adjust', 300, null, 'bonus');   // saldo 500
+        $this->post('/kasir/bayar', ['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [
+            ['method_id' => $this->metode('point'), 'points' => 500], ['method_id' => $this->metode('cash'), 'amount' => 221000, 'tendered' => 221000],
+        ]])->assertRedirect()->assertSessionDoesntHaveErrors();
+        // saldo 500, tukar -500, dapat +200 (earn_on_redeem aktif) = 200
+        $this->assertSame(200, Poin::saldo($this->member));
+        $this->assertSame(10000, (int) DB::table('sale_payments')->where('points_used', 500)->value('amount'));
+    }
+
+    public function test_poin_hanya_untuk_member_dan_kelipatan(): void
+    {
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('point'), 'points' => 250]]])->assertStatus(422);
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('point'), 'points' => 260]]])->assertStatus(422);
+    }
+
+    public function test_produk_mengurangi_stok_dan_boleh_minus(): void
+    {
+        $this->buka();
+        $this->post('/kasir/bayar', ['items' => [['type' => 'product', 'product_id' => $this->produk, 'qty' => 12]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 693000, 'tendered' => 700000]]])
+            ->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame(-2, (int) DB::table('product_stocks')->where(['product_id' => $this->produk, 'branch_id' => $this->a])->value('qty'));
+        $this->assertNull(DB::table('sales')->value('customer_id'));
+    }
+
+    public function test_magic_card_menerbitkan_member_id_dan_komisi_penjual(): void
+    {
+        $this->buka();
+        // 100.000 + service 5.000 = 105.000, pajak 10.500 -> 115.500
+        $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'items' => [['type' => 'membership', 'therapist_id' => $this->aya]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 115500, 'tendered' => 115500]]])
+            ->assertRedirect()->assertSessionDoesntHaveErrors();
+
+        $c = DB::table('customers')->find($this->cust);
+        $this->assertSame('MC-AAA-00002', $c->member_id);   // 00001 sudah dipakai Mira, dilewati
+        $this->assertNotNull($c->member_since);
+        $this->assertSame((int) DB::table('sales')->value('id'), (int) $c->member_sale_id);
+        $this->assertSame(20000, (int) DB::table('sale_items')->value('commission_amount'));
+        $this->assertSame(0, Poin::saldo($this->cust));   // Magic Card bukan layanan: tanpa poin
+    }
+
+    public function test_member_tidak_bisa_beli_magic_card_lagi(): void
+    {
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [['type' => 'membership']]])->assertStatus(422);
+    }
+
+    public function test_magic_card_butuh_hp_dan_tanggal_lahir(): void
+    {
+        DB::table('customers')->where('id', $this->cust)->update(['birth_date' => null]);
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [['type' => 'membership']]])->assertStatus(422);
+    }
+
+    // ---------- ulang tahun
+
+    public function test_benefit_ulang_tahun_gratis_satu_unit_sekali_setahun(): void
+    {
+        Setting::put('membership', [...Setting::get('membership'), 'birthday_variant_id' => $this->v]);
+        DB::table('customers')->where('id', $this->member)->update(['birth_date' => '1990-11-20']);   // jendela 20 Nov - 20 Des
+        $this->buka();
+
+        $item = $this->layanan(['discount' => ['kind' => 'birthday']]);
+        $r = $this->hitung(['customer_id' => $this->member, 'items' => [$item]]);
+        $this->assertSame(200000, $r['discount_total']);
+        $this->assertSame(0, $r['grand_total']);
+
+        $this->post('/kasir/bayar', ['customer_id' => $this->member, 'items' => [$item]])->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame(1, DB::table('birthday_claims')->where(['customer_id' => $this->member, 'year' => 2026])->count());
+
+        // klaim kedua tahun yang sama ditolak
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [$item]])->assertStatus(422);
+    }
+
+    public function test_benefit_ulang_tahun_ditolak_di_luar_jendela(): void
+    {
+        Setting::put('membership', [...Setting::get('membership'), 'birthday_variant_id' => $this->v]);   // lahir 1 Jan: jendela tidak aktif
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [$this->layanan(['discount' => ['kind' => 'birthday']])]])->assertStatus(422);
+    }
+
+    // ---------- agenda
+
+    protected function agendaHadir(string $status = 'arrived'): int
+    {
+        $mulai = Jadwal::utc('2026-11-26', '10:00');
+        $id = DB::table('appointments')->insertGetId(['number' => 'T-1', 'branch_id' => $this->a, 'customer_id' => $this->cust, 'start_at' => $mulai, 'status' => $status, 'created_by' => $this->cs->id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('appointment_items')->insert(['appointment_id' => $id, 'variant_id' => $this->v, 'therapist_id' => $this->aya, 'start_at' => $mulai, 'end_at' => Carbon::parse($mulai)->addHour()]);
+
+        return $id;
+    }
+
+    public function test_membayar_agenda_mengubah_status_jadi_done_dan_tidak_bisa_dua_kali(): void
+    {
+        $this->buka();
+        $id = $this->agendaHadir();
+        $body = ['appointment_id' => $id, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]];
+
+        $this->post('/kasir/bayar', $body)->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame('done', DB::table('appointments')->where('id', $id)->value('status'));
+        $this->assertSame($id, (int) DB::table('sales')->value('appointment_id'));
+        $this->assertSame('done', DB::table('appointment_logs')->where('appointment_id', $id)->orderByDesc('id')->value('status'));
+
+        $this->post('/kasir/bayar', $body)->assertSessionHasErrors('appointment_id');
+        $this->assertSame(1, DB::table('sales')->count());
+    }
+
+    public function test_agenda_belum_hadir_atau_cabang_lain_tidak_bisa_dibayar(): void
+    {
+        $this->buka();
+        $id = $this->agendaHadir('booked');
+        $this->post('/kasir/bayar', ['appointment_id' => $id, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]])->assertSessionHasErrors('appointment_id');
+
+        DB::table('appointments')->where('id', $id)->update(['status' => 'arrived', 'branch_id' => $this->b]);
+        $this->post('/kasir/bayar', ['appointment_id' => $id, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]])->assertSessionHasErrors('appointment_id');
+    }
+
+    public function test_bayar_nanti_membuat_agenda_hadir_tanpa_faktur(): void
+    {
+        $this->buka();
+        $this->post('/kasir/bayar-nanti', ['customer_id' => $this->cust, 'items' => [$this->layanan()]])->assertRedirect();
+
+        $a = DB::table('appointments')->first();
+        $this->assertSame('arrived', $a->status);
+        $this->assertSame('walk_in', $a->source);
+        $this->assertSame(0, DB::table('sales')->count());
+        $this->assertSame(['booked', 'arrived'], DB::table('appointment_logs')->where('appointment_id', $a->id)->orderBy('id')->pluck('status')->all());
+    }
+
+    public function test_bayar_nanti_hanya_layanan_dan_wajib_customer(): void
+    {
+        $this->buka();
+        $this->post('/kasir/bayar-nanti', ['items' => [$this->layanan()]])->assertSessionHasErrors('customer_id');
+        $this->post('/kasir/bayar-nanti', ['customer_id' => $this->cust, 'items' => [$this->layanan(), ['type' => 'product', 'product_id' => $this->produk, 'qty' => 1]]])->assertSessionHasErrors('items');
+        $this->assertSame(0, DB::table('appointments')->count());
+    }
+
+    // ---------- shift kas
+
+    public function test_tutup_shift_menghitung_kas_dan_selisih_wajib_catatan(): void
+    {
+        $this->buka(500000);
+        $this->bayarLayananTunai(['payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]]);
+        $this->bayarLayananTunai(['payments' => [['method_id' => $this->metode('qris'), 'amount' => 231000]]]);   // non-tunai tidak masuk kas
+        $this->post('/kasir/shift/kas', ['type' => 'out', 'amount' => 31000, 'note' => 'Beli galon'])->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->post('/kasir/shift/kas', ['type' => 'in', 'amount' => 10000, 'note' => 'Tambah kembalian']);
+
+        // 500.000 + 231.000 - 31.000 + 10.000 = 710.000
+        $this->getJson('/kasir/shift')->assertOk()->assertJsonFragment(['expected' => 710000, 'cash_sales' => 231000, 'cash_out' => 31000, 'cash_in' => 10000]);
+
+        $this->post('/kasir/shift/tutup', ['actual_cash' => 700000])->assertSessionHasErrors('note');
+        $this->assertNull(DB::table('shifts')->value('closed_at'));
+
+        $this->post('/kasir/shift/tutup', ['actual_cash' => 700000, 'note' => 'Kurang 10rb'])->assertRedirect('/kasir');
+        $s = DB::table('shifts')->first();
+        $this->assertSame(710000, (int) $s->expected_cash);
+        $this->assertSame(700000, (int) $s->actual_cash);
+        $this->assertNull($s->open_user);
+
+        $this->buka();   // setelah tutup boleh buka shift baru
+        $this->assertSame(2, DB::table('shifts')->count());
+    }
+
+    public function test_tutup_shift_pas_tanpa_catatan(): void
+    {
+        $this->buka(100000);
+        $this->post('/kasir/shift/tutup', ['actual_cash' => 100000])->assertRedirect('/kasir');
+    }
+
+    public function test_agenda_tidak_bisa_dimajukan_ke_done_manual(): void
+    {
+        $id = $this->agendaHadir('in_progress');
+        $this->post("/agenda/$id/maju")->assertStatus(422);
+        $this->assertSame('in_progress', DB::table('appointments')->where('id', $id)->value('status'));
+    }
+}

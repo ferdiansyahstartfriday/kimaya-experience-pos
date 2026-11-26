@@ -215,12 +215,14 @@ class AgendaTest extends TestCase
     {
         $this->as('cs');
         $id = $this->agenda('10:00');
-        foreach (['arrived', 'in_progress', 'done'] as $s) {
+        foreach (['arrived', 'in_progress'] as $s) {
             $this->post("/agenda/$id/maju")->assertRedirect();
             $this->assertSame($s, DB::table('appointments')->where('id', $id)->value('status'));
         }
+        // 'Selesai' hanya diset Kasir saat lunas, tidak bisa dimajukan manual
         $this->post("/agenda/$id/maju")->assertStatus(422);
-        $this->assertSame(['arrived', 'in_progress', 'done'], DB::table('appointment_logs')->where('appointment_id', $id)->orderBy('id')->pluck('status')->all());
+        $this->assertSame('in_progress', DB::table('appointments')->where('id', $id)->value('status'));
+        $this->assertSame(['arrived', 'in_progress'], DB::table('appointment_logs')->where('appointment_id', $id)->orderBy('id')->pluck('status')->all());
     }
 
     public function test_batal_wajib_alasan_dan_mengikuti_aturan_status(): void

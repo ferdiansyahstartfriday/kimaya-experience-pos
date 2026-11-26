@@ -9,7 +9,7 @@ import { AdjustPoin, CustomerForm, Gabung, type Cust } from './Modals';
 
 type Row = Cust & { id: number; points: number; last_visit: string | null; total_sales: number };
 type Profil = Cust & {
-    id: number; points: number; points_rp: number; created_at: string; member_since: string | null; zenwel_visits: number; zenwel_total_sales: number;
+    id: number; points: number; points_rp: number; created_at: string; member_since: string | null; zenwel_visits: number; zenwel_total_sales: number; total_sales: number;
     birthday: { start: string; until: string; treatment: string | null; claimed: boolean } | null;
 };
 type Props = { customers: Paged<Row>; selected: Profil | null; total: number; filter: { q: string; tab: string | null } };
@@ -111,7 +111,7 @@ function Detail({ c, onEdit, onModal }: { c: Profil; onEdit: () => void; onModal
             <div className="mt-4 grid grid-cols-3 gap-3">
                 {stat('Poin', num(c.points), `= ${rp(c.points_rp)}`)}
                 {stat('Kunjungan', num(c.zenwel_visits), `sejak ${new Date(c.created_at.replace(' ', 'T') + 'Z').getFullYear()}`)}
-                {stat('Total belanja', rpRingkas(Number(c.zenwel_total_sales)), 'semua cabang')}
+                {stat('Total belanja', rpRingkas(Number(c.total_sales)), 'semua cabang')}
             </div>
             {can.customerHapus && (
                 <div className="mt-2 flex gap-4 text-[12px] font-semibold text-pri">

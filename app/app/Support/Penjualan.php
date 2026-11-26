@@ -1,0 +1,480 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+// Satu-satunya tempat aturan transaksi kasir: hitung() untuk pratinjau dan simpan() untuk menyimpan memakai hitungan yang SAMA.
+// Browser hanya mengirim niat (item, diskon yang dipilih, pembayaran); harga, diskon, pajak, dan total selalu dihitung di sini.
+//
+// Dua jenis masalah:
+//  - galat keras (ValidationException): data tidak masuk akal / dilarang aturan, mis. terapis cabang lain, diskon member untuk non-member.
+//  - 'problems' (daftar kalimat): kekurangan yang wajar saat keranjang masih disusun (belum pilih terapis, pembayaran kurang).
+//    Pratinjau menampilkannya sebagai "kenapa tombol Bayar belum aktif"; simpan() menolak selama daftar ini tidak kosong.
+class Penjualan
+{
+    // $items[]: type (service|product|membership), variant_id / product_id, qty, therapist_id, options[], discount{kind,type_id,mode,value,reason}
+    // $trx: diskon transaksi {kind: preset|manual, ...} atau null. $bayar[]: method_id, amount, tendered, reference, points
+    public static function hitung(int $cabang, ?int $customerId, array $items, ?array $trx = null, array $bayar = []): array
+    {
+        $b = DB::selectOne('SELECT * FROM branches WHERE id = ?', [$cabang]);
+        $cust = $customerId ? DB::selectOne('SELECT id, name, phone, birth_date, member_id FROM customers WHERE id = ?', [$customerId]) : null;
+        if ($customerId && ! $cust) {
+            throw ValidationException::withMessages(['customer_id' => 'Customer tidak ditemukan.']);
+        }
+        $member = (bool) ($cust->member_id ?? false);
+        $mem = Setting::get('membership');
+        $poin = Setting::get('poin');
+        $masalah = [];
+
+        $lines = [];
+        foreach (array_values($items) as $i => $it) {
+            $lines[] = self::baris($i, $it, $cabang, $cust, $masalah);
+        }
+        if (! $lines) {
+            $masalah[] = 'Keranjang masih kosong.';
+        }
+        if (! $cust && array_filter($lines, fn ($l) => $l['type'] !== 'product')) {
+            $masalah[] = 'Pilih customer dulu (wajib untuk layanan dan Magic Card).';
+        }
+        if (count(array_filter($lines, fn ($l) => $l['type'] === 'membership')) > 1) {
+            throw ValidationException::withMessages(['items' => 'Magic Card hanya boleh satu per transaksi.']);
+        }
+
+        self::diskonBaris($lines, $items, $cabang, $cust, $member, $mem);
+        self::diskonTransaksi($lines, $trx, $cabang, $lines && array_filter($lines, fn ($l) => $l['kind'] === 'member'));
+
+        // ---- total
+        $subtotal = array_sum(array_column($lines, 'gross'));
+        $diskon = array_sum(array_column($lines, 'discount'));
+        $base = $subtotal - $diskon;
+        [$svc, $tax, $grand] = self::total($base, $b);
+
+        // ---- poin yang akan didapat: member saja, dari nilai LAYANAN setelah diskon (bukan produk / Magic Card)
+        $nilaiLayanan = array_sum(array_map(fn ($l) => $l['type'] === 'service' ? $l['net'] : 0, $lines));
+
+        // ---- pembayaran
+        $pay = self::pembayaran($bayar, $cabang, $member, $cust, $poin, $masalah, $lines);
+        $dibayar = array_sum(array_column($pay, 'amount'));
+        $sisa = $grand - $dibayar;
+        $poinDipakai = array_sum(array_column($pay, 'points_used'));
+        $dapat = $member && $poin['enabled'] && $nilaiLayanan >= $poin['min_transaction'] && ($poinDipakai === 0 || $poin['earn_on_redeem'])
+            ? intdiv($nilaiLayanan, max(1, (int) $poin['per_amount'])) : 0;
+
+        if ($lines && $sisa > 0) {
+            $masalah[] = 'Pembayaran masih kurang Rp '.number_format($sisa, 0, ',', '.').'.';
+        }
+        if ($sisa < 0) {
+            $masalah[] = 'Pembayaran lebih Rp '.number_format(-$sisa, 0, ',', '.').' dari tagihan.';
+        }
+
+        return [
+            'lines' => $lines, 'subtotal' => $subtotal, 'discount_total' => $diskon,
+            'service_percent' => $b->service_enabled ? (float) $b->service_percent : 0.0, 'service_total' => $svc,
+            'tax_percent' => $b->tax_enabled ? (float) $b->tax_percent : 0.0, 'tax_total' => $tax,
+            'price_mode' => $b->price_mode, 'grand_total' => $grand,
+            'payments' => $pay, 'paid' => $dibayar, 'remaining' => $sisa,
+            'change' => array_sum(array_map(fn ($p) => max(0, ($p['tendered'] ?? 0) - $p['amount']), $pay)),
+            'points_earned' => $dapat, 'points_used' => $poinDipakai, 'member' => $member, 'problems' => array_values(array_unique($masalah)),
+        ];
+    }
+
+    // Menyimpan transaksi. Semua dalam satu transaksi DB; shift dan customer dikunci supaya dua kasir tidak saling menimpa.
+    // $in: customer_id, appointment_id, items, trx, payments, note. Mengembalikan id penjualan.
+    public static function simpan(User $user, array $in): int
+    {
+        return DB::transaction(function () use ($user, $in) {
+            $cabang = (int) $user->branch_id;
+            $shift = DB::selectOne('SELECT id FROM shifts WHERE user_id = ? AND closed_at IS NULL FOR UPDATE', [$user->id]);
+            if (! $shift) {
+                throw ValidationException::withMessages(['shift' => 'Buka shift dulu sebelum menyimpan transaksi.']);
+            }
+            $custId = $in['customer_id'] ?? null;
+            if ($custId) {
+                DB::selectOne('SELECT id FROM customers WHERE id = ? FOR UPDATE', [$custId]);
+            }
+
+            $agenda = null;
+            if ($aid = $in['appointment_id'] ?? null) {
+                $agenda = DB::selectOne('SELECT * FROM appointments WHERE id = ? AND branch_id = ? FOR UPDATE', [$aid, $cabang]);
+                if (! $agenda || ! in_array($agenda->status, ['arrived', 'in_progress'], true)) {
+                    throw ValidationException::withMessages(['appointment_id' => 'Agenda ini tidak bisa dibayar (belum hadir, sudah selesai, atau dibatalkan).']);
+                }
+                if (DB::selectOne("SELECT 1 AS x FROM sales WHERE appointment_id = ? AND status = 'completed'", [$aid])) {
+                    throw ValidationException::withMessages(['appointment_id' => 'Agenda ini sudah dibayar.']);
+                }
+                $custId = (int) $agenda->customer_id;   // pelanggan agenda yang menentukan, bukan kiriman browser
+            }
+
+            $r = self::hitung($cabang, $custId, $in['items'] ?? [], $in['trx'] ?? null, $in['payments'] ?? []);
+            if ($r['problems']) {
+                throw ValidationException::withMessages(['problems' => $r['problems'][0]]);
+            }
+
+            $b = DB::selectOne('SELECT code FROM branches WHERE id = ?', [$cabang]);
+            $invoice = Nomor::buat('KE-'.$b->code.'-'.now(Jadwal::TZ)->format('ymd'));
+            DB::insert('INSERT INTO sales (invoice_no, branch_id, shift_id, customer_id, appointment_id, cashier_id, subtotal, discount_total, service_percent, service_total, tax_percent, tax_total, price_mode, grand_total, status, refund_status, note, sold_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'completed\', \'none\', ?, ?, NOW(), NOW())', [
+                $invoice, $cabang, $shift->id, $custId, $agenda->id ?? null, $user->id, $r['subtotal'], $r['discount_total'], $r['service_percent'], $r['service_total'],
+                $r['tax_percent'], $r['tax_total'], $r['price_mode'], $r['grand_total'], trim((string) ($in['note'] ?? '')) ?: null, now()->toDateTimeString(),
+            ]);
+            $sale = (int) DB::getPdo()->lastInsertId();
+
+            foreach ($r['lines'] as $l) {
+                $komisi = Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
+                DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, item_name, options, therapist_id, qty, price, discount, discount_kind, discount_type_id, discount_reason, net_amount, commission_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+                    $sale, $l['type'], $l['item_id'], $l['name'], $l['options'] ? json_encode($l['options']) : null, $l['therapist_id'], $l['qty'], $l['price'],
+                    $l['discount'], $l['kind'], $l['type_id'], $l['reason'], $l['net'], $komisi,
+                ]);
+                self::potongStok($l, $cabang, $user->id, $sale, $invoice);
+            }
+            foreach ($r['payments'] as $p) {
+                DB::insert('INSERT INTO sale_payments (sale_id, payment_method_id, points_used, amount, tendered, reference) VALUES (?, ?, ?, ?, ?, ?)', [$sale, $p['method_id'], $p['points_used'], $p['amount'], $p['tendered'], $p['reference']]);
+            }
+
+            if ($custId) {
+                if ($r['points_used'] > 0) {
+                    Poin::ubah($custId, 'redeem', -$r['points_used'], $user->id, $invoice, $sale);
+                }
+                if ($r['points_earned'] > 0) {
+                    Poin::ubah($custId, 'earn', $r['points_earned'], $user->id, $invoice, $sale);
+                }
+            }
+            foreach ($r['lines'] as $l) {
+                if ($l['type'] === 'membership') {
+                    // lewati ID yang sudah dipakai (mis. member hasil migrasi) supaya UNIQUE tidak pecah
+                    do {
+                        $mid = Nomor::buat('MC-'.$b->code, 5);
+                    } while (DB::selectOne('SELECT 1 AS x FROM customers WHERE member_id = ?', [$mid]));
+                    DB::update('UPDATE customers SET member_id = ?, member_since = NOW(), member_sale_id = ?, updated_at = NOW() WHERE id = ?', [$mid, $sale, $custId]);
+                }
+                if ($l['kind'] === 'birthday') {
+                    DB::insert('INSERT INTO birthday_claims (customer_id, year, sale_id) VALUES (?, ?, ?)', [$custId, $l['birthday_year'], $sale]);
+                }
+            }
+            if ($agenda) {
+                DB::update("UPDATE appointments SET status = 'done', updated_at = NOW() WHERE id = ?", [$agenda->id]);
+                DB::insert("INSERT INTO appointment_logs (appointment_id, status, user_id, created_at) VALUES (?, 'done', ?, NOW())", [$agenda->id, $user->id]);
+            }
+            if ($r['discount_total'] > 0) {
+                Audit::catat($user->id, 'penjualan.diskon', 'sales', $sale, null, ['invoice' => $invoice, 'discount_total' => $r['discount_total'],
+                    'lines' => array_values(array_map(fn ($l) => ['name' => $l['name'], 'kind' => $l['kind'], 'discount' => $l['discount'], 'reason' => $l['reason']], array_filter($r['lines'], fn ($l) => $l['discount'] > 0)))]);
+            }
+
+            return $sale;
+        });
+    }
+
+    // ---------------------------------------------------------------- baris item
+
+    private static function baris(int $i, array $it, int $cabang, ?object $cust, array &$masalah): array
+    {
+        $qty = (int) ($it['qty'] ?? 1);
+        if ($qty < 1 || $qty > 99) {
+            throw ValidationException::withMessages(["items.$i.qty" => 'Jumlah harus 1 sampai 99.']);
+        }
+        $l = ['type' => $it['type'], 'item_id' => null, 'name' => '', 'options' => null, 'therapist_id' => null, 'qty' => $qty, 'price' => 0,
+            'discount' => 0, 'kind' => 'none', 'type_id' => null, 'reason' => null];
+
+        if ($it['type'] === 'service') {
+            $v = DB::selectOne('SELECT v.id, v.service_id, v.duration_min, s.name AS service, COALESCE(p.price, v.base_price) AS price FROM service_variants v JOIN services s ON s.id = v.service_id
+                LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ?
+                WHERE v.id = ? AND v.is_active = 1 AND s.is_active = 1 AND COALESCE(p.is_available, 1) = 1', [$cabang, $it['variant_id'] ?? 0]);
+            if (! $v) {
+                throw ValidationException::withMessages(["items.$i.variant_id" => 'Layanan tidak tersedia di cabang ini.']);
+            }
+            $l = [...$l, 'item_id' => (int) $v->id, 'name' => "{$v->service} {$v->duration_min} menit", 'price' => (int) $v->price, 'service_id' => (int) $v->service_id];
+
+            if ($tid = (int) ($it['therapist_id'] ?? 0)) {
+                if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1', [$tid, $cabang])) {
+                    throw ValidationException::withMessages(["items.$i.therapist_id" => 'Terapis tidak ditemukan di cabang ini.']);
+                }
+                $l['therapist_id'] = $tid;
+            } else {
+                $masalah[] = "Pilih terapis untuk {$l['name']}.";
+            }
+            $l['options'] = self::opsi($i, $l, $it['options'] ?? [], $masalah);
+        } elseif ($it['type'] === 'product') {
+            $p = DB::selectOne('SELECT id, name, price FROM products WHERE id = ? AND is_active = 1 AND is_sellable = 1 AND price IS NOT NULL', [$it['product_id'] ?? 0]);
+            if (! $p) {
+                throw ValidationException::withMessages(["items.$i.product_id" => 'Produk tidak bisa dijual.']);
+            }
+            $l = [...$l, 'item_id' => (int) $p->id, 'name' => $p->name, 'price' => (int) $p->price];
+            if ($tid = (int) ($it['therapist_id'] ?? 0)) {
+                if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1', [$tid, $cabang])) {
+                    throw ValidationException::withMessages(["items.$i.therapist_id" => 'Terapis tidak ditemukan di cabang ini.']);
+                }
+                $l['therapist_id'] = $tid;
+            }
+        } elseif ($it['type'] === 'membership') {
+            if ($cust && $cust->member_id) {
+                throw ValidationException::withMessages(["items.$i.type" => "{$cust->name} sudah menjadi member."]);
+            }
+            if ($cust && (! $cust->phone || ! $cust->birth_date)) {
+                throw ValidationException::withMessages(["items.$i.type" => 'Magic Card butuh nomor HP dan tanggal lahir customer. Lengkapi dulu di menu Customer.']);
+            }
+            $l = [...$l, 'name' => 'Magic Card', 'price' => (int) Setting::get('membership')['price'], 'qty' => 1];
+            if ($tid = (int) ($it['therapist_id'] ?? 0)) {
+                if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1', [$tid, $cabang])) {
+                    throw ValidationException::withMessages(["items.$i.therapist_id" => 'Terapis tidak ditemukan di cabang ini.']);
+                }
+                $l['therapist_id'] = $tid;
+            }
+        } else {
+            throw ValidationException::withMessages(["items.$i.type" => 'Jenis item belum didukung (voucher menyusul).']);
+        }
+        $l['gross'] = $l['price'] * $l['qty'];
+
+        return $l;
+    }
+
+    // Grup pilihan produk layanan wajib dipilih; yang dikirim harus anggota grup layanan itu. Hasil disnapshot lengkap dengan nama.
+    private static function opsi(int $i, array $l, array $pilihan, array &$masalah): ?array
+    {
+        $grup = DB::select('SELECT id, name FROM service_option_groups WHERE service_id = ? ORDER BY id', [$l['service_id']]);
+        $dipilih = [];
+        foreach ($pilihan as $o) {
+            $dipilih[(int) $o['group_id']] = (int) $o['product_id'];
+        }
+        $out = [];
+        foreach ($grup as $g) {
+            $pid = $dipilih[$g->id] ?? null;
+            if (! $pid) {
+                $masalah[] = "Pilih {$g->name} untuk {$l['name']}.";
+                continue;
+            }
+            $p = DB::selectOne('SELECT p.id, p.name FROM service_option_products op JOIN products p ON p.id = op.product_id WHERE op.group_id = ? AND op.product_id = ?', [$g->id, $pid]);
+            if (! $p) {
+                throw ValidationException::withMessages(["items.$i.options" => 'Pilihan produk tidak valid untuk layanan ini.']);
+            }
+            $out[] = ['group_id' => (int) $g->id, 'product_id' => (int) $p->id, 'group' => $g->name, 'product' => $p->name];
+        }
+        if (array_diff_key($dipilih, array_column($grup, null, 'id'))) {
+            throw ValidationException::withMessages(["items.$i.options" => 'Pilihan produk tidak valid untuk layanan ini.']);
+        }
+
+        return $out ?: null;
+    }
+
+    // ---------------------------------------------------------------- diskon
+
+    private static function diskonBaris(array &$lines, array $items, int $cabang, ?object $cust, bool $member, array $mem): void
+    {
+        $adaBirthday = false;
+        $adaMember = false;
+        foreach ($lines as $i => &$l) {
+            $d = $items[$i]['discount'] ?? [];
+            $kind = $d['kind'] ?? 'none';
+            $e = fn (string $pesan) => ValidationException::withMessages(["items.$i.discount" => $pesan]);
+
+            if ($kind === 'none') {
+                continue;
+            }
+            if ($l['type'] === 'membership') {
+                throw $e('Magic Card tidak bisa didiskon.');
+            }
+
+            if ($kind === 'member') {
+                if (! $member) {
+                    throw $e('Diskon member hanya untuk member.');
+                }
+                if ($l['type'] !== 'service' || ! self::berhakDiskonMember($l)) {
+                    throw $e('Layanan ini tidak berhak diskon member.');
+                }
+                $l['discount'] = (int) round($l['gross'] * $mem['discount_percent'] / 100);
+                $adaMember = true;
+            } elseif ($kind === 'birthday') {
+                $j = $member ? Member::jendela($cust->birth_date) : null;
+                if (! $j) {
+                    throw $e('Benefit ulang tahun hanya untuk member dalam masa ulang tahunnya.');
+                }
+                if ($adaBirthday) {
+                    throw $e('Benefit ulang tahun hanya boleh dipakai satu kali.');
+                }
+                if ($l['type'] !== 'service' || (int) $l['item_id'] !== (int) $mem['birthday_variant_id']) {
+                    throw $e('Benefit ulang tahun hanya untuk treatment gratis ulang tahun.');
+                }
+                if (DB::selectOne('SELECT 1 AS x FROM birthday_claims WHERE customer_id = ? AND year = ?', [$cust->id, $j['year']])) {
+                    throw $e('Benefit ulang tahun tahun ini sudah diklaim.');
+                }
+                $l['discount'] = $l['price'];   // satu unit gratis
+                $l['birthday_year'] = $j['year'];
+                $adaBirthday = true;
+            } elseif ($kind === 'preset' || $kind === 'manual') {
+                [$l['discount'], $l['type_id'], $l['reason']] = self::nilaiDiskon($d, $kind, $l['gross'], $cabang, $e);
+            } else {
+                throw $e('Jenis diskon tidak dikenal.');
+            }
+            $l['kind'] = $kind;
+        }
+        unset($l);
+
+        // Diskon member tidak bisa digabung dengan preset/manual di transaksi yang sama (benefit ulang tahun tetap boleh)
+        if ($adaMember) {
+            foreach ($lines as $i => $l) {
+                if (in_array($l['kind'], ['preset', 'manual'], true)) {
+                    throw ValidationException::withMessages(["items.$i.discount" => 'Diskon member tidak bisa digabung dengan diskon lain.']);
+                }
+            }
+        }
+        foreach ($lines as &$l) {
+            $l['net'] = $l['gross'] - $l['discount'];
+        }
+    }
+
+    // Diskon transaksi dibagi rata-proporsional ke baris yang belum punya diskon (kecuali Magic Card)
+    private static function diskonTransaksi(array &$lines, ?array $trx, int $cabang, $adaMember): void
+    {
+        if (! $trx || ($trx['kind'] ?? 'none') === 'none') {
+            return;
+        }
+        $e = fn (string $pesan) => ValidationException::withMessages(['trx' => $pesan]);
+        if ($adaMember) {
+            throw $e('Diskon member tidak bisa digabung dengan diskon transaksi.');
+        }
+        if (! in_array($trx['kind'], ['preset', 'manual'], true)) {
+            throw $e('Jenis diskon tidak dikenal.');
+        }
+        $idx = array_keys(array_filter($lines, fn ($l) => $l['kind'] === 'none' && $l['type'] !== 'membership'));
+        $dasar = array_sum(array_map(fn ($i) => $lines[$i]['gross'], $idx));
+        if (! $idx || $dasar <= 0) {
+            throw $e('Tidak ada baris yang bisa didiskon.');
+        }
+
+        [$total, $typeId, $alasan] = self::nilaiDiskon($trx, $trx['kind'], $dasar, $cabang, $e);
+        $sisa = $total;
+        foreach ($idx as $n => $i) {
+            $bagian = $n === array_key_last($idx) ? $sisa : (int) floor($total * $lines[$i]['gross'] / $dasar);
+            $sisa -= $bagian;
+            [$lines[$i]['discount'], $lines[$i]['kind'], $lines[$i]['type_id'], $lines[$i]['reason']] = [$bagian, $trx['kind'], $typeId, $alasan];
+            $lines[$i]['net'] = $lines[$i]['gross'] - $bagian;
+        }
+    }
+
+    // Nilai rupiah diskon preset/manual atas $dasar. Mengembalikan [rupiah, discount_type_id, alasan]
+    private static function nilaiDiskon(array $d, string $kind, int $dasar, int $cabang, \Closure $e): array
+    {
+        if ($kind === 'preset') {
+            $t = DB::selectOne('SELECT id, type, value FROM discount_types WHERE id = ? AND is_active = 1 AND (all_branches = 1 OR EXISTS (SELECT 1 FROM discount_type_branches b WHERE b.discount_type_id = discount_types.id AND b.branch_id = ?))', [$d['type_id'] ?? 0, $cabang]);
+            if (! $t) {
+                throw $e('Tipe diskon tidak berlaku di cabang ini.');
+            }
+
+            return [$t->type === 'percent' ? (int) round($dasar * $t->value / 100) : min((int) $t->value, $dasar), (int) $t->id, null];
+        }
+
+        $alasan = trim((string) ($d['reason'] ?? ''));
+        $nilai = (int) ($d['value'] ?? 0);
+        if ($alasan === '') {
+            throw $e('Diskon manual wajib diisi alasannya.');
+        }
+        $persen = ($d['mode'] ?? 'nominal') === 'percent';
+        if ($nilai < 1 || ($persen && $nilai > 100)) {
+            throw $e($persen ? 'Persen diskon 1 sampai 100.' : 'Nominal diskon harus lebih dari 0.');
+        }
+
+        return [$persen ? (int) round($dasar * $nilai / 100) : min($nilai, $dasar), null, $alasan];
+    }
+
+    // Layanan berhak diskon member bila dicentang Admin: seluruh varian layanan (variant_id NULL) atau varian itu saja
+    private static function berhakDiskonMember(array $l): bool
+    {
+        return (bool) DB::selectOne('SELECT 1 AS x FROM member_benefit_services WHERE service_id = ? AND (variant_id IS NULL OR variant_id = ?) LIMIT 1', [$l['service_id'], $l['item_id']]);
+    }
+
+    // ---------------------------------------------------------------- total dan pembayaran
+
+    // Service charge dan pajak per cabang. exclusive: ditambahkan di atas; inclusive: dipecah dari harga tanpa mengubah total.
+    // Pajak dihitung dari (dasar + service). Hasil [service, pajak, grand total].
+    public static function total(int $base, object $b): array
+    {
+        $s = $b->service_enabled ? (float) $b->service_percent / 100 : 0.0;
+        $t = $b->tax_enabled ? (float) $b->tax_percent / 100 : 0.0;
+
+        if ($b->price_mode === 'inclusive') {
+            $dpp = (int) round($base / ((1 + $s) * (1 + $t)));
+            $svc = (int) round($dpp * $s);
+            if ($t > 0) {
+                return [$svc, $base - $dpp - $svc, $base];
+            }
+
+            return [$base - $dpp, 0, $base];
+        }
+        $svc = (int) round($base * $s);
+
+        return [$svc, (int) round(($base + $svc) * $t), $base + $svc + (int) round(($base + $svc) * $t)];
+    }
+
+    private static function pembayaran(array $bayar, int $cabang, bool $member, ?object $cust, array $poin, array &$masalah, array $lines): array
+    {
+        $out = [];
+        $adaMember = (bool) array_filter($lines, fn ($l) => $l['kind'] === 'member');
+        foreach (array_values($bayar) as $j => $p) {
+            $e = fn (string $pesan) => ValidationException::withMessages(["payments.$j.amount" => $pesan]);
+            $m = DB::selectOne('SELECT id, name, type FROM payment_methods WHERE id = ? AND is_active = 1 AND (NOT EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id) OR EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id AND x.branch_id = ?))', [$p['method_id'] ?? 0, $cabang]);
+            if (! $m) {
+                throw ValidationException::withMessages(["payments.$j.method_id" => 'Metode bayar tidak tersedia di cabang ini.']);
+            }
+            $row = ['method_id' => (int) $m->id, 'type' => $m->type, 'name' => $m->name, 'amount' => 0, 'points_used' => 0, 'tendered' => null, 'reference' => trim((string) ($p['reference'] ?? '')) ?: null];
+
+            if ($m->type === 'voucher') {
+                if ($adaMember) {
+                    throw $e('Kode voucher tidak bisa dipakai bersama diskon member.');
+                }
+                throw $e('Pembayaran voucher belum tersedia.');
+            }
+            if ($m->type === 'point') {
+                $pts = (int) ($p['points'] ?? 0);
+                if (! $member || ! $poin['enabled']) {
+                    throw $e('Poin hanya untuk member.');
+                }
+                if ($pts < $poin['redeem_step'] || $pts % $poin['redeem_step'] !== 0) {
+                    throw $e("Poin ditukar dalam kelipatan {$poin['redeem_step']}.");
+                }
+                $row['points_used'] = $pts;
+                $row['amount'] = intdiv($pts, $poin['redeem_step']) * (int) $poin['redeem_value'];
+                if ($pts > Poin::saldo($cust->id)) {
+                    $masalah[] = 'Saldo poin tidak cukup, saldo '.Poin::saldo($cust->id).'.';
+                }
+            } else {
+                $row['amount'] = (int) ($p['amount'] ?? 0);
+                if ($row['amount'] < 1) {
+                    throw $e('Jumlah pembayaran harus lebih dari 0.');
+                }
+                if ($m->type === 'cash') {
+                    $row['tendered'] = (int) ($p['tendered'] ?? $row['amount']);
+                    if ($row['tendered'] < $row['amount']) {
+                        $masalah[] = 'Uang tunai yang diterima kurang dari jumlah tunai.';
+                    }
+                }
+            }
+            $out[] = $row;
+        }
+
+        return $out;
+    }
+
+    // ---------------------------------------------------------------- stok
+
+    // Produk jual: potong qty. Layanan: resep cabang x qty, ditambah takaran pilihan produk x qty. Stok boleh minus, tidak pernah memblokir.
+    private static function potongStok(array $l, int $cabang, int $user, int $sale, string $invoice): void
+    {
+        if ($l['type'] === 'product') {
+            Stok::ubah($l['item_id'], $cabang, 'sale', -$l['qty'], $user, $invoice, null, $sale);
+
+            return;
+        }
+        if ($l['type'] !== 'service') {
+            return;
+        }
+        foreach (DB::select('SELECT product_id, qty FROM service_materials WHERE variant_id = ? AND branch_id = ?', [$l['item_id'], $cabang]) as $m) {
+            Stok::ubah($m->product_id, $cabang, 'usage', -$m->qty * $l['qty'], $user, "$invoice: {$l['name']}", null, $sale);
+        }
+        foreach ($l['options'] ?? [] as $o) {
+            $qty = (int) DB::selectOne('SELECT qty FROM service_option_products WHERE group_id = ? AND product_id = ?', [$o['group_id'], $o['product_id']])->qty;
+            Stok::ubah($o['product_id'], $cabang, 'usage', -$qty * $l['qty'], $user, "$invoice: {$l['name']} ({$o['product']})", null, $sale);
+        }
+    }
+}

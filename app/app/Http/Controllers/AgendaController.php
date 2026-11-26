@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Agenda;
 use App\Support\Audit;
 use App\Support\Cabang;
 use App\Support\Jadwal;
@@ -10,7 +11,6 @@ use App\Support\Wa;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 // Agenda (reservasi) per cabang. Waktu di DB UTC; layar dan input WIB (lihat App\Support\Jadwal).
@@ -18,8 +18,9 @@ use Inertia\Inertia;
 // ponytail: tidak ada "ubah jadwal"; geser jam = batalkan lalu buat ulang. Tambah bila CS memintanya.
 class AgendaController extends Controller
 {
-    // Status berikutnya pada tombol maju (Hadir -> Dikerjakan -> Selesai). "Selesai" juga diset Kasir saat pembayaran.
-    private const LANJUT = ['booked' => 'arrived', 'arrived' => 'in_progress', 'in_progress' => 'done'];
+    // Status berikutnya pada tombol maju (Dipesan -> Hadir -> Dikerjakan). "Selesai" TIDAK bisa dimajukan di sini: hanya Kasir yang
+    // mengubahnya, saat agenda dibayar (PRD M4: agenda hanya bisa done setelah dibayar).
+    private const LANJUT = ['booked' => 'arrived', 'arrived' => 'in_progress'];
 
     // Agenda yang sudah hadir tetapi belum dibayar. TODO Kasir: tambahkan 'done' dan "AND NOT EXISTS (faktur lunas)" di sini dan di belumBayar().
     private const BELUM_BAYAR = "a.status IN ('arrived','in_progress')";
@@ -82,7 +83,7 @@ class AgendaController extends Controller
         ]);
 
         return array_map(fn ($r) => ['status' => $r['status'], 'start' => $this->jam($r['start']), 'end' => $this->jam($r['end'])],
-            $this->susun($cabang, Jadwal::utc($d['tgl'], $d['jam']), $d['items'], $d['kecuali'] ?? null));
+            Agenda::susun($cabang, Jadwal::utc($d['tgl'], $d['jam']), $d['items'], $d['kecuali'] ?? null));
     }
 
     public function store(Request $request)
@@ -99,16 +100,16 @@ class AgendaController extends Controller
 
         $id = DB::transaction(function () use ($d, $cabang, $request) {
             Jadwal::kunci(array_column($d['items'], 'therapist_id'));
-            $rows = $this->susun($cabang, Jadwal::utc($d['tgl'], $d['jam']), $d['items']);
-            $this->tolakSibuk($rows);
+            $rows = Agenda::susun($cabang, Jadwal::utc($d['tgl'], $d['jam']), $d['items']);
+            Agenda::tolakSibuk($rows);
 
             $kode = DB::selectOne('SELECT code FROM branches WHERE id = ?', [$cabang])->code;
             DB::insert('INSERT INTO appointments (number, branch_id, customer_id, start_at, status, source, notes, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
                 Nomor::buat('AG-'.$kode.'-'.now(Jadwal::TZ)->format('ymd')), $cabang, $d['customer_id'], $rows[0]['start'], 'booked', $d['source'], trim((string) ($d['notes'] ?? '')) ?: null, $request->user()->id,
             ]);
             $id = (int) DB::getPdo()->lastInsertId();
-            $this->simpanItems($id, $rows);
-            $this->catat($id, 'booked', $request->user()->id);
+            Agenda::simpanItems($id, $rows);
+            Agenda::catat($id, 'booked', $request->user()->id);
 
             return $id;
         });
@@ -116,7 +117,7 @@ class AgendaController extends Controller
         return redirect("/agenda?cabang=$cabang&tgl={$d['tgl']}&buka=$id");
     }
 
-    // Tombol maju: Dipesan -> Hadir -> Dikerjakan -> Selesai
+    // Tombol maju: Dipesan -> Hadir -> Dikerjakan
     public function maju(Request $request, int $id)
     {
         $a = $this->milik($request, $id);
@@ -125,7 +126,7 @@ class AgendaController extends Controller
 
         // WHERE status = lama: klik ganda atau dua CS sekaligus tidak melompati status
         if (DB::update('UPDATE appointments SET status = ?, updated_at = NOW() WHERE id = ? AND status = ?', [$next, $id, $a->status])) {
-            $this->catat($id, $next, $request->user()->id);
+            Agenda::catat($id, $next, $request->user()->id);
         }
 
         return back();
@@ -145,7 +146,7 @@ class AgendaController extends Controller
 
         DB::transaction(function () use ($d, $a, $id, $request) {
             if (DB::update('UPDATE appointments SET status = ?, cancel_reason_id = ?, cancelled_by = ?, updated_at = NOW() WHERE id = ? AND status = ?', [$d['status'], $d['reason_id'], $request->user()->id, $id, $a->status])) {
-                $this->catat($id, $d['status'], $request->user()->id);
+                Agenda::catat($id, $d['status'], $request->user()->id);
                 Audit::catat($request->user()->id, 'agenda.'.$d['status'], 'appointments', $id, ['status' => $a->status], ['status' => $d['status'], 'reason_id' => (int) $d['reason_id']]);
             }
         });
@@ -163,9 +164,9 @@ class AgendaController extends Controller
         DB::transaction(function () use ($d, $a, $id) {
             Jadwal::kunci(array_column($d['items'], 'therapist_id'));
             $akhir = DB::selectOne('SELECT MAX(end_at) AS t FROM appointment_items WHERE appointment_id = ?', [$id])->t;
-            $rows = $this->susun((int) $a->branch_id, $akhir, $d['items'], $id);
-            $this->tolakSibuk($rows);
-            $this->simpanItems($id, $rows);
+            $rows = Agenda::susun((int) $a->branch_id, $akhir, $d['items'], $id);
+            Agenda::tolakSibuk($rows);
+            Agenda::simpanItems($id, $rows);
         });
 
         return back();
@@ -216,72 +217,6 @@ class AgendaController extends Controller
             'items.*.variant_id' => 'required|integer', 'items.*.therapist_id' => 'required|integer',
             'items.*.options' => 'nullable|array', 'items.*.options.*.group_id' => 'required|integer', 'items.*.options.*.product_id' => 'required|integer',
         ];
-    }
-
-    // Menyusun layanan berurutan mulai $startUtc: validasi varian/terapis/pilihan, hitung jam, dan status ketersediaan terapis.
-    private function susun(int $cabang, string $startUtc, array $items, ?int $kecuali = null): array
-    {
-        $t = Carbon::parse($startUtc, 'UTC');
-        $out = [];
-        foreach (array_values($items) as $i => $it) {
-            $v = DB::selectOne('SELECT v.id, v.duration_min, v.service_id FROM service_variants v JOIN services s ON s.id = v.service_id
-                LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ?
-                WHERE v.id = ? AND v.is_active = 1 AND s.is_active = 1 AND COALESCE(p.is_available, 1) = 1', [$cabang, $it['variant_id']]);
-            if (! $v) {
-                throw ValidationException::withMessages(["items.$i.variant_id" => 'Layanan tidak tersedia di cabang ini.']);
-            }
-            if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1', [$it['therapist_id'], $cabang])) {
-                throw ValidationException::withMessages(["items.$i.therapist_id" => 'Terapis tidak ditemukan di cabang ini.']);
-            }
-
-            $mulai = $t->toDateTimeString();
-            $t = $t->copy()->addMinutes($v->duration_min);
-            $out[] = [
-                'variant_id' => (int) $it['variant_id'], 'therapist_id' => (int) $it['therapist_id'], 'options' => $this->opsi($v->service_id, $it['options'] ?? [], $i),
-                'start' => $mulai, 'end' => $t->toDateTimeString(), 'status' => Jadwal::status((int) $it['therapist_id'], $mulai, $t->toDateTimeString(), $kecuali),
-            ];
-        }
-
-        return $out;
-    }
-
-    // Pilihan produk harus milik grup layanan itu; satu produk per grup
-    private function opsi(int $service, array $pilihan, int $i): array
-    {
-        $out = [];
-        foreach ($pilihan as $o) {
-            if (! DB::selectOne('SELECT 1 AS x FROM service_option_groups g JOIN service_option_products p ON p.group_id = g.id WHERE g.id = ? AND g.service_id = ? AND p.product_id = ?', [$o['group_id'], $service, $o['product_id']])) {
-                throw ValidationException::withMessages(["items.$i.options" => 'Pilihan produk tidak valid untuk layanan ini.']);
-            }
-            $out[(int) $o['group_id']] = ['group_id' => (int) $o['group_id'], 'product_id' => (int) $o['product_id']];
-        }
-
-        return array_values($out);
-    }
-
-    // Bentrok jam = memblokir. Libur / cuti / luar jam hanya peringatan di form (CS boleh tetap simpan).
-    private function tolakSibuk(array $rows): void
-    {
-        foreach ($rows as $i => $r) {
-            if ($r['status'] === 'sibuk') {
-                $nama = DB::selectOne('SELECT name FROM therapists WHERE id = ?', [$r['therapist_id']])->name;
-                throw ValidationException::withMessages(["items.$i.therapist_id" => "$nama sudah punya agenda pada jam itu. Pilih terapis atau jam lain."]);
-            }
-        }
-    }
-
-    private function simpanItems(int $id, array $rows): void
-    {
-        foreach ($rows as $r) {
-            DB::insert('INSERT INTO appointment_items (appointment_id, variant_id, therapist_id, options, start_at, end_at) VALUES (?, ?, ?, ?, ?, ?)', [
-                $id, $r['variant_id'], $r['therapist_id'], $r['options'] ? json_encode($r['options']) : null, $r['start'], $r['end'],
-            ]);
-        }
-    }
-
-    private function catat(int $id, string $status, int $user): void
-    {
-        DB::insert('INSERT INTO appointment_logs (appointment_id, status, user_id, created_at) VALUES (?, ?, ?, NOW())', [$id, $status, $user]);
     }
 
     // CS hanya boleh menyentuh agenda cabangnya sendiri

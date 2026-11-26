@@ -19,7 +19,11 @@ class CustomerController extends Controller
 {
     // Tabel yang menyimpan customer_id; gabung duplikat memindahkan semuanya. Tabel baru (agenda, penjualan) WAJIB ditambah di sini
     // (CustomerTest memeriksa otomatis dari skema).
-    public const REFERENSI = ['point_ledger', 'birthday_claims', 'appointments'];
+    // Riwayat belanja = ringkasan Zenwel (transaksi lama tidak dimigrasi) + faktur lunas di aplikasi ini.
+    private const TOTAL = "CAST(c.zenwel_total_sales + COALESCE((SELECT SUM(s.grand_total) FROM sales s WHERE s.customer_id = c.id AND s.status = 'completed'), 0) AS SIGNED)";
+    private const KUNJUNGAN_AKHIR = "NULLIF(GREATEST(COALESCE(c.zenwel_last_visit_at, '1970-01-01'), COALESCE((SELECT MAX(s.sold_at) FROM sales s WHERE s.customer_id = c.id AND s.status = 'completed'), '1970-01-01')), '1970-01-01')";
+
+    public const REFERENSI = ['point_ledger', 'birthday_claims', 'appointments', 'sales'];
 
     private const SALDO = '(SELECT CAST(COALESCE(SUM(l.points), 0) AS SIGNED) FROM point_ledger l WHERE l.customer_id = c.id)';
 
@@ -48,9 +52,9 @@ class CustomerController extends Controller
         }
 
         $list = Page::of(
-            'c.id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, c.notes, c.member_id, '.self::SALDO.' AS points, c.zenwel_last_visit_at AS last_visit, c.zenwel_total_sales AS total_sales',
+            'c.id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, c.notes, c.member_id, '.self::SALDO.' AS points, '.self::KUNJUNGAN_AKHIR.' AS last_visit, '.self::TOTAL.' AS total_sales',
             'FROM customers c WHERE '.implode(' AND ', $where),
-            $bind, 'c.zenwel_last_visit_at DESC, c.id DESC', (int) $request->query('page', 1), 8,
+            $bind, 'last_visit DESC, c.id DESC', (int) $request->query('page', 1), 8,
         );
 
         $id = (int) $request->query('id');
@@ -70,7 +74,7 @@ class CustomerController extends Controller
     // Profil + saldo + benefit ulang tahun untuk panel kanan.
     private function profil(int $id): object
     {
-        $c = DB::selectOne('SELECT c.*, '.self::SALDO.' AS points FROM customers c WHERE c.id = ?', [$id]);
+        $c = DB::selectOne('SELECT c.*, '.self::SALDO.' AS points, '.self::TOTAL.' AS total_sales FROM customers c WHERE c.id = ?', [$id]);
         $poin = Setting::get('poin');
         $c->points_rp = intdiv((int) $c->points, max(1, (int) $poin['redeem_step'])) * (int) $poin['redeem_value'];
 

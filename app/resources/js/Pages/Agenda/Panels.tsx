@@ -27,7 +27,7 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
     const [modal, setModal] = useState<'batal' | 'layanan' | null>(null);
     const buka = s.status === 'booked' || s.status === 'arrived' || s.status === 'in_progress';
     const tutup = s.status === 'cancelled' || s.status === 'no_show';
-    const maju = { booked: 'Tandai hadir', arrived: 'Mulai dikerjakan', in_progress: 'Selesai dikerjakan' }[s.status as 'booked'];
+    const maju = { booked: 'Tandai hadir', arrived: 'Mulai dikerjakan' }[s.status as 'booked'];
     const langkah = tutup ? s.logs.map((l) => l.status) : (['booked', 'arrived', 'in_progress', 'done'] as const);
     const catatWa = () => router.post(`/agenda/${s.id}/wa`, { jenis: s.waJenis }, { preserveScroll: true, preserveState: true });
 
