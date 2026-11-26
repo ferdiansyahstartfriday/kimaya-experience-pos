@@ -19,7 +19,7 @@ class CustomerController extends Controller
 {
     // Tabel yang menyimpan customer_id; gabung duplikat memindahkan semuanya. Tabel baru (agenda, penjualan) WAJIB ditambah di sini
     // (CustomerTest memeriksa otomatis dari skema).
-    public const REFERENSI = ['point_ledger', 'birthday_claims'];
+    public const REFERENSI = ['point_ledger', 'birthday_claims', 'appointments'];
 
     private const SALDO = '(SELECT CAST(COALESCE(SUM(l.points), 0) AS SIGNED) FROM point_ledger l WHERE l.customer_id = c.id)';
 

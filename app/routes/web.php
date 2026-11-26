@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Pengaturan\AkunController;
 use App\Http\Controllers\Pengaturan\AlasanController;
@@ -96,6 +97,21 @@ Route::middleware('auth')->group(function () {
         });
     });
 
+    // ---- Agenda: lihat = CS + Admin + Owner; buat, ubah status, batal, WA, libur terapis = CS (cabangnya) + Admin
+    Route::middleware('akses:agenda')->prefix('agenda')->group(function () {
+        Route::get('/', [AgendaController::class, 'index'])->name('agenda');
+        Route::middleware('akses:agenda_ubah')->group(function () {
+            Route::get('cek', [AgendaController::class, 'cek']);
+            Route::post('/', [AgendaController::class, 'store']);
+            Route::post('libur', [AgendaController::class, 'libur']);
+            Route::delete('libur', [AgendaController::class, 'hapusLibur']);
+            Route::post('{id}/maju', [AgendaController::class, 'maju'])->whereNumber('id');
+            Route::post('{id}/batal', [AgendaController::class, 'batal'])->whereNumber('id');
+            Route::post('{id}/layanan', [AgendaController::class, 'layanan'])->whereNumber('id');
+            Route::post('{id}/wa', [AgendaController::class, 'wa'])->whereNumber('id');
+        });
+    });
+
     // ---- Produk: lihat = CS + Admin + Owner; restock = CS (cabangnya) + Admin; kelola produk = Admin
     Route::middleware('akses:produk')->prefix('produk')->group(function () {
         Route::get('/', [ProdukController::class, 'index'])->name('produk');
@@ -118,7 +134,7 @@ Route::middleware('auth')->group(function () {
 
     // ---- Menu utama yang belum dibangun: halaman 'Segera'
     foreach (config('permissions.menus') as $key => $menu) {
-        if (! in_array($key, ['pengaturan', 'produk', 'customer'], true)) {
+        if (! in_array($key, ['pengaturan', 'produk', 'customer', 'agenda'], true)) {
             Route::get($menu['path'], fn () => Inertia::render('Segera', ['title' => $menu['label']]))
                 ->middleware("akses:$key")->name($key);
         }

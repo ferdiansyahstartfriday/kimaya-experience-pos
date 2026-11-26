@@ -207,5 +207,68 @@ class DatabaseSeeder extends Seeder
                 DB::table('point_ledger')->insert(['customer_id' => $cid, 'type' => 'migration', 'points' => $poin, 'note' => 'Saldo Loyalty Point Zenwel', 'created_at' => now()]);
             }
         }
+
+        // agenda contoh Surabaya, relatif terhadap hari ini (WIB) supaya kalender selalu terisi
+        $this->agendaContoh($varian);
+    }
+
+    // [hari (0 = hari ini, 1 = besok), jam, customer, status, sumber, [[varian, terapis]], pengingat terkirim (jam WIB atau null)]
+    private function agendaContoh(\Closure $varian): void
+    {
+        DB::table('appointment_logs')->delete();
+        DB::table('appointment_items')->delete();
+        DB::table('appointments')->delete();
+        DB::table('sequences')->delete();
+
+        $sby = DB::table('branches')->where('code', 'SBY')->value('id');
+        $cs = User::where('email', 'cs@kimaya.test')->value('id');
+        $alasan = DB::table('cancellation_reasons')->where('name', 'Customer sakit')->value('id');
+        $urut = ['booked' => 0, 'arrived' => 1, 'in_progress' => 2, 'done' => 3];
+
+        foreach ([
+            [0, '10:00', 'Andre Gunawan', 'done', 'walk_in', [['Traditional 90', 'Laila']], null],
+            [0, '11:00', 'Maya Lestari', 'done', 'phone', [['Lymphatic 90', 'Dewi Ayu']], null],
+            [0, '13:00', 'Rina Wijaya', 'arrived', 'walk_in', [['Traditional 90', 'Rika'], ['Body Scrub 60', 'Rika']], null],
+            [0, '14:00', 'Hendra Saputra', 'in_progress', 'wa', [['Balinese 90', 'Laila']], null],
+            [0, '15:00', 'Wulan Sari', 'booked', 'phone', [['Creambath 45', 'Wulan']], null],
+            [0, '15:30', 'Clara Santoso', 'cancelled', 'wa', [['Hot Stone 90', 'Dewi Ayu']], null],
+            [0, '16:30', 'Putri Ayu', 'booked', 'wa', [['Body Wrap 75', 'Maya']], null],
+            [1, '10:00', 'Maya Lestari', 'booked', 'wa', [['Balinese 90', 'Laila']], '09.12'],
+            [1, '11:30', 'Putri Ayu', 'booked', 'wa', [['Traditional 90', 'Dewi Ayu']], '09.15'],
+            [1, '13:00', 'Clara Santoso', 'booked', 'phone', [['Creambath 45', 'Rika']], null],
+            [1, '15:00', 'Hendra Saputra', 'booked', 'walk_in', [['Traditional 90', 'Sinta']], null],
+        ] as [$hari, $jam, $nama, $status, $sumber, $layanan, $pengingat]) {
+            $tgl = now('Asia/Jakarta')->addDays($hari)->toDateString();
+            $t = \Carbon\Carbon::parse("$tgl $jam", 'Asia/Jakarta')->utc();
+            $mulai = $t->toDateTimeString();
+
+            $id = DB::table('appointments')->insertGetId([
+                'number' => \App\Support\Nomor::buat('AG-SBY-'.now('Asia/Jakarta')->format('ymd')), 'branch_id' => $sby,
+                'customer_id' => DB::table('customers')->where('name', $nama)->value('id'), 'start_at' => $mulai, 'status' => $status, 'source' => $sumber,
+                'cancel_reason_id' => $status === 'cancelled' ? $alasan : null, 'cancelled_by' => $status === 'cancelled' ? $cs : null,
+                'confirmation_sent_at' => $sumber === 'wa' ? now() : null,
+                'reminder_sent_at' => $pengingat ? \Carbon\Carbon::parse("$tgl $pengingat", 'Asia/Jakarta')->subDay()->utc()->toDateTimeString() : null,
+                'created_by' => $cs, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            foreach ($layanan as [$v, $terapis]) {
+                $vid = $varian($v);
+                $akhir = $t->copy()->addMinutes(DB::table('service_variants')->where('id', $vid)->value('duration_min'));
+                // layanan yang punya pilihan produk: ambil pilihan pertama
+                $opsi = DB::table('service_option_groups as g')->join('service_option_products as p', 'p.group_id', '=', 'g.id')->join('service_variants as sv', 'sv.service_id', '=', 'g.service_id')->where('sv.id', $vid)->orderBy('g.id')->orderBy('p.product_id')->first(['g.id as g', 'p.product_id as p']);
+                DB::table('appointment_items')->insert([
+                    'appointment_id' => $id, 'variant_id' => $vid, 'therapist_id' => DB::table('therapists')->where('name', $terapis)->value('id'),
+                    'options' => $opsi ? json_encode([['group_id' => $opsi->g, 'product_id' => $opsi->p]]) : null, 'start_at' => $t->toDateTimeString(), 'end_at' => $akhir->toDateTimeString(),
+                ]);
+                $t = $akhir;
+            }
+
+            DB::table('appointment_logs')->insert(['appointment_id' => $id, 'status' => 'booked', 'user_id' => $cs, 'created_at' => \Carbon\Carbon::parse($mulai)->subHours(3)]);
+            foreach (array_slice(array_keys($urut), 1, $urut[$status] ?? 0) as $k => $s) {
+                DB::table('appointment_logs')->insert(['appointment_id' => $id, 'status' => $s, 'user_id' => $cs, 'created_at' => \Carbon\Carbon::parse($mulai)->subMinutes(10 - $k * 10)]);
+            }
+            if ($status === 'cancelled') {
+                DB::table('appointment_logs')->insert(['appointment_id' => $id, 'status' => 'cancelled', 'user_id' => $cs, 'created_at' => \Carbon\Carbon::parse($mulai)->subHour()]);
+            }
+        }
     }
 }

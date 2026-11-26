@@ -38,5 +38,6 @@ return [
         'opname' => ['admin'],
         'customer_ubah' => ['cs', 'admin'],  // tambah/ubah customer; Owner hanya lihat
         'customer_hapus' => ['admin'],       // hapus, gabung duplikat, sesuaikan poin
+        'agenda_ubah' => ['cs', 'admin'],    // buat/ubah agenda, atur libur terapis; Owner hanya lihat
     ],
 ];

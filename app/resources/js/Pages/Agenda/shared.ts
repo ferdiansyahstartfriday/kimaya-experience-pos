@@ -1,0 +1,55 @@
+import { router } from '@inertiajs/react';
+import type { CabangOpt } from '@/Components/CabangScope';
+
+export type Terapis = { id: number; name: string; aktif: boolean; tipe: 'kerja' | 'libur' | 'cuti'; alasan: string | null; mulai: number | null; selesai: number | null };
+export type Blok = { id: number; agenda: number; terapis: number; status: Status; customer: string; layanan: string; bayar: boolean; s: number; e: number };
+export type Baris = { id: number; customer: string; jam: string; layanan: string; terapis: string; total: number; wa?: string | null; jenis?: 'konfirmasi' | 'pengingat'; terkirim?: string | null };
+export type Status = 'booked' | 'arrived' | 'in_progress' | 'done' | 'cancelled' | 'no_show';
+export type Detail = {
+    id: number; number: string; status: Status; source: string; notes: string | null; total: number; bayar: boolean; alasan: string | null;
+    customer: { id: number; name: string; phone: string | null; member: boolean; notes: string | null; kunjungan: number };
+    items: { id: number; service: string; durasi: number; terapis: string; price: number; jam: string; opsi: string[] }[];
+    logs: { status: Status; jam: string; oleh: string | null }[];
+    wa: string | null; waJenis: 'konfirmasi' | 'pengingat';
+};
+export type Varian = { id: number; service: string; variant: string; durasi: number; harga: number; grup: { id: number; name: string; produk: { id: number; name: string }[] }[] };
+export type FormData = {
+    variants: Varian[]; terapis: { id: number; name: string }[]; alasan: { id: number; name: string }[];
+    customer: { id: number; name: string; phone: string | null; member: number | boolean; zenwel_visits: number } | null;
+};
+export type Props = {
+    branches: CabangOpt[]; cabang: number; cabangNama: string; tgl: string; today: string;
+    terapis: Terapis[]; blok: Blok[]; rentang: { dari: number; sampai: number }; jumlah: number;
+    belumBayar: Baris[]; besok: { tgl: string; rows: Baris[] }; selected: Detail | null; form: FormData | null;
+};
+
+// Warna per status: latar blok, garis kiri, teks jam, dan nada Badge
+export const ST: Record<Status, { label: string; bg: string; bar: string; fg: string; tone: 'gold' | 'blue' | 'purple' | 'green' | 'red' }> = {
+    booked: { label: 'Dipesan', bg: '#FFF4D6', bar: '#F5B731', fg: '#B7791F', tone: 'gold' },
+    arrived: { label: 'Hadir', bg: '#E6EEFD', bar: '#2563EB', fg: '#2563EB', tone: 'blue' },
+    in_progress: { label: 'Dikerjakan', bg: '#EFEAFB', bar: '#7C5CDB', fg: '#7C5CDB', tone: 'purple' },
+    done: { label: 'Selesai', bg: '#E3F6EC', bar: '#2EAE74', fg: '#2EAE74', tone: 'green' },
+    cancelled: { label: 'Batal', bg: '#FDE8E6', bar: '#E5483B', fg: '#E5483B', tone: 'red' },
+    no_show: { label: 'Tidak datang', bg: '#FDE8E6', bar: '#E5483B', fg: '#E5483B', tone: 'red' },
+};
+
+export const SUMBER = [['walk_in', 'Walk-in'], ['phone', 'Telepon'], ['wa', 'WhatsApp'], ['other', 'Lainnya']] as const;
+export const STATUS_TERAPIS: Record<string, string> = { tersedia: 'tersedia', sibuk: 'bentrok', libur: 'libur', cuti: 'cuti', luar_jam: 'di luar jam kerja' };
+
+// 615 -> "10.15"
+export const jamStr = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}.${String(m % 60).padStart(2, '0')}`;
+
+// "Selasa, 24 Nov 2026" dari 'Y-m-d' (WIB)
+export const tglPanjang = (ymd: string) => new Date(`${ymd}T00:00:00+07:00`).toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+
+export const durasiStr = (menit: number) => {
+    const h = Math.floor(menit / 60), m = menit % 60;
+    return [h ? `${h} jam` : '', m ? `${m} menit` : ''].filter(Boolean).join(' ') || '0 menit';
+};
+
+// Ubah query halaman (tanggal, cabang, buka detail) tanpa memuat ulang seluruh halaman; null = hapus kunci
+export const nav = (patch: Record<string, string | null>) => {
+    const q: Record<string, string> = Object.fromEntries(new URLSearchParams(window.location.search));
+    for (const [k, v] of Object.entries(patch)) v === null ? delete q[k] : (q[k] = v);
+    router.get(window.location.pathname, q, { preserveState: true, preserveScroll: true, replace: true });
+};
