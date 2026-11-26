@@ -123,5 +123,35 @@ class DatabaseSeeder extends Seeder
         ] as [$name, $email, $role, $branch, $active]) {
             User::updateOrCreate(['email' => $email], ['name' => $name, 'password' => 'password', 'role' => $role, 'branch_id' => $branch, 'is_active' => $active]);
         }
+
+        // produk contoh: [sku, nama, satuan, harga jual (null = bahan), modal, minimum, stok Surabaya]
+        foreach ([
+            ['KE-AO-LAV30', 'Aromatherapy Oil Lavender 30 ml', 'botol', 120000, 48000, 12, 0],
+            ['KE-MO-FRA1L', 'Massage Oil Frangipani 1 L', 'ml', null, 180, 2000, -200],
+            ['KE-BS-COF200', 'Coffee Body Scrub 200 gr', 'pot', 95000, 38000, 10, 3],
+            ['KE-EO-LEM10', 'Essential Oil Lemongrass 10 ml', 'botol', 85000, 32000, 10, 4],
+            ['KE-BH-GAYO', 'Scrub Gayo Coffee', 'gr', null, 90, 1000, 4250],
+            ['KE-NG-MAG', 'Nature Glow - Magnolia Blossom', 'botol', 165000, 70000, 6, 18],
+            ['KE-BH-HDK', 'Handuk Sekali Pakai', 'pcs', null, 2500, 100, 140],
+            ['KE-BH-AVO', 'Scrub Avocado', 'gr', null, 85, null, 3000],
+        ] as [$sku, $name, $unit, $price, $cost, $min, $stokSby]) {
+            DB::table('products')->updateOrInsert(['sku' => $sku], ['name' => $name, 'unit' => $unit, 'price' => $price, 'cost' => $cost, 'is_sellable' => $price !== null, 'min_stock' => $min, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            $pid = DB::table('products')->where('sku', $sku)->value('id');
+            DB::table('product_stocks')->updateOrInsert(['product_id' => $pid, 'branch_id' => $id('SBY')], ['qty' => $stokSby]);
+        }
+
+        // Coffee Body Scrub di tiap cabang + riwayat pergerakan di Surabaya (sesuai desain 05b)
+        $scrub = DB::table('products')->where('sku', 'KE-BS-COF200')->value('id');
+        foreach (['MLG' => 8, 'DPS' => 12, 'JKS' => 0, 'BDG' => 6, 'YGY' => 4, 'SMG' => 0] as $code => $qty) {
+            DB::table('product_stocks')->updateOrInsert(['product_id' => $scrub, 'branch_id' => $id($code)], ['qty' => $qty]);
+        }
+        DB::table('stock_movements')->where('product_id', $scrub)->delete();
+        $by = fn (string $email) => DB::table('users')->where('email', $email)->value('id');
+        foreach ([ // [waktu UTC, jenis, qty, sisa, email (null = sistem)]
+            ['2026-11-18 13:00:00', 'opname', -1, 1, 'admin@kimaya.test'], ['2026-11-20 02:30:00', 'restock', 6, 7, 'admin@kimaya.test'], ['2026-11-21 08:10:00', 'sale', -1, 6, 'cs@kimaya.test'],
+            ['2026-11-21 12:40:00', 'void', 1, 7, 'admin@kimaya.test'], ['2026-11-22 04:20:00', 'usage', -1, 6, null], ['2026-11-23 09:05:00', 'sale', -2, 4, 'cs@kimaya.test'], ['2026-11-24 07:32:00', 'sale', -1, 3, 'cs@kimaya.test'],
+        ] as [$at, $type, $qty, $sisa, $email]) {
+            DB::table('stock_movements')->insert(['product_id' => $scrub, 'branch_id' => $id('SBY'), 'type' => $type, 'qty' => $qty, 'balance' => $sisa, 'user_id' => $email ? $by($email) : null, 'created_at' => $at]);
+        }
     }
 }

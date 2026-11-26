@@ -6,7 +6,7 @@ import type { SharedProps } from '@/types';
 const ROLE_LABEL = { cs: 'CS', admin: 'Admin', owner: 'Owner' };
 
 // Sidebar ikon 96px sesuai desain; isinya dari props `menu` (sudah difilter per role di server).
-export default function AppLayout({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
+export default function AppLayout({ title, subtitle, action, back, children }: { title: string; subtitle?: ReactNode; action?: ReactNode; back?: { href: string; label: string }; children?: ReactNode }) {
     const { auth, menu } = usePage<SharedProps>().props;
     const user = auth.user!;
     const path = usePage().url.split('?')[0];
@@ -33,8 +33,14 @@ export default function AppLayout({ title, subtitle, children }: { title: string
                 </button>
             </aside>
             <main className="ml-24 p-8">
-                <h1 className="text-[26px] font-semibold">{title}</h1>
-                <p className="text-[13px] text-[#8C8C8C]">{subtitle ?? (user.branch ?? 'Semua cabang')}</p>
+                {back && <Link href={back.href} className="mb-1 inline-block text-[13px] font-semibold text-pri">&lsaquo; {back.label}</Link>}
+                <div className="flex items-start justify-between gap-4">
+                    <div>
+                        <h1 className="text-[26px] font-semibold">{title}</h1>
+                        <div className="text-[13px] text-[#8C8C8C]">{subtitle ?? (user.branch ?? 'Semua cabang')}</div>
+                    </div>
+                    {action && <div className="flex items-center gap-3">{action}</div>}
+                </div>
                 <div className="mt-6">{children}</div>
             </main>
         </div>

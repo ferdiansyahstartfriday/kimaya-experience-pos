@@ -33,5 +33,7 @@ return [
     // Izin aksi di luar menu. Dipakai middleware `akses:<kunci>` dan dikirim ke UI sebagai `can`.
     'abilities' => [
         'pengaturan_ubah' => ['admin'], // Owner hanya lihat
+        'produk_ubah' => ['admin'],     // tambah/ubah/hapus produk; CS dan Owner hanya lihat
+        'restock' => ['cs', 'admin'],   // CS hanya di cabangnya sendiri
     ],
 ];

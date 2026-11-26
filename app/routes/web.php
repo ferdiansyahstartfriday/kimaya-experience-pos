@@ -8,6 +8,7 @@ use App\Http\Controllers\Pengaturan\DiskonController;
 use App\Http\Controllers\Pengaturan\LayananController;
 use App\Http\Controllers\Pengaturan\MetodeController;
 use App\Http\Controllers\Pengaturan\TerapisController;
+use App\Http\Controllers\ProdukController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -64,9 +65,24 @@ Route::middleware('auth')->group(function () {
         }
     });
 
+    // ---- Produk: lihat = CS + Admin + Owner; restock = CS (cabangnya) + Admin; kelola produk = Admin
+    Route::middleware('akses:produk')->prefix('produk')->group(function () {
+        Route::get('/', [ProdukController::class, 'index'])->name('produk');
+        Route::middleware('akses:restock')->group(function () {
+            Route::get('restock', [ProdukController::class, 'restockForm']);
+            Route::post('restock', [ProdukController::class, 'restockStore']);
+        });
+        Route::get('{id}', [ProdukController::class, 'show'])->whereNumber('id');
+        Route::middleware('akses:produk_ubah')->group(function () {
+            Route::post('/', [ProdukController::class, 'store']);
+            Route::put('{id}', [ProdukController::class, 'update'])->whereNumber('id');
+            Route::delete('{id}', [ProdukController::class, 'destroy'])->whereNumber('id');
+        });
+    });
+
     // ---- Menu utama yang belum dibangun: halaman 'Segera'
     foreach (config('permissions.menus') as $key => $menu) {
-        if ($key !== 'pengaturan') {
+        if (! in_array($key, ['pengaturan', 'produk'], true)) {
             Route::get($menu['path'], fn () => Inertia::render('Segera', ['title' => $menu['label']]))
                 ->middleware("akses:$key")->name($key);
         }

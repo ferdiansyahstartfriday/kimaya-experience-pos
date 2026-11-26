@@ -7,6 +7,7 @@ export const visit = (patch: Record<string, string | null>) => {
     const next: Record<string, string> = { ...Object.fromEntries(new URLSearchParams(window.location.search)) };
     delete next.page;
     delete next.vpage;
+    delete next.mpage;
     for (const [k, v] of Object.entries(patch)) v ? (next[k] = v) : delete next[k];
     router.get(window.location.pathname, next, { preserveState: true, replace: true });
 };
