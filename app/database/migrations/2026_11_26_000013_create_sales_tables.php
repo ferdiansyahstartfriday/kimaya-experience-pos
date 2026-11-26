@@ -9,37 +9,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Shift kas. open_user = user_id selama shift terbuka, NULL setelah ditutup; UNIQUE di kolom ini menjamin
-        // satu user hanya punya satu shift terbuka, bahkan bila dua tab menekan "Buka shift" bersamaan.
-        Schema::create('shifts', function (Blueprint $t) {
-            $t->id();
-            $t->foreignId('branch_id')->constrained('branches');
-            $t->foreignId('user_id')->constrained('users');
-            $t->unsignedBigInteger('open_user')->nullable()->unique();
-            $t->dateTime('opened_at');
-            $t->dateTime('closed_at')->nullable();
-            $t->unsignedBigInteger('opening_cash');
-            $t->unsignedBigInteger('expected_cash')->nullable();   // dibekukan saat tutup
-            $t->unsignedBigInteger('actual_cash')->nullable();
-            $t->text('note')->nullable();
-            $t->index(['branch_id', 'opened_at']);
-        });
-
-        Schema::create('cash_movements', function (Blueprint $t) {
-            $t->id();
-            $t->foreignId('shift_id')->constrained('shifts');
-            $t->enum('type', ['in', 'out']);
-            $t->unsignedBigInteger('amount');
-            $t->string('note');
-            $t->dateTime('created_at');
-        });
-
         // Transaksi tidak pernah dihapus, hanya void. Persen pajak/service dan mode harga disalin (snapshot).
         Schema::create('sales', function (Blueprint $t) {
             $t->id();
             $t->string('invoice_no', 30)->unique();                  // KE-SBY-261124-0042
             $t->foreignId('branch_id')->constrained('branches');
-            $t->foreignId('shift_id')->constrained('shifts');
             $t->foreignId('customer_id')->nullable()->constrained('customers');   // NULL = Umum (hanya produk)
             $t->foreignId('appointment_id')->nullable()->constrained('appointments');
             $t->foreignId('cashier_id')->constrained('users');
@@ -58,7 +32,6 @@ return new class extends Migration
             $t->timestamps();
             $t->index(['branch_id', 'sold_at']);
             $t->index('customer_id');
-            $t->index('shift_id');
         });
 
         Schema::create('sale_items', function (Blueprint $t) {
@@ -145,7 +118,5 @@ return new class extends Migration
         Schema::dropIfExists('sale_payments');
         Schema::dropIfExists('sale_items');
         Schema::dropIfExists('sales');
-        Schema::dropIfExists('cash_movements');
-        Schema::dropIfExists('shifts');
     }
 };

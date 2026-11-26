@@ -91,7 +91,7 @@ function AkunForm({ akun, branches, onClose }: { akun: Akun | null; branches: Pr
             <form onSubmit={simpan} className="space-y-3">
                 <Field label="Nama lengkap" error={errors.name}><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                 <Field label="Email" error={errors.email}><input type="email" className={inputCls} value={data.email} onChange={(e) => setData('email', e.target.value)} /></Field>
-                <Field label="Role" error={errors.role} hint="CS: kasir, agenda, shift di 1 cabang. Admin & Owner: semua cabang.">
+                <Field label="Role" error={errors.role} hint="CS: kasir dan agenda di 1 cabang. Admin & Owner: semua cabang.">
                     <div className="grid grid-cols-3 rounded-xl bg-[#F4F4F4] p-1">
                         {(['cs', 'admin', 'owner'] as const).map((r) => (
                             <button type="button" key={r} onClick={() => setData('role', r)} className={`rounded-lg py-2 text-[13px] font-semibold ${data.role === r ? 'bg-white text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{ROLE[r][0]}</button>

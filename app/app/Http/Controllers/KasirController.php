@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 // Kasir (hanya CS, selalu di cabangnya). Semua angka dihitung ulang oleh App\Support\Penjualan; controller ini hanya
-// memvalidasi bentuk kiriman, memanggil mesin, dan menyajikan katalog serta shift.
+// memvalidasi bentuk kiriman, memanggil mesin, dan menyajikan katalog.
 class KasirController extends Controller
 {
     public function index(Request $request)
@@ -38,7 +38,7 @@ class KasirController extends Controller
         $prefill = $this->prefill($request, $cabang);
 
         return Inertia::render('Kasir/Index', [
-            'cabang' => $b, 'shift' => $this->shiftAktif($u->id),
+            'cabang' => $b,
             'branches' => $u->role === 'cs' ? [] : DB::select('SELECT id, name FROM branches WHERE is_active = 1 ORDER BY name'),
             'layanan' => $layanan,
             'produk' => DB::select('SELECT p.id, p.name, p.sku, p.price, p.unit, COALESCE(ps.qty, 0) AS stok FROM products p LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = ? WHERE p.is_active = 1 AND p.is_sellable = 1 AND p.price IS NOT NULL ORDER BY p.name', [$cabang]),
@@ -65,7 +65,7 @@ class KasirController extends Controller
     public function bayar(Request $request)
     {
         $d = $this->bentuk($request, true);
-        $id = Penjualan::simpan($request->user(), $d);
+        $id = Penjualan::simpan($request->user(), $this->cabang($request->user()), $d);
 
         return redirect("/customer/faktur/$id");
     }
@@ -110,64 +110,22 @@ class KasirController extends Controller
         ]);
     }
 
-    // ---------------------------------------------------------------- shift
-
-    public function shift(Request $request)
-    {
-        $s = $this->shiftAktif($request->user()->id);
-        abort_unless($s, 404, 'Belum ada shift terbuka.');
-
-        return response()->json($s);
-    }
-
-    public function bukaShift(Request $request)
-    {
-        $u = $request->user();
-        $d = $request->validate(['opening_cash' => 'required|integer|min:0|max:1000000000', 'branch_id' => $u->role === 'cs' ? 'nullable' : 'required|integer|exists:branches,id']);
-        try {
-            // CS selalu di cabangnya; Admin memilih cabang saat membuka shift
-            DB::insert('INSERT INTO shifts (branch_id, user_id, open_user, opened_at, opening_cash) VALUES (?, ?, ?, ?, ?)', [$u->role === 'cs' ? $u->branch_id : $d['branch_id'], $u->id, $u->id, now()->toDateTimeString(), $d['opening_cash']]);
-        } catch (\Illuminate\Database\QueryException) {
-            throw ValidationException::withMessages(['opening_cash' => 'Shift sudah terbuka.']);   // UNIQUE open_user
-        }
-
-        return back();
-    }
-
-    public function catatKas(Request $request)
-    {
-        $d = $request->validate(['type' => 'required|in:in,out', 'amount' => 'required|integer|min:1|max:1000000000', 'note' => 'required|string|max:255']);
-        $s = DB::selectOne('SELECT id FROM shifts WHERE user_id = ? AND closed_at IS NULL', [$request->user()->id]);
-        abort_unless($s, 422, 'Buka shift dulu.');
-        DB::insert('INSERT INTO cash_movements (shift_id, type, amount, note, created_at) VALUES (?, ?, ?, ?, ?)', [$s->id, $d['type'], $d['amount'], trim($d['note']), now()->toDateTimeString()]);
-
-        return back();
-    }
-
-    public function tutupShift(Request $request)
-    {
-        $d = $request->validate(['actual_cash' => 'required|integer|min:0|max:1000000000', 'note' => 'nullable|string|max:500']);
-        DB::transaction(function () use ($request, $d) {
-            $s = DB::selectOne('SELECT id FROM shifts WHERE user_id = ? AND closed_at IS NULL FOR UPDATE', [$request->user()->id]);
-            abort_unless($s, 422, 'Tidak ada shift terbuka.');
-            $r = $this->ringkasShift((int) $s->id);
-            if ((int) $d['actual_cash'] !== $r['expected'] && trim((string) ($d['note'] ?? '')) === '') {
-                throw ValidationException::withMessages(['note' => 'Selisih kas wajib diberi catatan.']);
-            }
-            DB::update('UPDATE shifts SET closed_at = ?, open_user = NULL, expected_cash = ?, actual_cash = ?, note = ? WHERE id = ?', [now()->toDateTimeString(), $r['expected'], $d['actual_cash'], trim((string) ($d['note'] ?? '')) ?: null, $s->id]);
-        });
-
-        return redirect('/kasir');
-    }
-
     // ---------------------------------------------------------------- bagian dalam
 
-    // Cabang kerja = cabang shift yang sedang terbuka; tanpa shift CS memakai cabangnya, Admin 0 (belum memilih)
+    // Cabang kerja: CS selalu cabangnya; Admin memilih sendiri (tersimpan di sesi), 0 = belum memilih
     private function cabang(object $u): int
     {
-        $s = DB::selectOne('SELECT branch_id FROM shifts WHERE user_id = ? AND closed_at IS NULL', [$u->id]);
+        return (int) ($u->role === 'cs' ? $u->branch_id : session('kasir_cabang', 0));
+    }
 
-        return (int) ($s->branch_id ?? $u->branch_id ?? 0);
+    // Admin memilih atau berganti cabang kerja Kasir
+    public function pilihCabang(Request $request)
+    {
+        $d = $request->validate(['branch_id' => 'required|integer|exists:branches,id']);
+        abort_if($request->user()->role === 'cs', 403);
+        session(['kasir_cabang' => (int) $d['branch_id']]);
+
+        return back();
     }
 
     // Bentuk kiriman keranjang. Isi dan aturan bisnis diperiksa Penjualan; di sini hanya tipe datanya.
@@ -201,35 +159,6 @@ class KasirController extends Controller
         ], $r['lines']);
 
         return $r;
-    }
-
-    private function shiftAktif(int $userId): ?array
-    {
-        $s = DB::selectOne('SELECT id, opened_at, opening_cash FROM shifts WHERE user_id = ? AND closed_at IS NULL', [$userId]);
-
-        return $s ? ['id' => $s->id, 'opened_at' => $s->opened_at, ...$this->ringkasShift((int) $s->id)] : null;
-    }
-
-    // Uang seharusnya = modal awal + penjualan tunai + kas masuk - kas keluar. Penjualan void tidak dihitung.
-    private function ringkasShift(int $id): array
-    {
-        $s = DB::selectOne('SELECT opening_cash, branch_id FROM shifts WHERE id = ?', [$id]);
-        $tunai = DB::selectOne("SELECT COUNT(DISTINCT sp.sale_id) AS n, CAST(COALESCE(SUM(sp.amount), 0) AS SIGNED) AS total FROM sale_payments sp JOIN sales sa ON sa.id = sp.sale_id JOIN payment_methods m ON m.id = sp.payment_method_id
-            WHERE sa.shift_id = ? AND sa.status = 'completed' AND m.type = 'cash'", [$id]);
-        $kas = DB::select('SELECT type, amount, note, created_at FROM cash_movements WHERE shift_id = ? ORDER BY id', [$id]);
-        $masuk = array_sum(array_map(fn ($k) => $k->type === 'in' ? $k->amount : 0, $kas));
-        $keluar = array_sum(array_map(fn ($k) => $k->type === 'out' ? $k->amount : 0, $kas));
-
-        // agenda hadir yang belum dibayar di cabang ini hari ini: peringatan saat tutup shift
-        [$dari, $sampai] = Jadwal::rentang(Jadwal::hariIni());
-        $belum = DB::select("SELECT c.name AS customer, CAST(SUM(COALESCE(p.price, v.base_price)) AS SIGNED) AS total FROM appointments a JOIN customers c ON c.id = a.customer_id
-            JOIN appointment_items i ON i.appointment_id = a.id JOIN service_variants v ON v.id = i.variant_id LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = a.branch_id
-            WHERE a.branch_id = ? AND a.start_at >= ? AND a.start_at < ? AND a.status IN ('arrived', 'in_progress') GROUP BY a.id, c.name", [$s->branch_id, $dari, $sampai]);
-
-        return [
-            'opening' => (int) $s->opening_cash, 'cash_sales' => (int) $tunai->total, 'cash_count' => (int) $tunai->n, 'cash_in' => (int) $masuk, 'cash_out' => (int) $keluar,
-            'expected' => (int) $s->opening_cash + (int) $tunai->total + $masuk - $keluar, 'movements' => $kas, 'unpaid' => $belum,
-        ];
     }
 
     // Agenda yang dibayar (?agenda=) atau customer terpilih (?customer=) mengisi keranjang saat Kasir dibuka

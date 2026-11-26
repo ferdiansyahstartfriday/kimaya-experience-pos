@@ -81,17 +81,11 @@ class Penjualan
         ];
     }
 
-    // Menyimpan transaksi. Semua dalam satu transaksi DB; shift dan customer dikunci supaya dua kasir tidak saling menimpa.
+    // Menyimpan transaksi di $cabang. Semua dalam satu transaksi DB; customer dikunci supaya dua kasir tidak saling menimpa.
     // $in: customer_id, appointment_id, items, trx, payments, note. Mengembalikan id penjualan.
-    public static function simpan(User $user, array $in): int
+    public static function simpan(User $user, int $cabang, array $in): int
     {
-        return DB::transaction(function () use ($user, $in) {
-            // cabang transaksi = cabang shift yang sedang dibuka (CS: cabangnya, Admin: yang dipilih saat buka shift)
-            $shift = DB::selectOne('SELECT id, branch_id FROM shifts WHERE user_id = ? AND closed_at IS NULL FOR UPDATE', [$user->id]);
-            if (! $shift) {
-                throw ValidationException::withMessages(['shift' => 'Buka shift dulu sebelum menyimpan transaksi.']);
-            }
-            $cabang = (int) $shift->branch_id;
+        return DB::transaction(function () use ($user, $cabang, $in) {
             $custId = $in['customer_id'] ?? null;
             if ($custId) {
                 DB::selectOne('SELECT id FROM customers WHERE id = ? FOR UPDATE', [$custId]);
@@ -116,9 +110,9 @@ class Penjualan
 
             $b = DB::selectOne('SELECT code FROM branches WHERE id = ?', [$cabang]);
             $invoice = Nomor::buat('KE-'.$b->code.'-'.now(Jadwal::TZ)->format('ymd'));
-            DB::insert('INSERT INTO sales (invoice_no, branch_id, shift_id, customer_id, appointment_id, cashier_id, subtotal, discount_total, service_percent, service_total, tax_percent, tax_total, price_mode, grand_total, status, refund_status, note, sold_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'completed\', \'none\', ?, ?, NOW(), NOW())', [
-                $invoice, $cabang, $shift->id, $custId, $agenda->id ?? null, $user->id, $r['subtotal'], $r['discount_total'], $r['service_percent'], $r['service_total'],
+            DB::insert('INSERT INTO sales (invoice_no, branch_id, customer_id, appointment_id, cashier_id, subtotal, discount_total, service_percent, service_total, tax_percent, tax_total, price_mode, grand_total, status, refund_status, note, sold_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'completed\', \'none\', ?, ?, NOW(), NOW())', [
+                $invoice, $cabang, $custId, $agenda->id ?? null, $user->id, $r['subtotal'], $r['discount_total'], $r['service_percent'], $r['service_total'],
                 $r['tax_percent'], $r['tax_total'], $r['price_mode'], $r['grand_total'], trim((string) ($in['note'] ?? '')) ?: null, now()->toDateTimeString(),
             ]);
             $sale = (int) DB::getPdo()->lastInsertId();

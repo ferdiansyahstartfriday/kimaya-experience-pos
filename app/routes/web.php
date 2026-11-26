@@ -129,10 +129,7 @@ Route::middleware('auth')->group(function () {
         Route::post('bayar', [KasirController::class, 'bayar']);
         Route::post('bayar-nanti', [KasirController::class, 'bayarNanti']);
         Route::get('customer/{id}', [KasirController::class, 'customer'])->whereNumber('id');
-        Route::get('shift', [KasirController::class, 'shift']);
-        Route::post('shift', [KasirController::class, 'bukaShift']);
-        Route::post('shift/kas', [KasirController::class, 'catatKas']);
-        Route::post('shift/tutup', [KasirController::class, 'tutupShift']);
+        Route::post('cabang', [KasirController::class, 'pilihCabang']);
     });
 
     // ---- Produk: lihat = CS + Admin + Owner; restock = CS (cabangnya) + Admin; kelola produk = Admin

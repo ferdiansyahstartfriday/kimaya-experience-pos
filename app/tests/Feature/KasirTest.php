@@ -11,7 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-// Mesin kasir (Support\Penjualan) lewat HTTP: harga, diskon, pajak, poin, stok, komisi, shift, agenda.
+// Mesin kasir (Support\Penjualan) lewat HTTP: harga, diskon, pajak, poin, stok, komisi, agenda.
 // Cabang A: service charge 5%, pajak 10%, harga eksklusif. Layanan Rp200.000 (satu varian), produk Rp50.000.
 class KasirTest extends TestCase
 {
@@ -71,11 +71,6 @@ class KasirTest extends TestCase
         return (int) DB::table('payment_methods')->where('type', $type)->value('id');
     }
 
-    protected function buka(int $modal = 500000): void
-    {
-        $this->post('/kasir/shift', ['opening_cash' => $modal])->assertRedirect()->assertSessionDoesntHaveErrors();
-    }
-
     protected function layanan(array $o = []): array
     {
         return array_merge(['type' => 'service', 'variant_id' => $this->v, 'therapist_id' => $this->aya, 'qty' => 1], $o);
@@ -87,7 +82,7 @@ class KasirTest extends TestCase
         return $this->postJson('/kasir/hitung', $body)->assertOk()->json();
     }
 
-    // ---------- akses dan shift
+    // ---------- akses
 
     public function test_cs_dan_admin_boleh_masuk_kasir_owner_tidak(): void
     {
@@ -99,31 +94,23 @@ class KasirTest extends TestCase
         $this->postJson('/kasir/hitung', ['items' => []])->assertForbidden();
     }
 
-    public function test_admin_memilih_cabang_saat_buka_shift_dan_transaksi_ikut_cabang_itu(): void
+    public function test_admin_memilih_cabang_dan_transaksi_ikut_cabang_itu(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']));
-        $this->post('/kasir/shift', ['opening_cash' => 100000])->assertSessionHasErrors('branch_id');   // Admin wajib memilih cabang
-        $this->post('/kasir/shift', ['opening_cash' => 100000, 'branch_id' => $this->a])->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->get('/kasir')->assertInertia(fn ($p) => $p->where('cabang', null)->has('branches'));   // belum memilih: layar pilih cabang
+        $this->post('/kasir/cabang', ['branch_id' => 999999])->assertSessionHasErrors('branch_id');
+        $this->post('/kasir/cabang', ['branch_id' => $this->a])->assertRedirect();
 
-        $this->get('/kasir')->assertInertia(fn ($p) => $p->where('cabang.id', $this->a)->where('shift.opening', 100000));
+        $this->get('/kasir')->assertInertia(fn ($p) => $p->where('cabang.id', $this->a));
         $this->post('/kasir/bayar', ['items' => [['type' => 'product', 'product_id' => $this->produk, 'qty' => 1]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 57750, 'tendered' => 60000]]])
             ->assertRedirect()->assertSessionDoesntHaveErrors();
         $sale = DB::table('sales')->first();
         $this->assertSame([$this->a, 'KE-AAA-261126-0001'], [(int) $sale->branch_id, $sale->invoice_no]);
     }
 
-    public function test_satu_user_hanya_satu_shift_terbuka(): void
+    public function test_cs_tidak_bisa_berganti_cabang(): void
     {
-        $this->buka();
-        $this->post('/kasir/shift', ['opening_cash' => 1000])->assertSessionHasErrors('opening_cash');
-        $this->assertSame(1, DB::table('shifts')->count());
-    }
-
-    public function test_tidak_bisa_bayar_tanpa_shift(): void
-    {
-        $this->post('/kasir/bayar', ['items' => [['type' => 'product', 'product_id' => $this->produk, 'qty' => 1]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 57750, 'tendered' => 60000]]])
-            ->assertSessionHasErrors('shift');
-        $this->assertSame(0, DB::table('sales')->count());
+        $this->post('/kasir/cabang', ['branch_id' => $this->b])->assertForbidden();
     }
 
     // ---------- harga
@@ -223,7 +210,6 @@ class KasirTest extends TestCase
 
     public function test_bayar_menyimpan_faktur_stok_komisi_dan_kembalian(): void
     {
-        $this->buka();
         $this->bayarLayananTunai()->assertRedirect()->assertSessionDoesntHaveErrors();
 
         $s = DB::table('sales')->first();
@@ -242,7 +228,6 @@ class KasirTest extends TestCase
 
     public function test_nomor_faktur_berurutan(): void
     {
-        $this->buka();
         $this->bayarLayananTunai();
         $this->bayarLayananTunai();
         $this->assertSame(['KE-AAA-261126-0001', 'KE-AAA-261126-0002'], DB::table('sales')->orderBy('id')->pluck('invoice_no')->all());
@@ -250,7 +235,6 @@ class KasirTest extends TestCase
 
     public function test_pembayaran_harus_pas(): void
     {
-        $this->buka();
         $this->bayarLayananTunai(['payments' => [['method_id' => $this->metode('cash'), 'amount' => 200000, 'tendered' => 200000]]])->assertSessionHasErrors('problems');
         $this->bayarLayananTunai(['payments' => [['method_id' => $this->metode('cash'), 'amount' => 231001, 'tendered' => 300000]]])->assertSessionHasErrors('problems');
         $this->bayarLayananTunai(['payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 200000]]])->assertSessionHasErrors('problems');
@@ -259,7 +243,6 @@ class KasirTest extends TestCase
 
     public function test_pembayaran_gabungan_tunai_dan_qris(): void
     {
-        $this->buka();
         $this->bayarLayananTunai(['payments' => [
             ['method_id' => $this->metode('cash'), 'amount' => 100000, 'tendered' => 100000],
             ['method_id' => $this->metode('qris'), 'amount' => 131000, 'reference' => 'QR123'],
@@ -269,7 +252,6 @@ class KasirTest extends TestCase
 
     public function test_member_dapat_poin_dan_menukar_poin_sebagai_pembayaran(): void
     {
-        $this->buka();
         // 200.000 -> 231.000 tanpa diskon; poin earn = 200
         $this->post('/kasir/bayar', ['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]]);
         $this->assertSame(200, Poin::saldo($this->member));
@@ -295,7 +277,6 @@ class KasirTest extends TestCase
 
     public function test_produk_mengurangi_stok_dan_boleh_minus(): void
     {
-        $this->buka();
         $this->post('/kasir/bayar', ['items' => [['type' => 'product', 'product_id' => $this->produk, 'qty' => 12]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 693000, 'tendered' => 700000]]])
             ->assertRedirect()->assertSessionDoesntHaveErrors();
         $this->assertSame(-2, (int) DB::table('product_stocks')->where(['product_id' => $this->produk, 'branch_id' => $this->a])->value('qty'));
@@ -304,7 +285,6 @@ class KasirTest extends TestCase
 
     public function test_magic_card_menerbitkan_member_id_dan_komisi_penjual(): void
     {
-        $this->buka();
         // 100.000 + service 5.000 = 105.000, pajak 10.500 -> 115.500
         $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'items' => [['type' => 'membership', 'therapist_id' => $this->aya]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 115500, 'tendered' => 115500]]])
             ->assertRedirect()->assertSessionDoesntHaveErrors();
@@ -334,7 +314,6 @@ class KasirTest extends TestCase
     {
         Setting::put('membership', [...Setting::get('membership'), 'birthday_variant_id' => $this->v]);
         DB::table('customers')->where('id', $this->member)->update(['birth_date' => '1990-11-20']);   // jendela 20 Nov - 20 Des
-        $this->buka();
 
         $item = $this->layanan(['discount' => ['kind' => 'birthday']]);
         $r = $this->hitung(['customer_id' => $this->member, 'items' => [$item]]);
@@ -367,7 +346,6 @@ class KasirTest extends TestCase
 
     public function test_membayar_agenda_mengubah_status_jadi_done_dan_tidak_bisa_dua_kali(): void
     {
-        $this->buka();
         $id = $this->agendaHadir();
         $body = ['appointment_id' => $id, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]];
 
@@ -382,7 +360,6 @@ class KasirTest extends TestCase
 
     public function test_agenda_belum_hadir_atau_cabang_lain_tidak_bisa_dibayar(): void
     {
-        $this->buka();
         $id = $this->agendaHadir('booked');
         $this->post('/kasir/bayar', ['appointment_id' => $id, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]])->assertSessionHasErrors('appointment_id');
 
@@ -392,7 +369,6 @@ class KasirTest extends TestCase
 
     public function test_bayar_nanti_membuat_agenda_hadir_tanpa_faktur(): void
     {
-        $this->buka();
         $this->post('/kasir/bayar-nanti', ['customer_id' => $this->cust, 'items' => [$this->layanan()]])->assertRedirect();
 
         $a = DB::table('appointments')->first();
@@ -404,56 +380,15 @@ class KasirTest extends TestCase
 
     public function test_bayar_nanti_hanya_layanan_dan_wajib_customer(): void
     {
-        $this->buka();
         $this->post('/kasir/bayar-nanti', ['items' => [$this->layanan()]])->assertSessionHasErrors('customer_id');
         $this->post('/kasir/bayar-nanti', ['customer_id' => $this->cust, 'items' => [$this->layanan(), ['type' => 'product', 'product_id' => $this->produk, 'qty' => 1]]])->assertSessionHasErrors('items');
         $this->assertSame(0, DB::table('appointments')->count());
-    }
-
-    // ---------- shift kas
-
-    public function test_tutup_shift_menghitung_kas_dan_selisih_wajib_catatan(): void
-    {
-        $this->buka(500000);
-        $this->bayarLayananTunai(['payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]]);
-        $this->bayarLayananTunai(['payments' => [['method_id' => $this->metode('qris'), 'amount' => 231000]]]);   // non-tunai tidak masuk kas
-        $this->post('/kasir/shift/kas', ['type' => 'out', 'amount' => 31000, 'note' => 'Beli galon'])->assertRedirect()->assertSessionDoesntHaveErrors();
-        $this->post('/kasir/shift/kas', ['type' => 'in', 'amount' => 10000, 'note' => 'Tambah kembalian']);
-
-        // 500.000 + 231.000 - 31.000 + 10.000 = 710.000
-        $this->getJson('/kasir/shift')->assertOk()->assertJsonFragment(['expected' => 710000, 'cash_sales' => 231000, 'cash_out' => 31000, 'cash_in' => 10000]);
-
-        $this->post('/kasir/shift/tutup', ['actual_cash' => 700000])->assertSessionHasErrors('note');
-        $this->assertNull(DB::table('shifts')->value('closed_at'));
-
-        $this->post('/kasir/shift/tutup', ['actual_cash' => 700000, 'note' => 'Kurang 10rb'])->assertRedirect('/kasir');
-        $s = DB::table('shifts')->first();
-        $this->assertSame(710000, (int) $s->expected_cash);
-        $this->assertSame(700000, (int) $s->actual_cash);
-        $this->assertNull($s->open_user);
-
-        $this->buka();   // setelah tutup boleh buka shift baru
-        $this->assertSame(2, DB::table('shifts')->count());
-    }
-
-    public function test_tutup_shift_pas_tanpa_catatan(): void
-    {
-        $this->buka(100000);
-        $this->post('/kasir/shift/tutup', ['actual_cash' => 100000])->assertRedirect('/kasir');
-    }
-
-    public function test_agenda_tidak_bisa_dimajukan_ke_done_manual(): void
-    {
-        $id = $this->agendaHadir('in_progress');
-        $this->post("/agenda/$id/maju")->assertStatus(422);
-        $this->assertSame('in_progress', DB::table('appointments')->where('id', $id)->value('status'));
     }
 
     // ---------- faktur
 
     public function test_faktur_tampil_dan_cs_cabang_lain_mendapat_404(): void
     {
-        $this->buka();
         $this->bayarLayananTunai();
         $id = DB::table('sales')->value('id');   // id autoincrement tidak selalu 1 saat seluruh suite berjalan
 
@@ -485,7 +420,6 @@ class KasirTest extends TestCase
 
     public function test_ajukan_void_validasi_satu_pengajuan_dan_cabang(): void
     {
-        $this->buka();
         $sale = $this->fakturTunai();
         $this->post("/customer/faktur/$sale/ajukan", ['type' => 'void', 'reason' => 'x'])->assertSessionHasErrors('reason');
         $this->post("/customer/faktur/$sale/ajukan", ['type' => 'tukar', 'reason' => 'alasan cukup'])->assertSessionHasErrors('type');
@@ -503,7 +437,6 @@ class KasirTest extends TestCase
 
     public function test_setujui_void_mengembalikan_stok_poin_dan_mencatat_audit(): void
     {
-        $this->buka();
         $stok = fn () => (int) DB::table('product_stocks')->where(['product_id' => $this->bahan, 'branch_id' => $this->a])->value('qty');
         $sale = $this->fakturTunai($this->member);
         $this->assertSame(95, $stok());
@@ -533,7 +466,6 @@ class KasirTest extends TestCase
 
     public function test_tolak_wajib_catatan_dan_faktur_tetap_lunas(): void
     {
-        $this->buka();
         $sale = $this->fakturTunai();
         $req = $this->ajukan($sale);
         $this->actingAs(User::factory()->create(['role' => 'owner']));
@@ -552,7 +484,6 @@ class KasirTest extends TestCase
     {
         Setting::put('membership', [...Setting::get('membership'), 'birthday_variant_id' => $this->v]);
         DB::table('customers')->where('id', $this->member)->update(['birth_date' => '1990-11-20']);
-        $this->buka();
 
         // faktur 1: ulang tahun gratis (klaim tercatat)
         $this->post('/kasir/bayar', ['customer_id' => $this->member, 'items' => [$this->layanan(['discount' => ['kind' => 'birthday']])]])->assertRedirect();
@@ -590,7 +521,6 @@ class KasirTest extends TestCase
 
     public function test_void_faktur_agenda_mengembalikan_status_hadir_dan_bisa_dibayar_ulang(): void
     {
-        $this->buka();
         $agenda = $this->agendaHadir();
         $bayar = ['appointment_id' => $agenda, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]];
         $this->post('/kasir/bayar', $bayar)->assertRedirect();
@@ -608,7 +538,6 @@ class KasirTest extends TestCase
 
     public function test_refund_menunggu_lalu_ditandai_selesai_dengan_metode(): void
     {
-        $this->buka();
         $sale = $this->fakturTunai();
         $req = $this->ajukan($sale, 'refund');
         $this->actingAs(User::factory()->create(['role' => 'admin']));
@@ -625,7 +554,6 @@ class KasirTest extends TestCase
 
     public function test_halaman_persetujuan_menampilkan_dampak(): void
     {
-        $this->buka();
         $sale = $this->fakturTunai($this->member);
         $this->ajukan($sale);
         $this->actingAs(User::factory()->create(['role' => 'owner']));

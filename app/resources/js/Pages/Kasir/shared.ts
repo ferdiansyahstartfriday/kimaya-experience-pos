@@ -6,8 +6,6 @@ export type Layanan = { id: number; name: string; kategori: string; variants: Va
 export type Produk = { id: number; name: string; sku: string; price: number; unit: string; stok: number };
 export type Metode = { id: number; name: string; type: 'cash' | 'qris' | 'edc' | 'transfer' | 'point' };
 export type Diskon = { id: number; name: string; type: 'percent' | 'nominal'; value: number };
-export type Kas = { type: 'in' | 'out'; amount: number; note: string; created_at: string };
-export type Shift = { id: number; opened_at: string; opening: number; cash_sales: number; cash_count: number; cash_in: number; cash_out: number; expected: number; movements: Kas[]; unpaid: { customer: string; total: number }[] };
 export type Cust = { id: number; name: string; phone: string | null; memberId: string | null; points: number; lengkap: boolean; birthday: { variantId: number; treatment: string | null; until: string; claimed: boolean } | null };
 
 // Diskon satu baris (atau transaksi) persis seperti yang dikirim ke server
@@ -25,9 +23,9 @@ export type Hasil = {
 };
 
 export type Props = {
-    cabang: { id: number; code: string; name: string } | null;   // null = Admin belum membuka shift (belum memilih cabang)
+    cabang: { id: number; code: string; name: string } | null;   // null = Admin belum memilih cabang
     branches: { id: number; name: string }[];   // pilihan cabang untuk Admin; kosong untuk CS
-    shift: Shift | null; layanan: Layanan[]; produk: Produk[]; terapis: { id: number; name: string }[]; metode: Metode[]; diskon: Diskon[];
+    layanan: Layanan[]; produk: Produk[]; terapis: { id: number; name: string }[]; metode: Metode[]; diskon: Diskon[];
     member: { price: number; percent: number; birthdayVariant: number | null; varian: number[] };
     poin: { enabled: boolean; redeem_step: number; redeem_value: number };
     prefill: { customer_id: number; appointment_id: number | null; items: { variant_id: number; therapist_id: number; options: { group_id: number; product_id: number }[] }[] } | null;

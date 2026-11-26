@@ -1,19 +1,17 @@
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { Badge, Btn, Icon, inputCls } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { hpTampil, num, rp, tglLokal } from '@/lib/format';
-import type { SharedProps } from '@/types';
-import { BukaShift, PilihLayanan, TutupShift } from './Modals';
-import { digit, jamWib, pesanPertama, postJson, uang, type Bayar, type Cust, type Disc, type Hasil, type Layanan, type Line, type Metode, type Props, type Varian } from './shared';
+import { PilihCabang, PilihLayanan } from './Modals';
+import { digit, pesanPertama, postJson, uang, type Bayar, type Cust, type Disc, type Hasil, type Layanan, type Line, type Metode, type Props, type Varian } from './shared';
 
 const key = () => Math.random().toString(36).slice(2);
 const sel = 'h-10 w-full rounded-xl border border-[#E4E4E4] bg-white px-3 text-[13px] outline-none focus:border-pri';
 const hariIni = () => new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Kasir(props: Props) {
-    const { cabang, branches, shift, layanan, produk, terapis, metode, diskon, member, poin, prefill } = props;
-    const { auth } = usePage<SharedProps>().props;
+    const { cabang, branches, layanan, produk, terapis, metode, diskon, member, poin, prefill } = props;
 
     const [tab, setTab] = useState<'layanan' | 'produk' | 'magic'>('layanan');
     const [kat, setKat] = useState('');
@@ -27,7 +25,6 @@ export default function Kasir(props: Props) {
     const [galat, setGalat] = useState('');
     const [proses, setProses] = useState(false);
     const [pilih, setPilih] = useState<Layanan | null>(null);
-    const [tutup, setTutup] = useState(false);
     const [toast, setToast] = useState('');
     const [cari, setCari] = useState('');
     const [hasilCari, setHasilCari] = useState<{ id: number; name: string; phone: string | null; member_id: string | null }[]>([]);
@@ -163,7 +160,7 @@ export default function Kasir(props: Props) {
         <AppLayout
             title="Kasir"
             subtitle={`${cabang?.name ?? 'Pilih cabang'} · ${hariIni()}`}
-            action={shift && <button onClick={() => setTutup(true)} className="flex h-12 items-center gap-2 rounded-full bg-[#E3F6EC] px-5 text-[14px] text-[#2EAE74]"><span className="size-2 rounded-full bg-[#2EAE74]" />Shift aktif sejak {jamWib(shift.opened_at)}</button>}
+            action={branches.length > 0 && cabang && <select value={cabang.id} onChange={(e) => router.post('/kasir/cabang', { branch_id: Number(e.target.value) }, { onSuccess: () => window.location.reload() })} className="h-12 rounded-full bg-white px-5 text-[14px] outline-none">{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
         >
             <div className="grid grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
                 {/* ---------- katalog */}
@@ -330,8 +327,7 @@ export default function Kasir(props: Props) {
             </div>
 
             {pilih && <PilihLayanan layanan={pilih} onClose={() => setPilih(null)} onTambah={(v, o) => { tambahLayanan(pilih, v, o); setPilih(null); }} />}
-            {!shift && <BukaShift cabang={cabang?.name ?? ''} branches={branches} />}
-            {shift && tutup && <TutupShift shift={shift} kasir={auth.user!.name} cabang={cabang?.name ?? ''} onClose={() => setTutup(false)} />}
+            {!cabang && <PilihCabang branches={branches} />}
             {toast && <div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#2EAE74] px-6 py-3 text-[14px] text-white shadow-lg">{toast}</div>}
         </AppLayout>
     );
