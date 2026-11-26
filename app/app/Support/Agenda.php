@@ -79,10 +79,9 @@ class Agenda
 
     // "Bayar nanti" di kasir: walk-in yang langsung hadir, layanan dicatat sebagai agenda berstatus arrived TANPA faktur.
     // Mulai = sekarang (dibulatkan ke menit); bentrok terapis tetap memblokir. $items: variant_id, therapist_id, options[]. Mengembalikan id agenda.
-    public static function walkIn(User $user, int $customer, array $items): int
+    public static function walkIn(User $user, int $cabang, int $customer, array $items): int
     {
-        return DB::transaction(function () use ($user, $customer, $items) {
-            $cabang = (int) $user->branch_id;
+        return DB::transaction(function () use ($user, $cabang, $customer, $items) {
             Jadwal::kunci(array_column($items, 'therapist_id'));
             $rows = self::susun($cabang, now()->startOfMinute()->toDateTimeString(), $items);
             self::tolakSibuk($rows);

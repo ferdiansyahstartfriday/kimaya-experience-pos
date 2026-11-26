@@ -20,7 +20,7 @@ class KasirController extends Controller
     public function index(Request $request)
     {
         $u = $request->user();
-        $cabang = (int) $u->branch_id;
+        $cabang = $this->cabang($u);
         $b = DB::selectOne('SELECT id, code, name, tax_enabled, tax_percent, service_enabled, service_percent, price_mode FROM branches WHERE id = ?', [$cabang]);
 
         $grup = collect(DB::select('SELECT g.id, g.service_id, g.name, p.id AS pid, p.name AS pname, p.unit, COALESCE(ps.qty, 0) AS stok FROM service_option_groups g JOIN service_option_products op ON op.group_id = g.id JOIN products p ON p.id = op.product_id LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = ? ORDER BY g.name, p.name', [$cabang]))->groupBy('service_id');
@@ -39,6 +39,7 @@ class KasirController extends Controller
 
         return Inertia::render('Kasir/Index', [
             'cabang' => $b, 'shift' => $this->shiftAktif($u->id),
+            'branches' => $u->role === 'cs' ? [] : DB::select('SELECT id, name FROM branches WHERE is_active = 1 ORDER BY name'),
             'layanan' => $layanan,
             'produk' => DB::select('SELECT p.id, p.name, p.sku, p.price, p.unit, COALESCE(ps.qty, 0) AS stok FROM products p LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = ? WHERE p.is_active = 1 AND p.is_sellable = 1 AND p.price IS NOT NULL ORDER BY p.name', [$cabang]),
             'terapis' => DB::select('SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 ORDER BY name', [$cabang]),
@@ -58,7 +59,7 @@ class KasirController extends Controller
     {
         $d = $this->bentuk($request);
 
-        return $this->hasil(Penjualan::hitung((int) $request->user()->branch_id, $d['customer_id'], $d['items'], $d['trx'], $d['payments']));
+        return $this->hasil(Penjualan::hitung($this->cabang($request->user()), $d['customer_id'], $d['items'], $d['trx'], $d['payments']));
     }
 
     public function bayar(Request $request)
@@ -85,7 +86,7 @@ class KasirController extends Controller
                 throw ValidationException::withMessages(["items.$n.therapist_id" => 'Pilih terapis untuk setiap layanan.']);
             }
         }
-        $id = Agenda::walkIn($request->user(), $d['customer_id'], $items);
+        $id = Agenda::walkIn($request->user(), $this->cabang($request->user()), $d['customer_id'], $items);
 
         return redirect("/agenda?buka=$id");
     }
@@ -121,10 +122,11 @@ class KasirController extends Controller
 
     public function bukaShift(Request $request)
     {
-        $d = $request->validate(['opening_cash' => 'required|integer|min:0|max:1000000000']);
         $u = $request->user();
+        $d = $request->validate(['opening_cash' => 'required|integer|min:0|max:1000000000', 'branch_id' => $u->role === 'cs' ? 'nullable' : 'required|integer|exists:branches,id']);
         try {
-            DB::insert('INSERT INTO shifts (branch_id, user_id, open_user, opened_at, opening_cash) VALUES (?, ?, ?, ?, ?)', [$u->branch_id, $u->id, $u->id, now()->toDateTimeString(), $d['opening_cash']]);
+            // CS selalu di cabangnya; Admin memilih cabang saat membuka shift
+            DB::insert('INSERT INTO shifts (branch_id, user_id, open_user, opened_at, opening_cash) VALUES (?, ?, ?, ?, ?)', [$u->role === 'cs' ? $u->branch_id : $d['branch_id'], $u->id, $u->id, now()->toDateTimeString(), $d['opening_cash']]);
         } catch (\Illuminate\Database\QueryException) {
             throw ValidationException::withMessages(['opening_cash' => 'Shift sudah terbuka.']);   // UNIQUE open_user
         }
@@ -159,6 +161,14 @@ class KasirController extends Controller
     }
 
     // ---------------------------------------------------------------- bagian dalam
+
+    // Cabang kerja = cabang shift yang sedang terbuka; tanpa shift CS memakai cabangnya, Admin 0 (belum memilih)
+    private function cabang(object $u): int
+    {
+        $s = DB::selectOne('SELECT branch_id FROM shifts WHERE user_id = ? AND closed_at IS NULL', [$u->id]);
+
+        return (int) ($s->branch_id ?? $u->branch_id ?? 0);
+    }
 
     // Bentuk kiriman keranjang. Isi dan aturan bisnis diperiksa Penjualan; di sini hanya tipe datanya.
     private function bentuk(Request $request, bool $simpan = false): array

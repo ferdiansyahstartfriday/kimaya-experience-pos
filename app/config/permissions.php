@@ -5,7 +5,7 @@
 return [
     'menus' => [
         'beranda'    => ['label' => 'Beranda',    'path' => '/',           'roles' => ['cs', 'admin', 'owner']],
-        'kasir'      => ['label' => 'Kasir',      'path' => '/kasir',      'roles' => ['cs']],
+        'kasir'      => ['label' => 'Kasir',      'path' => '/kasir',      'roles' => ['cs', 'admin']],
         'agenda'     => ['label' => 'Agenda',     'path' => '/agenda',     'roles' => ['cs', 'admin', 'owner']],
         'voucher'    => ['label' => 'Voucher',    'path' => '/voucher',    'roles' => ['cs', 'admin', 'owner']],
         'produk'     => ['label' => 'Produk',     'path' => '/produk',     'roles' => ['cs', 'admin', 'owner']],

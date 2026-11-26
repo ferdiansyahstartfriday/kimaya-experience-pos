@@ -86,11 +86,12 @@ class Penjualan
     public static function simpan(User $user, array $in): int
     {
         return DB::transaction(function () use ($user, $in) {
-            $cabang = (int) $user->branch_id;
-            $shift = DB::selectOne('SELECT id FROM shifts WHERE user_id = ? AND closed_at IS NULL FOR UPDATE', [$user->id]);
+            // cabang transaksi = cabang shift yang sedang dibuka (CS: cabangnya, Admin: yang dipilih saat buka shift)
+            $shift = DB::selectOne('SELECT id, branch_id FROM shifts WHERE user_id = ? AND closed_at IS NULL FOR UPDATE', [$user->id]);
             if (! $shift) {
                 throw ValidationException::withMessages(['shift' => 'Buka shift dulu sebelum menyimpan transaksi.']);
             }
+            $cabang = (int) $shift->branch_id;
             $custId = $in['customer_id'] ?? null;
             if ($custId) {
                 DB::selectOne('SELECT id FROM customers WHERE id = ? FOR UPDATE', [$custId]);

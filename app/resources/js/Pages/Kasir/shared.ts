@@ -25,7 +25,8 @@ export type Hasil = {
 };
 
 export type Props = {
-    cabang: { id: number; code: string; name: string };
+    cabang: { id: number; code: string; name: string } | null;   // null = Admin belum membuka shift (belum memilih cabang)
+    branches: { id: number; name: string }[];   // pilihan cabang untuk Admin; kosong untuk CS
     shift: Shift | null; layanan: Layanan[]; produk: Produk[]; terapis: { id: number; name: string }[]; metode: Metode[]; diskon: Diskon[];
     member: { price: number; percent: number; birthdayVariant: number | null; varian: number[] };
     poin: { enabled: boolean; redeem_step: number; redeem_value: number };

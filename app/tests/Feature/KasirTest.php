@@ -89,12 +89,27 @@ class KasirTest extends TestCase
 
     // ---------- akses dan shift
 
-    public function test_hanya_cs_yang_boleh_masuk_kasir(): void
+    public function test_cs_dan_admin_boleh_masuk_kasir_owner_tidak(): void
     {
         $this->get('/kasir')->assertOk();
         $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->get('/kasir')->assertOk();
+        $this->actingAs(User::factory()->create(['role' => 'owner']));
         $this->get('/kasir')->assertForbidden();
         $this->postJson('/kasir/hitung', ['items' => []])->assertForbidden();
+    }
+
+    public function test_admin_memilih_cabang_saat_buka_shift_dan_transaksi_ikut_cabang_itu(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->post('/kasir/shift', ['opening_cash' => 100000])->assertSessionHasErrors('branch_id');   // Admin wajib memilih cabang
+        $this->post('/kasir/shift', ['opening_cash' => 100000, 'branch_id' => $this->a])->assertRedirect()->assertSessionDoesntHaveErrors();
+
+        $this->get('/kasir')->assertInertia(fn ($p) => $p->where('cabang.id', $this->a)->where('shift.opening', 100000));
+        $this->post('/kasir/bayar', ['items' => [['type' => 'product', 'product_id' => $this->produk, 'qty' => 1]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 57750, 'tendered' => 60000]]])
+            ->assertRedirect()->assertSessionDoesntHaveErrors();
+        $sale = DB::table('sales')->first();
+        $this->assertSame([$this->a, 'KE-AAA-261126-0001'], [(int) $sale->branch_id, $sale->invoice_no]);
     }
 
     public function test_satu_user_hanya_satu_shift_terbuka(): void

@@ -12,7 +12,7 @@ const sel = 'h-10 w-full rounded-xl border border-[#E4E4E4] bg-white px-3 text-[
 const hariIni = () => new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Kasir(props: Props) {
-    const { cabang, shift, layanan, produk, terapis, metode, diskon, member, poin, prefill } = props;
+    const { cabang, branches, shift, layanan, produk, terapis, metode, diskon, member, poin, prefill } = props;
     const { auth } = usePage<SharedProps>().props;
 
     const [tab, setTab] = useState<'layanan' | 'produk' | 'magic'>('layanan');
@@ -162,7 +162,7 @@ export default function Kasir(props: Props) {
     return (
         <AppLayout
             title="Kasir"
-            subtitle={`${cabang.name} · ${hariIni()}`}
+            subtitle={`${cabang?.name ?? 'Pilih cabang'} · ${hariIni()}`}
             action={shift && <button onClick={() => setTutup(true)} className="flex h-12 items-center gap-2 rounded-full bg-[#E3F6EC] px-5 text-[14px] text-[#2EAE74]"><span className="size-2 rounded-full bg-[#2EAE74]" />Shift aktif sejak {jamWib(shift.opened_at)}</button>}
         >
             <div className="grid grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
@@ -330,8 +330,8 @@ export default function Kasir(props: Props) {
             </div>
 
             {pilih && <PilihLayanan layanan={pilih} onClose={() => setPilih(null)} onTambah={(v, o) => { tambahLayanan(pilih, v, o); setPilih(null); }} />}
-            {!shift && <BukaShift cabang={cabang.name} />}
-            {shift && tutup && <TutupShift shift={shift} kasir={auth.user!.name} cabang={cabang.name} onClose={() => setTutup(false)} />}
+            {!shift && <BukaShift cabang={cabang?.name ?? ''} branches={branches} />}
+            {shift && tutup && <TutupShift shift={shift} kasir={auth.user!.name} cabang={cabang?.name ?? ''} onClose={() => setTutup(false)} />}
             {toast && <div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#2EAE74] px-6 py-3 text-[14px] text-white shadow-lg">{toast}</div>}
         </AppLayout>
     );

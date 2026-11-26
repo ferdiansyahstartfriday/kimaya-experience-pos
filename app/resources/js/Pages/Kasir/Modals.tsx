@@ -49,16 +49,23 @@ export function PilihLayanan({ layanan, onClose, onTambah }: { layanan: Layanan;
     );
 }
 
-export function BukaShift({ cabang }: { cabang: string }) {
+// CS: cabang tetap. Admin: memilih cabang kerja untuk shift ini.
+export function BukaShift({ cabang, branches }: { cabang: string; branches: { id: number; name: string }[] }) {
     const [modal, setModal] = useState('');
+    const [cab, setCab] = useState('');
     const [err, setErr] = useState('');
 
     return (
-        <Modal title="Buka shift" sub={`${cabang} · hitung uang tunai di laci sebelum mulai`} onClose={() => router.get('/')}>
+        <Modal title="Buka shift" sub={`${branches.length ? 'Pilih cabang kerja' : cabang} · hitung uang tunai di laci sebelum mulai`} onClose={() => router.get('/')}>
+            {branches.length > 0 && (
+                <Field label="Cabang" className="mb-3">
+                    <select value={cab} onChange={(e) => setCab(e.target.value)} className={inputCls}><option value="">Pilih cabang</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+                </Field>
+            )}
             <Field label="Modal awal (uang tunai di laci)" error={err}>
                 <input autoFocus inputMode="numeric" value={uang(modal)} onChange={(e) => setModal(digit(e.target.value))} placeholder="Rp 0" className={inputCls} />
             </Field>
-            <Btn className="mt-4 w-full" disabled={modal === ''} onClick={() => router.post('/kasir/shift', { opening_cash: Number(modal) }, { onError: (e) => setErr(Object.values(e)[0]) })}>Buka shift</Btn>
+            <Btn className="mt-4 w-full" disabled={modal === '' || (branches.length > 0 && !cab)} onClick={() => router.post('/kasir/shift', { opening_cash: Number(modal), branch_id: cab ? Number(cab) : undefined }, { onError: (e) => setErr(Object.values(e)[0]) })}>Buka shift</Btn>
         </Modal>
     );
 }
