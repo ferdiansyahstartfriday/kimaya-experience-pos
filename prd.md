@@ -418,7 +418,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 - Mutasi yang tidak ketemu pesanannya tampil di "Mutasi belum cocok". Admin wajib memutuskan tiap mutasi ("Cocokkan ke pesanan" atau "Bukan penjualan" dengan alasan) **sebelum settlement bisa disimpan**.
 - Pesanan yang dilunaskan manual ditandai di rekap dan dihitung dalam total sistem.
 - Setelah disimpan, `sale_payments.settlement_id` terisi dan pembayaran tanggal itu terkunci; pembayaran susulan ditandai di detail, tidak diblokir (sama seperti settlement kasir).
-- Tampil di tab **Settlement** menu Toko Online (rekap, mutasi belum cocok, riwayat dan tanggal yang belum disettle), dan di Analitik > Settlement sebagai cabang Online (hanya lihat).
+- Tampil **hanya di Analitik > Settlement** dengan memilih "Cabang: Online" (rekap, mutasi belum cocok, riwayat, tanggal yang belum disettle; layar 7g). Menu Toko Online **tidak** memuat laporan atau settlement.
 
 **Diagram:** alur beli 6.4l, jalur pengecualian pembayaran 6.4m, status pesanan 6.5d.
 
@@ -446,11 +446,11 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 - Payload, header tanda tangan, dan aturan pengulangan webhook **belum terdokumentasi**. Dicoba dulu dengan mutasi dummy (`POST /api/v2/mutation/store/{bank_id}`); seluruh payload mentah disimpan di `moota_mutations`.
 - Konfirmasi otomatis bisa tertunda sekitar 15 menit (sinkron iBanking); layar bayar menyebutnya.
 - **Mutasi tidak cocok atau terlambat:** pesanan masuk status `review`. Staf memeriksa **mutasi di Moota atau rekening**, bukan gambar bukti transfer. Transfer yang datang setelah pesanan kedaluwarsa tidak otomatis lunas.
-- **Settlement online:** lihat blok "Pencatatan transaksi online dan settlement" di bawah.
+- **Laporan dan settlement online:** ada di menu Analitik (cabang Online), bukan di Toko Online; lihat blok "Pencatatan transaksi online dan settlement" di atas.
 - **Lunas manual (hanya Admin):** tombol di detail pesanan `review`/`unpaid`. Wajib mengisi referensi mutasi bank (tanggal, nominal, nama pengirim) sebagai alasan; tercatat di audit log (siapa dan kapan). CS tidak menerbitkan atau mengirim kode hanya berdasarkan gambar bukti transfer.
 
 **Menu dan hak akses (usulan)**
-- **Toko Online** (Admin): Pesanan, Produk, Kupon, Keranjang tertinggal, Settlement, Pengaturan toko. Aksi "Aktifkan member" dan "Kirim WA" ada di detail pesanan.
+- **Toko Online** (Admin): hanya untuk **kelola etalase dan melihat pesanan masuk**: Pesanan, Produk, Kupon, Keranjang tertinggal, Pengaturan toko. Laporan penjualan dan settlement online tetap di **Analitik**. Aksi "Aktifkan member" dan "Kirim WA" ada di detail pesanan.
 - **Pengaturan:** Pembayaran online (rekening, token Moota), template WA memakai yang sudah ada.
 - **Analitik:** laporan penjualan online dan rekonsiliasi mutasi bank. Owner hanya memantau di sini.
 - Matriks akses lengkap ditambahkan saat fitur dikerjakan.
@@ -1047,7 +1047,7 @@ sequenceDiagram
 
 **6.7a Peta Domain Data**
 
-Tabel dikelompokkan ke 5 domain. Panah = kolom penghubung antar domain. Detail kolom tiap domain ada di 6.7b sampai 6.7f.
+Tabel dikelompokkan ke 5 domain. Panah = kolom penghubung antar domain. Detail kolom tiap domain ada di 6.7b sampai 6.7g.
 
 ```mermaid
 flowchart TB
@@ -1056,6 +1056,7 @@ flowchart TB
     C["<b>6.7d Customer, Agenda, Membership & Poin</b><br/>customers, appointments, appointment_items,<br/>member_benefit_services, point_ledger,<br/>birthday_claims"]
     P["<b>6.7e Penjualan, Settlement & Komisi</b><br/>sales, sale_items, sale_payments, sale_requests,<br/>settlements,<br/>settlement_lines, commission_rules"]
     V["<b>6.7f Voucher</b><br/>vouchers, voucher_branches,<br/>voucher_services, voucher_codes"]
+    O["<b>6.7g Toko Online</b><br/>shop_products, shop_variants, shop_orders,<br/>shop_order_items, shop_coupons,<br/>moota_mutations"]
 
     A -- "branch_id, user_id" --> L
     A -- "branch_id, created_by, cancel_reason_id" --> C
@@ -1067,6 +1068,8 @@ flowchart TB
     L -- "service_id, variant_id berlaku" --> V
     V -- "voucher_code_id di pembayaran" --> P
     P -- "sold_sale_id, used_sale_id" --> V
+    V -- "voucher_template_id" --> O
+    O -- "sale_id, sale_payment_id, customer_id" --> P
 ```
 
 **6.7b Akses, Cabang & Pengaturan**
@@ -1480,6 +1483,140 @@ erDiagram
 ```
 
 ---
+
+**6.7g Toko Online**
+
+Tabel baru berawalan `shop_` dan `moota_`; garis ke tabel POS yang sudah ada menunjukkan relasi yang dijaga oleh foreign key. Semua FK memakai RESTRICT (tanpa cascade), jadi data yang sudah punya riwayat tidak bisa terhapus.
+
+```mermaid
+erDiagram
+    shop_products ||--o{ shop_variants : "punya durasi"
+    voucher_templates |o--o{ shop_variants : "aturan pakai"
+    shop_variants ||--o{ shop_order_items : "dibeli sebagai"
+    shop_orders ||--|{ shop_order_items : berisi
+    shop_coupons |o--o{ shop_orders : "dipakai di"
+    shop_orders |o--o| sales : "jadi faktur"
+    shop_order_items |o--o{ voucher_codes : "menerbitkan"
+    sales ||--o{ sale_payments : dibayar
+    moota_mutations |o--o| sale_payments : "bukti uang masuk"
+    shop_orders |o--o| moota_mutations : "dicocokkan dengan"
+    settlements |o--o{ moota_mutations : "mengunci"
+    branches ||--o{ sales : "cabang Online"
+    customers |o--o{ shop_orders : "diisi saat aktivasi"
+
+    shop_products {
+        bigint id PK
+        string name
+        string category
+        text description
+        text terms
+        bool is_active
+        int sort_order
+    }
+    shop_variants {
+        bigint id PK
+        bigint product_id FK
+        bigint voucher_template_id FK "NULL hanya untuk Magic Card"
+        smallint duration_min "NULL = tanpa durasi"
+        bigint price
+        bigint normal_price "NULL = tanpa harga coret"
+        int stock "NULL = tanpa batas, unsigned"
+        bool is_active
+    }
+    shop_orders {
+        bigint id PK
+        string order_no UK "KO-yymmdd-NNNN"
+        string token UK "acak 40 karakter"
+        string buyer_name
+        string buyer_phone "format 62..."
+        bigint coupon_id FK
+        bigint subtotal
+        bigint discount_total
+        bigint unique_code "1-999"
+        bigint payable_total "grand + kode unik"
+        bigint open_payable "generated: payable_total jika unpaid, UK"
+        enum status "unpaid|paid|completed|expired|review|cancelled|refunded"
+        datetime expires_at
+        bigint sale_id FK "UK, NULL sampai lunas"
+        bigint customer_id FK "NULL sampai Magic Card diaktifkan"
+        enum paid_via "moota|manual"
+        bigint paid_by FK "wajib bila manual"
+        datetime paid_at
+    }
+    shop_order_items {
+        bigint id PK
+        bigint order_id FK
+        bigint variant_id FK
+        string item_name "snapshot"
+        smallint duration_min "snapshot"
+        bigint price "snapshot"
+        int qty
+        json terms "snapshot syarat voucher saat dipesan"
+    }
+    shop_coupons {
+        bigint id PK
+        string code UK
+        enum type "percent|nominal"
+        bigint value
+        int max_uses "NULL = tanpa batas"
+        int used_count "naik hanya lewat UPDATE bersyarat"
+        date valid_until
+        bool is_active
+    }
+    moota_mutations {
+        bigint id PK
+        string bank_id
+        string moota_id "UK bersama bank_id"
+        bigint amount
+        datetime mutated_at
+        date business_date "tanggal WIB, untuk settlement"
+        string description
+        json raw_payload
+        enum status "unmatched|matched|ignored|review"
+        bigint order_id FK "UK"
+        bigint sale_payment_id FK "UK"
+        bigint settlement_id FK
+        bigint decided_by FK
+        string decision_note
+    }
+```
+
+**Aturan konsistensi data Toko Online (hasil audit skema 27 Nov)**
+
+Konflik antara skema POS yang sudah jadi dan rancangan toko online, beserta penyelesaiannya. Semuanya masuk migrasi toko online:
+
+| # | Konflik yang ditemukan | Penyelesaian |
+|---|---|---|
+| 1 | `sales.cashier_id` dan `voucher_codes.issued_by` wajib terisi (NOT NULL), padahal pesanan online tidak punya kasir | Dibuat satu user **"Sistem Online"** (role cs, `is_active = 0`, kata sandi acak yang tidak dipakai, tidak bisa login). Kolom tetap NOT NULL sehingga semua laporan dan join lama tidak berubah |
+| 2 | `sales.channel` belum ada | Tambah `channel ENUM('pos','online') DEFAULT 'pos'`; baris lama otomatis `pos` |
+| 3 | Cabang "Online" akan muncul di pilihan cabang Kasir, Agenda, Terapis, Stok | Tambah `branches.kind ENUM('outlet','online') DEFAULT 'outlet'`. Daftar cabang untuk operasional memfilter `kind = outlet`; Analitik dan Settlement boleh memuat keduanya. Hanya boleh satu cabang `online` |
+| 4 | Metode bayar "Transfer Moota" bisa terpilih di kasir cabang lain | Tipe `transfer`, dibatasi lewat `payment_method_branches` hanya ke cabang Online |
+| 5 | `sale_items.discount_kind` tidak punya nilai untuk kupon | Tambah nilai `coupon`; kupon yang dipakai dicatat di `shop_orders.coupon_id` |
+| 6 | `customers.phone` unik, tetapi layar aktivasi menawarkan "buat customer baru" dengan nomor yang sama | Pilihan kedua diubah: **"Buat customer baru dengan nomor HP lain"** (nomor wajib diganti). Aktivasi ditolak bila customer yang dipilih sudah punya `member_id` |
+| 7 | Webhook Moota bisa terkirim dua kali, atau webhook dan "Lunas manual" jalan bersamaan, sehingga satu pesanan jadi dua faktur dan voucher terbit ganda | (a) `moota_mutations` unik `(bank_id, moota_id)`, mutasi yang sama tidak bisa masuk dua kali. (b) `shop_orders.sale_id` unik. (c) `moota_mutations.order_id` dan `sale_payment_id` masing-masing unik. (d) Pelunasan dimulai dengan `UPDATE shop_orders SET status='paid' WHERE id=? AND status IN ('unpaid','review')`; hanya proses yang `affected_rows = 1` yang lanjut membuat faktur, di dalam satu transaksi dengan `SELECT ... FOR UPDATE` |
+| 8 | Dua pesanan terbuka bisa punya total bayar sama, mutasi bank tidak tahu milik siapa | Kolom turunan `open_payable` = `payable_total` hanya saat `unpaid` (selain itu NULL) dengan **indeks unik**. Kode unik dicari sampai tidak bentrok; kalau 999 kode habis, checkout menolak dengan "coba lagi sebentar" |
+| 9 | Kode voucher bisa terbit dobel untuk item pesanan yang sama | `voucher_codes` ditambah `shop_order_item_id` dan `unit_no`, **unik berpasangan**. Penerbitan ulang akan ditolak database |
+| 10 | Template diubah Admin di antara pesanan dibuat dan dibayar, sehingga voucher yang diterima beda dari yang dilihat pembeli | `shop_order_items.terms` menyimpan salinan syarat dan masa berlaku **saat dipesan**; kode diterbitkan dari salinan itu |
+| 11 | Stok jual bisa minus saat dua pembeli bersamaan | `shop_variants.stock` unsigned (database menolak minus). Pengurangan: `UPDATE ... SET stock = stock - ? WHERE id = ? AND (stock IS NULL OR stock >= ?)`; gagal berarti stok habis. Stok kembali **sekali** saat pesanan expired atau batal, dijaga perpindahan status bersyarat seperti no. 7. `NULL` = tanpa batas, tiap perbandingan wajib diguard `IS NULL` |
+| 12 | Kupon dipakai melebihi batas | `used_count` naik lewat `UPDATE ... WHERE max_uses IS NULL OR used_count < max_uses`; `code` unik |
+| 13 | Produk, durasi, atau template yang sudah pernah terjual terhapus | FK RESTRICT dari `shop_order_items` ke varian, varian ke produk, varian ke template. Tombol Hapus diganti Nonaktifkan bila sudah ada pesanan. Template yang dipakai varian tidak bisa dihapus |
+| 14 | Tanggal expired wajib, tetapi `voucher_templates` mengizinkan `validity_days` dan `valid_until` sama-sama kosong | Tambah CHECK: `validity_mode='days'` butuh `validity_days > 0`; `validity_mode='date'` butuh `valid_until`. Varian etalase dari template yang masa berlakunya sudah lewat otomatis tidak dijual |
+| 15 | Tanggal faktur dan tanggal mutasi bisa beda hari sehingga settlement salah tanggal | `sales.sold_at` = `mutated_at`; `moota_mutations.business_date` = tanggal WIB dari `mutated_at`. Settlement online mengelompokkan dengan kolom yang sama |
+| 16 | Mutasi datang setelah settlement tanggal itu disimpan | `moota_mutations.settlement_id` terisi saat settlement disimpan; mutasi baru untuk tanggal itu ditandai di detail dan masuk rekap berikutnya, tidak mengubah settlement lama |
+| 17 | Magic Card online memicu komisi penjual Rp20.000 padahal tidak ada penjual | Pesanan online: `commission_amount = 0` dan `therapist_id` kosong di `sale_items` |
+| 18 | Faktur online kena pajak/service cabang | Cabang Online: `tax_enabled = 0`, `service_enabled = 0`, `price_mode = 'inclusive'`, sehingga `grand_total = subtotal - diskon` sama dengan yang dilihat pembeli |
+| 19 | Void faktur online tanpa membatalkan voucher yang sudah terbit | Void ditolak bila ada kode yang sudah `used`; selain itu semua kode dari `sale_id` itu menjadi `cancelled` dalam transaksi yang sama, dan `shop_orders.status` menjadi `refunded` |
+| 20 | Nomor pesanan dan faktur kembar saat pesanan bersamaan | Pakai `Nomor::buat()` yang sudah ada (kunci baris `sequences` di dalam transaksi): faktur `KE-ONL-yymmdd`, pesanan `KO-yymmdd` |
+
+**Urutan pelunasan (satu transaksi database, semua atau tidak sama sekali):**
+1. Simpan mutasi (idempoten lewat kunci unik no. 7a).
+2. Kunci pesanan, pindahkan status ke `paid` dengan syarat (no. 7d).
+3. Buat `sales`, `sale_items`, `sale_payments` (referensi = id mutasi).
+4. Terbitkan `voucher_codes` dari salinan `terms` (no. 9, 10).
+5. Isi `shop_orders.sale_id`, `moota_mutations.order_id` dan `sale_payment_id`, status mutasi `matched`.
+6. Magic Card: pesanan berhenti di `paid` menunggu aktivasi staf; selain itu menjadi `completed`.
+
+Bila langkah mana pun gagal, seluruh transaksi dibatalkan dan mutasi tetap `unmatched`, jadi tidak pernah ada uang tercatat tanpa faktur atau faktur tanpa uang. Pemeriksaan harian yang dijadwalkan membandingkan jumlah pesanan lunas dengan jumlah `sale_payments` Transfer Moota; selisih apa pun ditampilkan sebagai peringatan di halaman Settlement Analitik (cabang Online).
 
 ## 7. Kebutuhan Non-Fungsional
 
