@@ -15,7 +15,7 @@ export default function AppLayout({ title, subtitle, action, back, children }: {
     return (
         <div className="min-h-screen bg-[#F7F7F7] text-[#2B2B2B]">
             <aside className="fixed inset-y-0 left-0 flex w-24 flex-col items-center bg-white py-5">
-                <div className="grid size-12 place-items-center rounded-[14px] bg-pri-tint text-[22px] font-semibold text-pri">K</div>
+                <Link href="/" title="Kimaya Experience"><img src="/images/kimaya-mark.png" alt="Kimaya" className="size-12" /></Link>
                 <nav className="mt-4 flex flex-col gap-1">
                     {menu.map((m) => {
                         const on = m.path === '/' ? path === '/' : path.startsWith(m.path);
