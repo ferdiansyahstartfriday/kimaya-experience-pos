@@ -252,6 +252,7 @@ class KomisiTest extends TestCase
     public function test_koreksi_ganti_terapis_dan_nilai_tercatat_audit(): void
     {
         $sale = $this->jual($this->layanan($this->aya), 200000);
+        $this->actingAs($this->admin);
         $this->koreksi($sale, ['therapist_id' => $this->bimo, 'commission_amount' => 12000, 'reason' => 'Salah pilih terapis'])->assertSessionDoesntHaveErrors();
 
         $i = DB::table('sale_items')->where('sale_id', $sale)->first();
@@ -268,6 +269,7 @@ class KomisiTest extends TestCase
     public function test_koreksi_validasi(): void
     {
         $sale = $this->jual($this->layanan($this->aya), 200000);
+        $this->actingAs($this->admin);
         $this->koreksi($sale, ['therapist_id' => $this->aya, 'commission_amount' => 10000, 'reason' => 'sama saja'])->assertSessionHasErrors('commission_amount');   // tidak berubah
         $this->koreksi($sale, ['therapist_id' => $this->cici, 'commission_amount' => 5000, 'reason' => 'cabang lain'])->assertSessionHasErrors('therapist_id');
         $this->koreksi($sale, ['therapist_id' => null, 'commission_amount' => 5000, 'reason' => 'tanpa terapis'])->assertSessionHasErrors('therapist_id');
@@ -286,7 +288,7 @@ class KomisiTest extends TestCase
         $this->koreksi($sale, ['therapist_id' => $this->bimo, 'commission_amount' => 1, 'reason' => 'owner'], $item)->assertForbidden();
 
         $this->actingAs(User::factory()->create(['role' => 'cs', 'branch_id' => $this->b]));
-        $this->koreksi($sale, ['therapist_id' => $this->cici, 'commission_amount' => 1, 'reason' => 'cabang lain'], $item)->assertNotFound();
+        $this->koreksi($sale, ['therapist_id' => $this->cici, 'commission_amount' => 1, 'reason' => 'cabang lain'], $item)->assertForbidden();   // CS tidak boleh koreksi komisi sama sekali
 
         $this->actingAs($this->admin);
         $this->koreksi($sale, ['therapist_id' => $this->aya, 'commission_amount' => 1, 'reason' => 'item bukan milik faktur'], $item + 999)->assertNotFound();
@@ -298,6 +300,20 @@ class KomisiTest extends TestCase
     public function test_faktur_menyediakan_terapis_cabang_untuk_koreksi(): void
     {
         $sale = $this->jual($this->layanan($this->aya), 200000);
+        $this->actingAs($this->admin);
         $this->get("/customer/faktur/$sale")->assertInertia(fn (Assert $p) => $p->where('terapisCabang', fn ($t) => collect($t)->pluck('name')->all() === ['Aya', 'Bimo']));
+    }
+
+    // Keputusan 27 Nov: CS tidak boleh melihat nilai, persen, atau aturan komisi. Dibuang di server, bukan hanya disembunyikan di layar.
+    public function test_cs_tidak_menerima_data_komisi_di_faktur(): void
+    {
+        $sale = $this->jual($this->layanan($this->aya), 200000);
+        $this->actingAs($this->cs);
+        $this->get("/customer/faktur/$sale")->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('komisi', [])->where('terapisCabang', [])
+            ->missing('items.0.commission_amount')->missing('items.0.commission_label')->missing('items.0.commission_corrected'));
+
+        $this->actingAs($this->admin);
+        $this->get("/customer/faktur/$sale")->assertInertia(fn (Assert $p) => $p->where('items.0.commission_amount', 10000));
     }
 }

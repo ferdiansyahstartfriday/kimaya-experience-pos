@@ -49,6 +49,6 @@ return [
         'settlement_simpan' => ['cs', 'admin'], // CS menyimpan settlement cabangnya; Admin hanya untuk cabang Online (tanpa kasir); Owner memantau
         'faktur_lihat' => ['cs', 'admin', 'owner'], // buka struk faktur (dari Customer dan dari laporan Analitik); hanya baca
         'komisi_kelola' => ['admin'],           // tambah/ubah/hapus aturan komisi
-        'komisi_koreksi' => ['cs', 'admin'],    // ganti terapis / nilai komisi per baris faktur (CS hanya cabangnya)
+        'komisi_koreksi' => ['admin'],          // ganti terapis / nilai komisi per baris faktur. CS tidak boleh melihat nilai/persen komisi (keputusan user 27 Nov)
     ],
 ];

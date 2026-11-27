@@ -57,7 +57,7 @@ class Laporan
         'member' => ['Member & Poin', 'Member baru', self::SEMUA, 'rentang'],
         'saldopoin' => ['Member & Poin', 'Saldo poin', self::AO, 'rentang'],
         'ulangtahun' => ['Member & Poin', 'Klaim ulang tahun', self::SEMUA, 'rentang'],
-        'koreksi' => ['Staf', 'Koreksi komisi per faktur', ['cs', 'admin'], 'rentang'],
+        'koreksi' => ['Staf', 'Koreksi komisi per faktur', ['admin'], 'rentang'],
         'komisi' => ['Staf', 'Laporan komisi', self::AO, 'rentang', '/komisi'],
     ];
 

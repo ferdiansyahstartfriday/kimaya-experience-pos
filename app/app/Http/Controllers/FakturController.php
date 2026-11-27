@@ -59,12 +59,22 @@ class FakturController extends Controller
         }
         usort($riwayat, fn ($a, $b) => strcmp($a['at'], $b['at']));
 
+        // CS tidak boleh melihat nilai, persen, atau aturan komisi (keputusan user 27 Nov): dibuang di server, bukan hanya disembunyikan di layar
+        $cs = $request->user()->role === 'cs';
+        if ($cs) {
+            $items = array_map(function ($i) {
+                unset($i->commission_amount, $i->commission_label, $i->commission_corrected);
+
+                return $i;
+            }, $items);
+        }
+
         return Inertia::render('Faktur/Show', [
             'sale' => $s, 'items' => $items, 'payments' => $bayar, 'customer' => $cust,
             'poin' => $cust ? ['earned' => (int) array_sum(array_map(fn ($l) => $l->type === 'earn' ? $l->points : 0, $ledger)), 'balance' => (int) DB::selectOne('SELECT COALESCE(SUM(points), 0) AS s FROM point_ledger WHERE customer_id = ?', [$cust->id])->s] : null,
-            'komisi' => array_values(array_filter($items, fn ($i) => $i->therapist && $i->commission_amount > 0)),
+            'komisi' => $cs ? [] : array_values(array_filter($items, fn ($i) => $i->therapist && $i->commission_amount > 0)),
             // terapis cabang faktur untuk Koreksi komisi (baris voucher tidak berkomisi)
-            'terapisCabang' => DB::select('SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 ORDER BY name', [$s->branch_id]),
+            'terapisCabang' => $cs ? [] : DB::select('SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 ORDER BY name', [$s->branch_id]),
             'riwayat' => $riwayat, 'vouchers' => $kodeJual,
             'pengajuan' => $pengajuan ? end($pengajuan) : null,   // pengajuan terakhir menentukan tombol di layar
         ]);

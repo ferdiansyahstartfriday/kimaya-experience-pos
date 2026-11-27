@@ -80,7 +80,8 @@ class AnalitikTest extends TestCase
         $this->assertContains('harian', $ada($this->cs));
         $this->assertNotContains('rentang', $ada($this->cs));           // hanya Admin dan Owner
         $this->assertNotContains('vtukar', $ada($this->cs));
-        $this->assertContains('koreksi', $ada($this->cs));
+        $this->assertNotContains('koreksi', $ada($this->cs));          // CS tidak melihat laporan komisi apa pun
+        $this->assertContains('koreksi', $ada($this->admin));
         $this->assertNotContains('komisi', $ada($this->cs));
         $this->assertContains('rentang', $ada($this->owner));
         $this->assertNotContains('koreksi', $ada($this->owner));
