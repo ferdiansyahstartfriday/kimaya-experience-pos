@@ -979,6 +979,49 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <li>Magic Card tetap lifetime (M13); di kolom expired tertulis &quot;lifetime&quot;. Ini pengecualian yang perlu dikonfirmasi ke PIC.</li>
 <li>Pemilihan template di form produk mengisi harga dan tanggal expired otomatis; Admin boleh mengubah harga jual online, tetapi tidak tanggal expired (ikut template).</li>
 </ul>
+<p><strong>Pencatatan transaksi online dan settlement (27 Nov)</strong>
+Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga ikut semua laporan Analitik:</p>
+<table>
+<thead>
+<tr>
+<th>Hal</th>
+<th>Aturan</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Faktur</td>
+<td><code>sales</code> di cabang <strong>Online</strong>, kolom <code>channel = online</code>, nomor <code>KE-ONL-yymmdd-NNNN</code>, <code>sold_at</code> = <strong>waktu mutasi bank</strong> (bukan waktu webhook diproses), supaya tanggal penjualan dan tanggal uang masuk sama</td>
+</tr>
+<tr>
+<td>Item</td>
+<td><code>sale_items</code> bertipe voucher atau membership; potongan kupon tercatat di <code>discount</code></td>
+</tr>
+<tr>
+<td>Pembayaran</td>
+<td><code>sale_payments</code> dengan metode <strong>Transfer Moota</strong> (tipe transfer, hanya berlaku di cabang Online); <code>reference</code> = id mutasi bank</td>
+</tr>
+<tr>
+<td>Tautan</td>
+<td><code>shop_orders.sale_id</code> dan <code>moota_mutations.sale_payment_id</code>: dari pesanan bisa dibuka fakturnya, dari mutasi bisa dilihat pesanannya. Detail pesanan menampilkan nomor faktur</td>
+</tr>
+<tr>
+<td>Customer</td>
+<td>Pembeli online disimpan di pesanan dan kode voucher (nama, HP). <code>sales.customer_id</code> diisi hanya saat Magic Card diaktifkan (customer dipilih staf)</td>
+</tr>
+<tr>
+<td>Void / refund</td>
+<td>Lewat alur M8 dari faktur online (Admin). Refund adalah uang keluar dari rekening yang dilakukan manual, lalu &quot;Tandai refund selesai&quot;</td>
+</tr>
+</tbody></table>
+<p><strong>Settlement online.</strong> Cabang Online tidak punya kasir, jadi pakai tabel <code>settlements</code> dan <code>settlement_lines</code> yang sudah ada dengan aturan berbeda dari settlement kasir:</p>
+<ul>
+<li>Satu settlement per tanggal (WIB) untuk cabang Online, <strong>disimpan Admin</strong> (bukan CS). Owner hanya melihat lewat Analitik.</li>
+<li><strong>Total sistem</strong> = jumlah pembayaran Transfer Moota yang lunas pada tanggal itu. <strong>Total bank</strong> = jumlah mutasi kredit Moota pada tanggal itu, <strong>diisi otomatis, tidak diketik</strong>.</li>
+<li>Mutasi yang tidak ketemu pesanannya tampil di &quot;Mutasi belum cocok&quot;. Admin wajib memutuskan tiap mutasi (&quot;Cocokkan ke pesanan&quot; atau &quot;Bukan penjualan&quot; dengan alasan) <strong>sebelum settlement bisa disimpan</strong>.</li>
+<li>Pesanan yang dilunaskan manual ditandai di rekap dan dihitung dalam total sistem.</li>
+<li>Setelah disimpan, <code>sale_payments.settlement_id</code> terisi dan pembayaran tanggal itu terkunci; pembayaran susulan ditandai di detail, tidak diblokir (sama seperti settlement kasir).</li>
+<li>Tampil di tab <strong>Settlement</strong> menu Toko Online (rekap, mutasi belum cocok, riwayat dan tanggal yang belum disettle), dan di Analitik &gt; Settlement sebagai cabang Online (hanya lihat).</li>
+</ul>
 <p><strong>Diagram:</strong> alur beli 6.4l, jalur pengecualian pembayaran 6.4m, status pesanan 6.5d.</p>
 <p><strong>Alur customer:</strong> katalog -&gt; pilih voucher/varian -&gt; checkout (jumlah, kupon opsional, nama, HP) -&gt; layar bayar (rekening, nominal persis, batas waktu, tombol salin) -&gt; transfer -&gt; halaman status menyegarkan diri -&gt; setelah lunas tampil <strong>kode voucher, QR, masa berlaku, cabang berlaku</strong>, syarat, dan invoice. CS bisa menekan &quot;Kirim Kode&quot; (wa.me) sebagai salinan.</p>
 <p><strong>Penerimaan dan lupa kode</strong></p>
@@ -1023,11 +1066,12 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <li>Payload, header tanda tangan, dan aturan pengulangan webhook <strong>belum terdokumentasi</strong>. Dicoba dulu dengan mutasi dummy (<code>POST /api/v2/mutation/store/{bank_id}</code>); seluruh payload mentah disimpan di <code>moota_mutations</code>.</li>
 <li>Konfirmasi otomatis bisa tertunda sekitar 15 menit (sinkron iBanking); layar bayar menyebutnya.</li>
 <li><strong>Mutasi tidak cocok atau terlambat:</strong> pesanan masuk status <code>review</code>. Staf memeriksa <strong>mutasi di Moota atau rekening</strong>, bukan gambar bukti transfer. Transfer yang datang setelah pesanan kedaluwarsa tidak otomatis lunas.</li>
+<li><strong>Settlement online:</strong> lihat blok &quot;Pencatatan transaksi online dan settlement&quot; di bawah.</li>
 <li><strong>Lunas manual (hanya Admin):</strong> tombol di detail pesanan <code>review</code>/<code>unpaid</code>. Wajib mengisi referensi mutasi bank (tanggal, nominal, nama pengirim) sebagai alasan; tercatat di audit log (siapa dan kapan). CS tidak menerbitkan atau mengirim kode hanya berdasarkan gambar bukti transfer.</li>
 </ul>
 <p><strong>Menu dan hak akses (usulan)</strong></p>
 <ul>
-<li><strong>Toko Online</strong> (Admin): Pesanan, Produk, Kupon, Keranjang tertinggal. Aksi &quot;Aktifkan member&quot; dan &quot;Kirim WA&quot; ada di detail pesanan.</li>
+<li><strong>Toko Online</strong> (Admin): Pesanan, Produk, Kupon, Keranjang tertinggal, Settlement, Pengaturan toko. Aksi &quot;Aktifkan member&quot; dan &quot;Kirim WA&quot; ada di detail pesanan.</li>
 <li><strong>Pengaturan:</strong> Pembayaran online (rekening, token Moota), template WA memakai yang sudah ada.</li>
 <li><strong>Analitik:</strong> laporan penjualan online dan rekonsiliasi mutasi bank. Owner hanya memantau di sini.</li>
 <li>Matriks akses lengkap ditambahkan saat fitur dikerjakan.</li>
@@ -2114,6 +2158,7 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <li><strong>Toko Online dilebur ke POS (27 Nov, lihat M15):</strong> satu aplikasi dan satu database demi laporan transaksi yang menyatu; dikerjakan setelah pilot POS stabil.</li>
 <li><strong>Pembelian online tanpa login (27 Nov):</strong> tanpa akun, kata sandi, dan OTP. Nomor HP wajib di checkout untuk kontak CS. Poin ditanyakan ke CS, tanpa halaman cek poin mandiri.</li>
 <li>Pembayaran online lewat mutasi bank Moota dengan nominal unik (bukan payment gateway) pada fase pertama.</li>
+<li>Transaksi online tercatat sebagai faktur di cabang Online (<code>channel = online</code>, <code>sold_at</code> = waktu mutasi) dan punya settlement harian sendiri yang disimpan Admin, total bank otomatis dari Moota (lihat M15).</li>
 <li>Magic Card online diaktifkan manual oleh staf, Member ID dikirim lewat WhatsApp.</li>
 <li><strong>Ketentuan produk etalase dari PIC (27 Nov, lihat M15):</strong> tanpa kode produk dan poin benefit, tanpa pilihan tanpa harga, varian langsung durasi, tanggal expired wajib; nama, kategori, status dipertahankan.</li>
 </ul>
