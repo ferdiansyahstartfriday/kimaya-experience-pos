@@ -26,7 +26,7 @@ Cara isi: kolom **Hasil** tulis `L` (lulus) atau `G` (gagal), kolom **Catatan** 
 | Pajak / service | SBY dan MLG: pajak 10% + service 5%, harga **belum** termasuk pajak. DPS: pajak 10% + service 7%, harga **sudah** termasuk (inklusif) |
 | Customer member | Rina Wijaya (lahir 2 Des), Maya Lestari, Sari Dewi (MLG), Hendra Saputra (DPS), Putri Ayu (lahir 16 Nov, jendela ulang tahun **sedang terbuka**) |
 | Customer bukan member | Andre Gunawan, Clara Santoso, Wulan Sari |
-| Harga dasar | Traditional 60 = 220.000, Balinese 60 = 250.000, Balinese 90 = 350.000, Body Scrub 60 = 280.000, Hot Stone 90 = 400.000 (harga per cabang bisa beda, cek di Pengaturan > Layanan) |
+| Harga dasar | Traditional 60 = 220.000, Balinese 60 = 250.000, Balinese 90 = 350.000, Body Scrub 60 = 280.000, Hot Stone 90 = 400.000 (harga per cabang bisa beda, cek di menu Layanan) |
 | Member benefit (diskon 15%) | Balinese 60 dan 90, semua varian Traditional, Lymphatic, Body Scrub. Hot Stone **tidak** termasuk |
 | Voucher | Template: Gift Voucher 200K (jual 200rb), Gift Voucher 500K (jual 475rb), Free Balinese 60, Disc 20% Body Care, Kompensasi 100K. Kode aktif siap pakai: `KEV-5YTP-7XQJ` dan `KEV-49RN-VU43` (keduanya Kompensasi 100K) |
 | Produk | Lavender 30 ml (stok SBY **0**), Coffee Body Scrub (SBY 3), Nature Glow Magnolia (SBY 18) |
@@ -74,10 +74,12 @@ Catatan: aturan bisnis inti (harga, diskon, pajak, poin, stok, komisi, void) sud
 | AUTH-07 | Keluar | Klik avatar di sidebar | Kembali ke halaman login, tombol Back tidak membuka halaman terproteksi | | |
 | AUTH-08 | Nonaktifkan saat login | Login CS di tab A. Di tab B (Admin) nonaktifkan akun itu. Klik menu apa pun di tab A | Tab A keluar otomatis ke halaman login | | |
 | AUTH-09 | Belum login | Buka `/kasir` tanpa login | Diarahkan ke login | | |
-| ROLE-01 | Sidebar CS | Login CS | Menu: Beranda, Kasir, Agenda, Voucher, Produk, Customer, Analitik. **Tanpa** Komisi dan Pengaturan | | |
-| ROLE-02 | Sidebar Admin | Login Admin | 9 menu lengkap termasuk Kasir, Komisi, Pengaturan | | |
-| ROLE-03 | Sidebar Owner | Login Owner | Tanpa Kasir. Ada Komisi dan Pengaturan (hanya lihat) | | |
+| ROLE-01 | Sidebar CS | Login CS | Menu: Beranda, Kasir, Agenda, Voucher, Produk, Customer, Analitik. **Tanpa** Layanan, Terapis, Komisi, Void, Pengaturan | | |
+| ROLE-02 | Sidebar Admin | Login Admin | 12 menu: Beranda, Kasir, Agenda, Voucher, Produk, Layanan, Terapis, Customer, Analitik, Komisi, Void, Pengaturan | | |
+| ROLE-03 | Sidebar Owner | Login Owner | 11 menu, tanpa Kasir. Layanan, Terapis, Komisi, Pengaturan hanya lihat; Void bisa memutuskan | | |
 | ROLE-04 | CS buka Pengaturan lewat URL | Login CS, buka `/pengaturan/akun` | 403 | | |
+| ROLE-04b | CS buka menu yang dipindah lewat URL | Login CS, buka `/layanan`, `/terapis`, `/void` | Semuanya 403 | | |
+| ROLE-04c | Alamat lama | Login Admin, buka `/pengaturan/layanan` dan `/pengaturan/void` | 404 (halaman sudah pindah) | | |
 | ROLE-05 | CS buka Komisi lewat URL | Login CS, buka `/komisi` | 403 | | |
 | ROLE-06 | Owner buka Kasir lewat URL | Login Owner, buka `/kasir` | 403 | | |
 | ROLE-07 | Owner buka Akun staf | Login Owner, buka `/pengaturan/akun` | 403 (Owner tidak boleh kelola akun) | | |
@@ -283,7 +285,7 @@ Login CS SBY kecuali disebut lain. Untuk tiap transaksi cek: total, rincian paja
 |---|---|---|---|---|---|
 | VOID-01 | Ajukan void | CS buka faktur, ajukan dengan alasan | Status faktur tetap Selesai sampai disetujui, permintaan masuk antrean Menunggu | | |
 | VOID-02 | Alasan wajib | Ajukan tanpa alasan | Ditolak | | |
-| VOID-03 | CS tidak bisa memutuskan | Login CS, buka `/pengaturan/void` | 403 | | |
+| VOID-03 | CS tidak bisa memutuskan | Login CS, buka `/void` | 403 | | |
 | VOID-04 | Tolak wajib catatan | Admin/Owner tolak tanpa catatan | Ditolak. Dengan catatan: status Ditolak | | |
 | VOID-05 | Setujui void | Setujui void faktur dengan produk + poin + voucher | Faktur Void, stok kembali, poin earn ditarik, poin yang dipakai kembali, kode voucher yang dipakai aktif lagi, komisi tidak dihitung | | |
 | VOID-06 | Void faktur jual voucher | Void faktur yang menjual voucher (belum dipakai) | Kode yang dijual dibatalkan. Jika sudah dipakai, kode tetap | | |

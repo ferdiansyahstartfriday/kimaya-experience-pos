@@ -48,7 +48,7 @@ class ResepOpnameTest extends TestCase
 
     private function bahan(int $product, int $qty = 30, ?int $branch = null)
     {
-        return $this->post("/pengaturan/layanan/{$this->svc}/bahan", ['branch_id' => $branch ?? $this->a, 'variant_id' => $this->var, 'product_id' => $product, 'qty' => $qty]);
+        return $this->post("/layanan/{$this->svc}/bahan", ['branch_id' => $branch ?? $this->a, 'variant_id' => $this->var, 'product_id' => $product, 'qty' => $qty]);
     }
 
     public function test_resep_bahan_tambah_ubah_hapus_dan_tampil_di_halaman_layanan(): void
@@ -57,16 +57,16 @@ class ResepOpnameTest extends TestCase
         $this->bahan($this->minyak)->assertSessionHasNoErrors();
         $this->bahan($this->handuk, 1)->assertSessionHasNoErrors();
 
-        $this->get("/pengaturan/layanan?id={$this->svc}&cabang={$this->a}")->assertInertia(fn (Assert $p) => $p
+        $this->get("/layanan?id={$this->svc}&cabang={$this->a}")->assertInertia(fn (Assert $p) => $p
             ->where('materials.total', 2)->where('variantList.0.name', 'Body Scrub 60'));
         // cabang lain belum punya resep
-        $this->get("/pengaturan/layanan?id={$this->svc}&cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('materials.total', 0));
+        $this->get("/layanan?id={$this->svc}&cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('materials.total', 0));
 
         $id = DB::table('service_materials')->where('product_id', $this->minyak)->value('id');
-        $this->put("/pengaturan/bahan/$id", ['variant_id' => $this->var, 'product_id' => $this->minyak, 'qty' => 45])->assertSessionHasNoErrors();
+        $this->put("/bahan/$id", ['variant_id' => $this->var, 'product_id' => $this->minyak, 'qty' => 45])->assertSessionHasNoErrors();
         $this->assertSame(45, (int) DB::table('service_materials')->where('id', $id)->value('qty'));
 
-        $this->delete("/pengaturan/bahan/$id");
+        $this->delete("/bahan/$id");
         $this->assertDatabaseMissing('service_materials', ['id' => $id]);
     }
 
@@ -97,35 +97,35 @@ class ResepOpnameTest extends TestCase
         $this->bahan($this->handuk, 1, $this->a);
         $this->bahan($this->handuk, 9, $this->b); // akan diganti
 
-        $this->post("/pengaturan/layanan/{$this->svc}/resep/salin", ['from' => $this->a, 'to' => [$this->b]])->assertSessionHasNoErrors();
+        $this->post("/layanan/{$this->svc}/resep/salin", ['from' => $this->a, 'to' => [$this->b]])->assertSessionHasNoErrors();
         $this->assertSame(2, DB::table('service_materials')->where('branch_id', $this->b)->count());
         $this->assertSame(1, (int) DB::table('service_materials')->where(['branch_id' => $this->b, 'product_id' => $this->handuk])->value('qty'));
 
         // asal kosong ditolak, tujuan = asal ditolak
-        $this->post("/pengaturan/layanan/{$this->svc}/resep/salin", ['from' => $this->a, 'to' => [$this->a]])->assertSessionHasErrors('to.0');
+        $this->post("/layanan/{$this->svc}/resep/salin", ['from' => $this->a, 'to' => [$this->a]])->assertSessionHasErrors('to.0');
         DB::table('service_materials')->where('branch_id', $this->a)->delete();
-        $this->post("/pengaturan/layanan/{$this->svc}/resep/salin", ['from' => $this->a, 'to' => [$this->b]])->assertSessionHasErrors('from');
+        $this->post("/layanan/{$this->svc}/resep/salin", ['from' => $this->a, 'to' => [$this->b]])->assertSessionHasErrors('from');
     }
 
     public function test_grup_pilihan_produk_buat_ubah_hapus(): void
     {
         $this->as('admin');
-        $this->post("/pengaturan/layanan/{$this->svc}/grup", ['name' => 'Aroma Scrub', 'items' => [['product_id' => $this->minyak, 'qty' => 50], ['product_id' => $this->handuk, 'qty' => 2]]])->assertSessionHasNoErrors();
+        $this->post("/layanan/{$this->svc}/grup", ['name' => 'Aroma Scrub', 'items' => [['product_id' => $this->minyak, 'qty' => 50], ['product_id' => $this->handuk, 'qty' => 2]]])->assertSessionHasNoErrors();
         $gid = (int) DB::table('service_option_groups')->value('id');
         $this->assertSame(2, DB::table('service_option_products')->where('group_id', $gid)->count());
 
-        $this->get("/pengaturan/layanan?id={$this->svc}")->assertInertia(fn (Assert $p) => $p->where('groups.0.name', 'Aroma Scrub')->has('groups.0.items', 2));
+        $this->get("/layanan?id={$this->svc}")->assertInertia(fn (Assert $p) => $p->where('groups.0.name', 'Aroma Scrub')->has('groups.0.items', 2));
 
-        $this->put("/pengaturan/grup/$gid", ['name' => 'Aroma', 'items' => [['product_id' => $this->minyak, 'qty' => 60]]])->assertSessionHasNoErrors();
+        $this->put("/grup/$gid", ['name' => 'Aroma', 'items' => [['product_id' => $this->minyak, 'qty' => 60]]])->assertSessionHasNoErrors();
         $this->assertSame(1, DB::table('service_option_products')->where('group_id', $gid)->count());
         $this->assertSame('Aroma', DB::table('service_option_groups')->where('id', $gid)->value('name'));
 
         // nama ganda dalam satu layanan, produk ganda, kosong
-        $this->post("/pengaturan/layanan/{$this->svc}/grup", ['name' => 'Aroma', 'items' => [['product_id' => $this->minyak, 'qty' => 1]]])->assertSessionHasErrors('name');
-        $this->post("/pengaturan/layanan/{$this->svc}/grup", ['name' => 'Lain', 'items' => [['product_id' => $this->minyak, 'qty' => 1], ['product_id' => $this->minyak, 'qty' => 2]]])->assertSessionHasErrors('items.0.product_id');
-        $this->post("/pengaturan/layanan/{$this->svc}/grup", ['name' => 'Lain', 'items' => []])->assertSessionHasErrors('items');
+        $this->post("/layanan/{$this->svc}/grup", ['name' => 'Aroma', 'items' => [['product_id' => $this->minyak, 'qty' => 1]]])->assertSessionHasErrors('name');
+        $this->post("/layanan/{$this->svc}/grup", ['name' => 'Lain', 'items' => [['product_id' => $this->minyak, 'qty' => 1], ['product_id' => $this->minyak, 'qty' => 2]]])->assertSessionHasErrors('items.0.product_id');
+        $this->post("/layanan/{$this->svc}/grup", ['name' => 'Lain', 'items' => []])->assertSessionHasErrors('items');
 
-        $this->delete("/pengaturan/grup/$gid");
+        $this->delete("/grup/$gid");
         $this->assertSame(0, DB::table('service_option_products')->count());
     }
 

@@ -523,21 +523,23 @@ flowchart TB
         c3 ~~~ c4["Voucher: cek kode"] ~~~ c5["Produk: stok cabang"] ~~~ c6["Customer"] ~~~ c7["Analitik: Laporan, Settlement"]
     end
 
-    subgraph ADM["Menu Admin (9)"]
+    subgraph ADM["Menu Admin (12)"]
         direction TB
         d1["Beranda semua cabang"] ~~~ d2["Kasir: pilih cabang kerja"] ~~~ d3["Agenda"] ~~~ d4["Voucher"] ~~~ d5["Produk dan Stok"]
-        d5 ~~~ d6["Customer dan Member"] ~~~ d7["Analitik: Laporan, Settlement"] ~~~ d8["Komisi"]
-        d8 ~~~ d9["Pengaturan: cabang & pajak, metode bayar, layanan, terapis, akun staf, membership, diskon, alasan batal, template WA, persetujuan void, migrasi Zenwel"]
+        d5 ~~~ d5a["Layanan dan varian"] ~~~ d5b["Terapis dan jadwal"] ~~~ d6["Customer dan Member"] ~~~ d7["Analitik: Laporan, Settlement"]
+        d7 ~~~ d8["Komisi"] ~~~ d8a["Void: persetujuan void dan refund"]
+        d8a ~~~ d9["Pengaturan umum: cabang & pajak, metode bayar, akun staf, membership & poin, tipe diskon, alasan batal, template WA, migrasi Zenwel"]
     end
 
-    subgraph OWM["Menu Owner (8, tanpa Kasir)"]
+    subgraph OWM["Menu Owner (11, tanpa Kasir)"]
         direction TB
         w1["Beranda semua cabang"] ~~~ w2["Agenda: lihat"] ~~~ w3["Voucher: cek"] ~~~ w4["Produk: lihat"]
-        w4 ~~~ w5["Customer: lihat"] ~~~ w6["Analitik: Laporan, Settlement"] ~~~ w7["Komisi: lihat"] ~~~ w8["Pengaturan: lihat, persetujuan void/refund"]
+        w4 ~~~ w4a["Layanan: lihat"] ~~~ w4b["Terapis: lihat"] ~~~ w5["Customer: lihat"] ~~~ w6["Analitik: Laporan, Settlement"]
+        w6 ~~~ w7["Komisi: lihat"] ~~~ w7a["Void: setujui / tolak"] ~~~ w8["Pengaturan umum: lihat"]
     end
 ```
 
-**Urutan menu sidebar (semua role):** Beranda, Kasir, Agenda, Voucher, Produk, Customer, Analitik, Komisi, Pengaturan. Menu yang tidak boleh diakses role tersebut disembunyikan, urutan sisanya tetap. Fitur yang tidak punya menu utama sendiri (layanan, terapis, akun staf, metode bayar, membership, migrasi) ada di sub-menu Pengaturan. Desain per layar ada di folder `design/` (01-beranda s.d. 09-pengaturan).
+**Urutan menu sidebar (semua role):** Beranda, Kasir, Agenda, Voucher, Produk, Layanan, Terapis, Customer, Analitik, Komisi, Void, Pengaturan (keputusan 27 Nov: Layanan, Terapis, dan Void dipisah dari Pengaturan jadi menu utama). Menu yang tidak boleh diakses role tersebut disembunyikan, urutan sisanya tetap. Pengaturan hanya berisi pengaturan umum: cabang & pajak, metode bayar, akun staf, membership & poin, tipe diskon, alasan pembatalan, template WhatsApp, migrasi. Desain per layar ada di folder `design/` (desain lama masih menampilkan Layanan, Terapis, dan Persetujuan void sebagai sub-menu Pengaturan).
 
 ### 6.4 Activity Diagram
 

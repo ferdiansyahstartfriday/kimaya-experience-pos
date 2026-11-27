@@ -444,11 +444,11 @@ class KasirTest extends TestCase
         $req = $this->ajukan($sale);
 
         // CS tidak boleh memutuskan
-        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju'])->assertForbidden();
+        $this->post("/void/$req/putuskan", ['keputusan' => 'setuju'])->assertForbidden();
 
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin);
-        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju', 'catatan' => 'ok'])->assertRedirect('/pengaturan/void?tab=disetujui');
+        $this->post("/void/$req/putuskan", ['keputusan' => 'setuju', 'catatan' => 'ok'])->assertRedirect('/void?tab=disetujui');
 
         $this->assertSame('void', DB::table('sales')->where('id', $sale)->value('status'));
         $this->assertSame(100, $stok());                                   // bahan resep kembali
@@ -460,7 +460,7 @@ class KasirTest extends TestCase
         $this->assertSame(1, DB::table('audit_logs')->where('action', 'penjualan.setujui_void')->count());
 
         // tidak bisa diputuskan dua kali
-        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju'])->assertSessionHasErrors('keputusan');
+        $this->post("/void/$req/putuskan", ['keputusan' => 'setuju'])->assertSessionHasErrors('keputusan');
         $this->assertSame(100, $stok());
     }
 
@@ -470,8 +470,8 @@ class KasirTest extends TestCase
         $req = $this->ajukan($sale);
         $this->actingAs(User::factory()->create(['role' => 'owner']));
 
-        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'tolak'])->assertSessionHasErrors('catatan');
-        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'tolak', 'catatan' => 'Tidak ada bukti'])->assertRedirect('/pengaturan/void?tab=ditolak');
+        $this->post("/void/$req/putuskan", ['keputusan' => 'tolak'])->assertSessionHasErrors('catatan');
+        $this->post("/void/$req/putuskan", ['keputusan' => 'tolak', 'catatan' => 'Tidak ada bukti'])->assertRedirect('/void?tab=ditolak');
 
         $this->assertSame('completed', DB::table('sales')->where('id', $sale)->value('status'));
         $this->assertSame('rejected', DB::table('sale_requests')->find($req)->status);
@@ -500,7 +500,7 @@ class KasirTest extends TestCase
             $this->actingAs($this->cs);
             $req = $this->ajukan($sale);
             $this->actingAs($admin);
-            $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju'])->assertSessionDoesntHaveErrors();
+            $this->post("/void/$req/putuskan", ['keputusan' => 'setuju'])->assertSessionDoesntHaveErrors();
         }
         $this->assertSame(0, DB::table('birthday_claims')->count());   // jendela ulang tahun bisa dipakai lagi
         $this->assertNull(DB::table('customers')->where('id', $this->cust)->value('member_id'));
@@ -515,7 +515,7 @@ class KasirTest extends TestCase
         $sale = (int) DB::table('sales')->orderByDesc('id')->value('id');
         $req = $this->ajukan($sale);
         $this->actingAs($admin);
-        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju']);
+        $this->post("/void/$req/putuskan", ['keputusan' => 'setuju']);
         $this->assertSame(500, Poin::saldo($this->member));   // 200 ditarik, 500 kembali
     }
 
@@ -528,7 +528,7 @@ class KasirTest extends TestCase
 
         $req = $this->ajukan((int) DB::table('sales')->value('id'));
         $this->actingAs(User::factory()->create(['role' => 'admin']));
-        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju']);
+        $this->post("/void/$req/putuskan", ['keputusan' => 'setuju']);
         $this->assertSame('arrived', DB::table('appointments')->where('id', $agenda)->value('status'));
 
         $this->actingAs($this->cs);
@@ -542,14 +542,14 @@ class KasirTest extends TestCase
         $req = $this->ajukan($sale, 'refund');
         $this->actingAs(User::factory()->create(['role' => 'admin']));
 
-        $this->post("/pengaturan/void/$req/refund", ['method_id' => $this->metode('cash')])->assertSessionHasErrors('method_id');   // belum disetujui
-        $this->post("/pengaturan/void/$req/putuskan", ['keputusan' => 'setuju']);
+        $this->post("/void/$req/refund", ['method_id' => $this->metode('cash')])->assertSessionHasErrors('method_id');   // belum disetujui
+        $this->post("/void/$req/putuskan", ['keputusan' => 'setuju']);
         $this->assertSame('pending', DB::table('sales')->where('id', $sale)->value('refund_status'));
 
-        $this->post("/pengaturan/void/$req/refund", ['method_id' => $this->metode('cash')])->assertSessionDoesntHaveErrors();
+        $this->post("/void/$req/refund", ['method_id' => $this->metode('cash')])->assertSessionDoesntHaveErrors();
         $this->assertSame('refunded', DB::table('sales')->where('id', $sale)->value('refund_status'));
         $this->assertSame($this->metode('cash'), (int) DB::table('sale_requests')->find($req)->refund_method_id);
-        $this->post("/pengaturan/void/$req/refund", ['method_id' => $this->metode('cash')])->assertSessionHasErrors('method_id');   // tidak bisa dua kali
+        $this->post("/void/$req/refund", ['method_id' => $this->metode('cash')])->assertSessionHasErrors('method_id');   // tidak bisa dua kali
     }
 
     public function test_halaman_persetujuan_menampilkan_dampak(): void
@@ -558,10 +558,10 @@ class KasirTest extends TestCase
         $this->ajukan($sale);
         $this->actingAs(User::factory()->create(['role' => 'owner']));
 
-        $this->get('/pengaturan/void')->assertOk()->assertInertia(fn ($p) => $p->component('Pengaturan/Persetujuan')->where('tab', 'menunggu')->where('jumlah.menunggu', 1)
+        $this->get('/void')->assertOk()->assertInertia(fn ($p) => $p->component('Pengaturan/Persetujuan')->where('tab', 'menunggu')->where('jumlah.menunggu', 1)
             ->where('selected.invoice_no', 'KE-AAA-261126-0001')->where('selected.dampak.0', 'Faktur jadi Void, keluar dari laporan penjualan')
             ->where('selected.dampak', fn ($d) => collect($d)->contains(fn ($x) => str_starts_with($x, 'Komisi Aya')) && collect($d)->contains(fn ($x) => str_contains($x, '200 poin'))));
         $this->actingAs($this->cs);
-        $this->get('/pengaturan/void')->assertForbidden();
+        $this->get('/void')->assertForbidden();
     }
 }

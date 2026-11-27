@@ -1,7 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { Badge, Btn, inputCls, Pager, Th, zebra } from '@/Components/ui';
-import PengaturanLayout from '@/Layouts/PengaturanLayout';
+import KartuLayout from '@/Layouts/KartuLayout';
 import { rp, tglPendek } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 
@@ -24,15 +24,15 @@ export default function PersetujuanPage({ requests, tab, selected, jumlah, metod
     const [catatan, setCatatan] = useState('');
     const [metodeRefund, setMetodeRefund] = useState('');
     const [err, setErr] = useState<Record<string, string>>({});
-    const pilih = (id: number) => router.get('/pengaturan/void', { tab, id }, { preserveState: true, preserveScroll: true });
+    const pilih = (id: number) => router.get('/void', { tab, id }, { preserveState: true, preserveScroll: true });
     const tabBtn = (k: string, label: string, n?: number) => (
-        <button key={k} onClick={() => router.get('/pengaturan/void', { tab: k })} className={`whitespace-nowrap rounded-xl px-5 py-2 text-[13px] ${tab === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{label}{n ? ` ${n}` : ''}</button>
+        <button key={k} onClick={() => router.get('/void', { tab: k })} className={`whitespace-nowrap rounded-xl px-5 py-2 text-[13px] ${tab === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{label}{n ? ` ${n}` : ''}</button>
     );
-    const putuskan = (keputusan: 'setuju' | 'tolak') => selected && router.post(`/pengaturan/void/${selected.id}/putuskan`, { keputusan, catatan }, { preserveScroll: true, onError: setErr, onSuccess: () => { setCatatan(''); setErr({}); } });
-    const tandaiRefund = () => selected && router.post(`/pengaturan/void/${selected.id}/refund`, { method_id: Number(metodeRefund) }, { preserveScroll: true, onError: setErr });
+    const putuskan = (keputusan: 'setuju' | 'tolak') => selected && router.post(`/void/${selected.id}/putuskan`, { keputusan, catatan }, { preserveScroll: true, onError: setErr, onSuccess: () => { setCatatan(''); setErr({}); } });
+    const tandaiRefund = () => selected && router.post(`/void/${selected.id}/refund`, { method_id: Number(metodeRefund) }, { preserveScroll: true, onError: setErr });
 
     return (
-        <PengaturanLayout
+        <KartuLayout
             title="Persetujuan void & refund"
             sub="Diajukan CS dari detail faktur. Admin atau Owner yang memutuskan, semua tercatat di audit log."
             action={<div className="flex rounded-2xl bg-[#F4F4F4] p-1">{tabBtn('menunggu', 'Menunggu', jumlah.menunggu)}{tabBtn('disetujui', 'Disetujui')}{tabBtn('ditolak', 'Ditolak')}</div>}
@@ -107,6 +107,6 @@ export default function PersetujuanPage({ requests, tab, selected, jumlah, metod
                     )}
                 </div>
             )}
-        </PengaturanLayout>
+        </KartuLayout>
     );
 }

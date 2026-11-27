@@ -10,7 +10,7 @@ export default function PengaturanLayout({ title, sub, action, children }: { tit
     const path = usePage().url.split('?')[0];
 
     return (
-        <AppLayout title="Pengaturan" subtitle="Master data dan aturan yang berlaku di semua cabang">
+        <AppLayout title="Pengaturan" subtitle="Pengaturan umum yang berlaku di semua cabang">
             <div className="flex items-start gap-5">
                 <nav className="w-[264px] shrink-0 rounded-3xl bg-white p-3">
                     {pengaturanMenu.map((m) => {

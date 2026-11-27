@@ -9,24 +9,24 @@ return [
         'agenda'     => ['label' => 'Agenda',     'path' => '/agenda',     'roles' => ['cs', 'admin', 'owner']],
         'voucher'    => ['label' => 'Voucher',    'path' => '/voucher',    'roles' => ['cs', 'admin', 'owner']],
         'produk'     => ['label' => 'Produk',     'path' => '/produk',     'roles' => ['cs', 'admin', 'owner']],
+        'layanan'    => ['label' => 'Layanan',    'path' => '/layanan',    'roles' => ['admin', 'owner']],
+        'terapis'    => ['label' => 'Terapis',    'path' => '/terapis',    'roles' => ['admin', 'owner']],
         'customer'   => ['label' => 'Customer',   'path' => '/customer',   'roles' => ['cs', 'admin', 'owner']],
         'analitik'   => ['label' => 'Analitik',   'path' => '/analitik',   'roles' => ['cs', 'admin', 'owner']],
         'komisi'     => ['label' => 'Komisi',     'path' => '/komisi',     'roles' => ['admin', 'owner']],
+        'void'       => ['label' => 'Void',       'path' => '/void',       'roles' => ['admin', 'owner']],
         'pengaturan' => ['label' => 'Pengaturan', 'path' => '/pengaturan', 'roles' => ['admin', 'owner']],
     ],
 
-    // Sub-menu Pengaturan. Kunci = bagian URL: /pengaturan/<kunci>. Owner hanya melihat (lihat `abilities`).
+    // Sub-menu Pengaturan = pengaturan umum saja (Layanan, Terapis, Void sudah jadi menu utama). Kunci = bagian URL: /pengaturan/<kunci>. Owner hanya melihat (lihat `abilities`).
     'pengaturan' => [
         'cabang'     => ['label' => 'Cabang & pajak',     'icon' => 'store',  'roles' => ['admin', 'owner']],
         'metode'     => ['label' => 'Metode bayar',       'icon' => 'card',   'roles' => ['admin', 'owner']],
-        'layanan'    => ['label' => 'Layanan & varian',   'icon' => 'leaf',   'roles' => ['admin', 'owner']],
-        'terapis'    => ['label' => 'Terapis & jadwal',   'icon' => 'user',   'roles' => ['admin', 'owner']],
         'akun'       => ['label' => 'Akun staf',          'icon' => 'user',   'roles' => ['admin']],
         'membership' => ['label' => 'Membership & poin',  'icon' => 'star',   'roles' => ['admin', 'owner']],
         'diskon'     => ['label' => 'Tipe diskon',        'icon' => 'tag',    'roles' => ['admin', 'owner']],
         'alasan'     => ['label' => 'Alasan pembatalan',  'icon' => 'close',  'roles' => ['admin', 'owner']],
         'wa'         => ['label' => 'Template WhatsApp',  'icon' => 'agenda', 'roles' => ['admin', 'owner']],
-        'void'       => ['label' => 'Persetujuan void',   'icon' => 'kasir',  'roles' => ['admin', 'owner']],
         'migrasi'    => ['label' => 'Migrasi Zenwel',     'icon' => 'arrow',  'roles' => ['admin']],
     ],
 

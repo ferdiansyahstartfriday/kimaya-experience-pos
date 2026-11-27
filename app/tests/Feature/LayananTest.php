@@ -29,7 +29,7 @@ class LayananTest extends TestCase
 
     private function buat(string $name = 'Balinese Massage', string $cat = 'Massage'): int
     {
-        $this->post('/pengaturan/layanan', ['name' => $name, 'category' => $cat, 'is_active' => true])->assertSessionHasNoErrors();
+        $this->post('/layanan', ['name' => $name, 'category' => $cat, 'is_active' => true])->assertSessionHasNoErrors();
 
         return (int) DB::table('services')->where('name', $name)->value('id');
     }
@@ -46,8 +46,8 @@ class LayananTest extends TestCase
         $this->buat('Traditional Massage', 'Massage');
         $this->buat('Hair Creambath', 'Hair');
         $this->assertSame(['Massage', 'Hair'], DB::table('service_categories')->orderBy('sort_order')->pluck('name')->all());
-        $this->post('/pengaturan/layanan', ['name' => 'balinese massage', 'category' => 'Massage'])->assertSessionHasErrors('name'); // nama unik
-        $this->put("/pengaturan/layanan/$id", ['name' => 'Balinese Massage', 'category' => 'Hair', 'is_active' => false])->assertSessionHasNoErrors();
+        $this->post('/layanan', ['name' => 'balinese massage', 'category' => 'Massage'])->assertSessionHasErrors('name'); // nama unik
+        $this->put("/layanan/$id", ['name' => 'Balinese Massage', 'category' => 'Hair', 'is_active' => false])->assertSessionHasNoErrors();
         $svc = DB::table('services')->find($id);
         $this->assertSame([0, 'Hair'], [(int) $svc->is_active, DB::table('service_categories')->where('id', $svc->category_id)->value('name')]);
     }
@@ -56,23 +56,23 @@ class LayananTest extends TestCase
     {
         $this->as('admin');
         $sid = $this->buat();
-        $this->post("/pengaturan/layanan/$sid/varian", $this->varian(['prices' => [
+        $this->post("/layanan/$sid/varian", $this->varian(['prices' => [
             ['branch_id' => $this->a, 'price' => '375000', 'is_available' => true],
             ['branch_id' => $this->b, 'price' => '', 'is_available' => true], // ikut harga dasar: tidak disimpan
         ]]))->assertSessionHasNoErrors();
         $vid = DB::table('service_variants')->value('id');
         $this->assertSame(1, DB::table('variant_branch_prices')->count());
 
-        $this->get("/pengaturan/layanan?id=$sid&cabang={$this->a}")->assertInertia(fn ($p) => $p->where('variants.rows.0.price_here', 375000)->where('variants.rows.0.available_here', 1));
-        $this->get("/pengaturan/layanan?id=$sid&cabang={$this->b}")->assertInertia(fn ($p) => $p->where('variants.rows.0.price_here', null)->where('variants.rows.0.available_here', 1));
+        $this->get("/layanan?id=$sid&cabang={$this->a}")->assertInertia(fn ($p) => $p->where('variants.rows.0.price_here', 375000)->where('variants.rows.0.available_here', 1));
+        $this->get("/layanan?id=$sid&cabang={$this->b}")->assertInertia(fn ($p) => $p->where('variants.rows.0.price_here', null)->where('variants.rows.0.available_here', 1));
 
         // matikan di cabang B, harga A dihapus (kosong)
-        $this->put("/pengaturan/varian/$vid", $this->varian(['prices' => [
+        $this->put("/varian/$vid", $this->varian(['prices' => [
             ['branch_id' => $this->a, 'price' => '', 'is_available' => true],
             ['branch_id' => $this->b, 'price' => '', 'is_available' => false],
         ]]))->assertSessionHasNoErrors();
         $this->assertSame([[$this->b, null, 0]], DB::table('variant_branch_prices')->get()->map(fn ($r) => [$r->branch_id, $r->price, (int) $r->is_available])->all());
-        $this->get("/pengaturan/layanan?id=$sid&cabang={$this->b}")->assertInertia(fn ($p) => $p->where('variants.rows.0.available_here', 0));
+        $this->get("/layanan?id=$sid&cabang={$this->b}")->assertInertia(fn ($p) => $p->where('variants.rows.0.available_here', 0));
     }
 
     public function test_validasi_varian_nama_unik_per_layanan_durasi_harga_dan_cabang(): void
@@ -80,14 +80,14 @@ class LayananTest extends TestCase
         $this->as('admin');
         $s1 = $this->buat();
         $s2 = $this->buat('Traditional Massage');
-        $this->post("/pengaturan/layanan/$s1/varian", $this->varian())->assertSessionHasNoErrors();
-        $this->post("/pengaturan/layanan/$s1/varian", $this->varian(['name' => 'balinese 60']))->assertSessionHasErrors('name');
-        $this->post("/pengaturan/layanan/$s2/varian", $this->varian())->assertSessionHasNoErrors(); // nama sama di layanan lain boleh
-        $this->post("/pengaturan/layanan/$s1/varian", $this->varian(['name' => 'X', 'duration_min' => 0]))->assertSessionHasErrors('duration_min');
-        $this->post("/pengaturan/layanan/$s1/varian", $this->varian(['name' => 'X', 'base_price' => -1]))->assertSessionHasErrors('base_price');
-        $this->post("/pengaturan/layanan/$s1/varian", $this->varian(['name' => 'X', 'prices' => [['branch_id' => 9999, 'price' => '1']]]))->assertSessionHasErrors('prices.0.branch_id');
-        $this->post("/pengaturan/layanan/$s1/varian", $this->varian(['name' => 'X', 'prices' => [['branch_id' => $this->a, 'price' => 'abc']]]))->assertSessionHasErrors('prices.0.price');
-        $this->post('/pengaturan/layanan/9999/varian', $this->varian())->assertNotFound();
+        $this->post("/layanan/$s1/varian", $this->varian())->assertSessionHasNoErrors();
+        $this->post("/layanan/$s1/varian", $this->varian(['name' => 'balinese 60']))->assertSessionHasErrors('name');
+        $this->post("/layanan/$s2/varian", $this->varian())->assertSessionHasNoErrors(); // nama sama di layanan lain boleh
+        $this->post("/layanan/$s1/varian", $this->varian(['name' => 'X', 'duration_min' => 0]))->assertSessionHasErrors('duration_min');
+        $this->post("/layanan/$s1/varian", $this->varian(['name' => 'X', 'base_price' => -1]))->assertSessionHasErrors('base_price');
+        $this->post("/layanan/$s1/varian", $this->varian(['name' => 'X', 'prices' => [['branch_id' => 9999, 'price' => '1']]]))->assertSessionHasErrors('prices.0.branch_id');
+        $this->post("/layanan/$s1/varian", $this->varian(['name' => 'X', 'prices' => [['branch_id' => $this->a, 'price' => 'abc']]]))->assertSessionHasErrors('prices.0.price');
+        $this->post('/layanan/9999/varian', $this->varian())->assertNotFound();
         $this->assertSame(2, DB::table('service_variants')->count());
     }
 
@@ -95,9 +95,9 @@ class LayananTest extends TestCase
     {
         $this->as('admin');
         $sid = $this->buat();
-        $this->post("/pengaturan/layanan/$sid/varian", $this->varian(['prices' => [['branch_id' => $this->a, 'price' => '1', 'is_available' => true]]]));
+        $this->post("/layanan/$sid/varian", $this->varian(['prices' => [['branch_id' => $this->a, 'price' => '1', 'is_available' => true]]]));
         $vid = DB::table('service_variants')->value('id');
-        $this->delete("/pengaturan/varian/$vid")->assertSessionHasNoErrors();
+        $this->delete("/varian/$vid")->assertSessionHasNoErrors();
         $this->assertSame(0, DB::table('service_variants')->count() + DB::table('variant_branch_prices')->count());
     }
 
@@ -108,20 +108,20 @@ class LayananTest extends TestCase
             $this->buat("Layanan $i", 'Massage');
         }
         // urut nama: "Layanan 1" lalu "Layanan 10", dst.
-        $this->get('/pengaturan/layanan')->assertInertia(fn ($p) => $p->where('services.total', 10)->where('services.per', 8)->where('service.name', 'Layanan 1'));
-        $this->get('/pengaturan/layanan?q=Layanan 10')->assertInertia(fn ($p) => $p->where('services.total', 1)->where('service.name', 'Layanan 10'));
+        $this->get('/layanan')->assertInertia(fn ($p) => $p->where('services.total', 10)->where('services.per', 8)->where('service.name', 'Layanan 1'));
+        $this->get('/layanan?q=Layanan 10')->assertInertia(fn ($p) => $p->where('services.total', 1)->where('service.name', 'Layanan 10'));
         $id = DB::table('services')->where('name', 'Layanan 5')->value('id');
-        $this->get("/pengaturan/layanan?id=$id")->assertInertia(fn ($p) => $p->where('service.name', 'Layanan 5'));
-        $this->get('/pengaturan/layanan?id=9999')->assertInertia(fn ($p) => $p->where('service.name', 'Layanan 1')); // id tak valid: kembali ke yang pertama
+        $this->get("/layanan?id=$id")->assertInertia(fn ($p) => $p->where('service.name', 'Layanan 5'));
+        $this->get('/layanan?id=9999')->assertInertia(fn ($p) => $p->where('service.name', 'Layanan 1')); // id tak valid: kembali ke yang pertama
     }
 
     public function test_tanpa_layanan_halaman_tetap_terbuka_owner_hanya_lihat_cs_ditolak(): void
     {
-        $this->as('owner')->get('/pengaturan/layanan')->assertOk()->assertInertia(fn ($p) => $p->where('service', null));
-        $this->post('/pengaturan/layanan', ['name' => 'X', 'category' => 'Y'])->assertForbidden();
-        $this->put('/pengaturan/varian/1', $this->varian())->assertForbidden();
-        $this->delete('/pengaturan/varian/1')->assertForbidden();
-        $this->as('cs')->get('/pengaturan/layanan')->assertForbidden();
+        $this->as('owner')->get('/layanan')->assertOk()->assertInertia(fn ($p) => $p->where('service', null));
+        $this->post('/layanan', ['name' => 'X', 'category' => 'Y'])->assertForbidden();
+        $this->put('/varian/1', $this->varian())->assertForbidden();
+        $this->delete('/varian/1')->assertForbidden();
+        $this->as('cs')->get('/layanan')->assertForbidden();
         $this->assertSame(0, DB::table('services')->count());
     }
 }

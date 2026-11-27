@@ -86,7 +86,7 @@ class LayananController extends Controller
             return (int) DB::getPdo()->lastInsertId();
         });
 
-        return redirect("/pengaturan/layanan?id=$id");
+        return redirect("/layanan?id=$id");
     }
 
     public function update(Request $request, int $id)

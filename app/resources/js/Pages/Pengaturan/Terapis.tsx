@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
 import { Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
-import PengaturanLayout from '@/Layouts/PengaturanLayout';
+import KartuLayout from '@/Layouts/KartuLayout';
 import type { Paged, SharedProps } from '@/types';
 
 type Sel = { tipe: 'kerja' | 'libur' | 'cuti'; jam: string | null };
@@ -31,7 +31,7 @@ export default function TerapisPage({ therapists, branches, cabang, days, today,
     const nav = 'grid size-8 place-items-center rounded-full text-[16px] hover:bg-white';
 
     return (
-        <PengaturanLayout
+        <KartuLayout
             title="Terapis & jadwal"
             sub="Jam kerja mingguan dan libur per tanggal. CS bisa mengatur terapis di cabangnya sendiri."
             action={can.pengaturanUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Terapis baru</Btn>}
@@ -80,7 +80,7 @@ export default function TerapisPage({ therapists, branches, cabang, days, today,
             <p className="mt-4 rounded-xl bg-pri-tint px-4 py-3 text-[13px] text-pri">Agenda dan kasir memberi peringatan bila terapis dipilih di luar jam kerja, saat libur, atau sedang cuti. Terapis tidak punya akun login; komisi tetap tercatat atas namanya.</p>
 
             {form && <TerapisForm key={form === 'baru' ? 'baru' : form.id} terapis={form === 'baru' ? null : form} branches={branches} cabang={cabang} today={today} onClose={() => setForm(null)} />}
-        </PengaturanLayout>
+        </KartuLayout>
     );
 }
 
@@ -106,7 +106,7 @@ function TerapisForm({ terapis, branches, cabang, today, onClose }: { terapis: T
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
         const opt = { preserveScroll: true, onSuccess: onClose };
-        terapis ? put(`/pengaturan/terapis/${terapis.id}`, opt) : post('/pengaturan/terapis', opt);
+        terapis ? put(`/terapis/${terapis.id}`, opt) : post('/terapis', opt);
     };
     const jam = 'h-9 w-28 rounded-lg border border-[#E4E4E4] px-2 text-center text-[13px] outline-none focus:border-pri disabled:bg-[#F7F7F7]';
     const err = (k: string) => errors[k as keyof typeof errors];

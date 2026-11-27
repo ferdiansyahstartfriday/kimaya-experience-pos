@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { Cari, visit } from '@/Components/Filter';
 import { Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
-import PengaturanLayout from '@/Layouts/PengaturanLayout';
+import KartuLayout from '@/Layouts/KartuLayout';
 import { PilihanSection, ResepSection, type Bahan, type Grup, type ProdukOpt } from './LayananResep';
 import type { Paged, SharedProps } from '@/types';
 
@@ -44,7 +44,7 @@ export default function LayananPage({ services, service, variants, prices, mater
     };
 
     return (
-        <PengaturanLayout
+        <KartuLayout
             title="Layanan & varian"
             sub="Yang dijual dan dijadwalkan adalah varian. Harga cabang kosong = harga dasar."
             action={can.pengaturanUbah && <Btn onClick={() => setLayanan('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Layanan baru</Btn>}
@@ -133,11 +133,11 @@ export default function LayananPage({ services, service, variants, prices, mater
                     <p className="text-[14px] text-[#5F5F5F]">Varian yang sudah dipakai agenda atau transaksi tidak bisa dihapus, nonaktifkan lewat Edit.</p>
                     <div className="mt-5 grid grid-cols-2 gap-3">
                         <Btn tone="line" onClick={() => setHapus(null)}>Batal</Btn>
-                        <Btn tone="danger" onClick={() => router.delete(`/pengaturan/varian/${hapus.id}`, { preserveScroll: true, onSuccess: () => setHapus(null) })}>Hapus</Btn>
+                        <Btn tone="danger" onClick={() => router.delete(`/varian/${hapus.id}`, { preserveScroll: true, onSuccess: () => setHapus(null) })}>Hapus</Btn>
                     </div>
                 </Modal>
             )}
-        </PengaturanLayout>
+        </KartuLayout>
     );
 }
 
@@ -146,7 +146,7 @@ function LayananForm({ layanan, categories, onClose }: { layanan: Layanan | null
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
         const opt = { preserveScroll: true, onSuccess: onClose };
-        layanan ? put(`/pengaturan/layanan/${layanan.id}`, opt) : post('/pengaturan/layanan', opt);
+        layanan ? put(`/layanan/${layanan.id}`, opt) : post('/layanan', opt);
     };
 
     return (
@@ -184,7 +184,7 @@ function VarianForm({ serviceId, varian, harga, branches, onClose }: { serviceId
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
         const opt = { preserveScroll: true, onSuccess: onClose };
-        varian ? put(`/pengaturan/varian/${varian.id}`, opt) : post(`/pengaturan/layanan/${serviceId}/varian`, opt);
+        varian ? put(`/varian/${varian.id}`, opt) : post(`/layanan/${serviceId}/varian`, opt);
     };
 
     return (

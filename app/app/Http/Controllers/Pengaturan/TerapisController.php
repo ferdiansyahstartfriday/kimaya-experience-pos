@@ -77,7 +77,7 @@ class TerapisController extends Controller
             $this->simpanJadwal((int) DB::getPdo()->lastInsertId(), $d);
         });
 
-        return redirect('/pengaturan/terapis?cabang='.$d['branch_id']);
+        return redirect('/terapis?cabang='.$d['branch_id']);
     }
 
     public function update(Request $request, int $id)

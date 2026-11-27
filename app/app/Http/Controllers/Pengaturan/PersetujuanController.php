@@ -60,7 +60,7 @@ class PersetujuanController extends Controller
             Audit::catat($u->id, $setuju ? 'penjualan.setujui_'.$r->type : 'penjualan.tolak_'.$r->type, 'sale_requests', $id, ['status' => 'pending'], ['status' => $setuju ? 'approved' : 'rejected', 'sale_id' => (int) $r->sale_id, 'catatan' => $d['catatan'] ?? null]);
         });
 
-        return redirect('/pengaturan/void?tab='.($setuju ? 'disetujui' : 'ditolak'));
+        return redirect('/void?tab='.($setuju ? 'disetujui' : 'ditolak'));
     }
 
     // Uang refund sudah dikembalikan ke customer: catat metode dan tutup status refund

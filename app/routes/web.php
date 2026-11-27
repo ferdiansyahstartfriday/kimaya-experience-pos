@@ -40,15 +40,8 @@ Route::middleware('auth')->group(function () {
         Route::get('metode', [MetodeController::class, 'index']);
         Route::get('diskon', [DiskonController::class, 'index']);
         Route::get('alasan', [AlasanController::class, 'index']);
-        Route::get('layanan', [LayananController::class, 'index']);
-        Route::get('terapis', [TerapisController::class, 'index']);
         Route::get('membership', [MembershipController::class, 'index']);
         Route::get('wa', [WaController::class, 'index']);
-        Route::get('void', [PersetujuanController::class, 'index']);
-        Route::middleware('akses:sale_putuskan')->group(function () {
-            Route::post('void/{id}/putuskan', [PersetujuanController::class, 'putuskan'])->whereNumber('id');
-            Route::post('void/{id}/refund', [PersetujuanController::class, 'refund'])->whereNumber('id');
-        });
         Route::middleware('akses:pengaturan_ubah')->group(function () {
             Route::post('cabang', [CabangController::class, 'store']);
             Route::put('cabang/{id}', [CabangController::class, 'update'])->whereNumber('id');
@@ -59,22 +52,8 @@ Route::middleware('auth')->group(function () {
             Route::put('diskon/{id}', [DiskonController::class, 'update'])->whereNumber('id');
             Route::post('alasan', [AlasanController::class, 'store']);
             Route::put('alasan/{id}', [AlasanController::class, 'update'])->whereNumber('id');
-            Route::post('layanan', [LayananController::class, 'store']);
-            Route::put('layanan/{id}', [LayananController::class, 'update'])->whereNumber('id');
-            Route::post('layanan/{id}/varian', [LayananController::class, 'storeVarian'])->whereNumber('id');
-            Route::put('varian/{id}', [LayananController::class, 'updateVarian'])->whereNumber('id');
-            Route::delete('varian/{id}', [LayananController::class, 'destroyVarian'])->whereNumber('id');
-            Route::post('layanan/{id}/bahan', [ResepController::class, 'storeBahan'])->whereNumber('id');
-            Route::put('bahan/{id}', [ResepController::class, 'updateBahan'])->whereNumber('id');
-            Route::delete('bahan/{id}', [ResepController::class, 'destroyBahan'])->whereNumber('id');
-            Route::post('layanan/{id}/resep/salin', [ResepController::class, 'salin'])->whereNumber('id');
-            Route::post('layanan/{id}/grup', [ResepController::class, 'storeGrup'])->whereNumber('id');
-            Route::put('grup/{id}', [ResepController::class, 'updateGrup'])->whereNumber('id');
-            Route::delete('grup/{id}', [ResepController::class, 'destroyGrup'])->whereNumber('id');
             Route::put('membership', [MembershipController::class, 'update']);
             Route::put('wa', [WaController::class, 'update']);
-            Route::post('terapis', [TerapisController::class, 'store']);
-            Route::put('terapis/{id}', [TerapisController::class, 'update'])->whereNumber('id');
         });
 
         // Akun staf: Admin saja (Owner tidak melihat sama sekali)
@@ -87,11 +66,36 @@ Route::middleware('auth')->group(function () {
 
         // sub-menu yang belum dibangun
         foreach (config('permissions.pengaturan') as $key => $sub) {
-            if (! in_array($key, ['cabang', 'akun', 'metode', 'diskon', 'alasan', 'layanan', 'terapis', 'membership', 'wa', 'void'], true)) {
+            if (! in_array($key, ['cabang', 'akun', 'metode', 'diskon', 'alasan', 'membership', 'wa'], true)) {
                 Route::get($key, fn () => Inertia::render('Segera', ['title' => $sub['label'], 'pengaturan' => true]))
                     ->middleware('akses:pengaturan.'.$key);
             }
         }
+    });
+
+    // ---- Layanan, Terapis, Void: dulu sub-menu Pengaturan, kini menu utama. Baca = Admin + Owner, ubah = Admin (pengaturan_ubah)
+    Route::get('layanan', [LayananController::class, 'index'])->middleware('akses:layanan');
+    Route::get('terapis', [TerapisController::class, 'index'])->middleware('akses:terapis');
+    Route::get('void', [PersetujuanController::class, 'index'])->middleware('akses:void');
+    Route::middleware('akses:sale_putuskan')->group(function () {
+        Route::post('void/{id}/putuskan', [PersetujuanController::class, 'putuskan'])->whereNumber('id');
+        Route::post('void/{id}/refund', [PersetujuanController::class, 'refund'])->whereNumber('id');
+    });
+    Route::middleware('akses:pengaturan_ubah')->group(function () {
+        Route::post('layanan', [LayananController::class, 'store']);
+        Route::put('layanan/{id}', [LayananController::class, 'update'])->whereNumber('id');
+        Route::post('layanan/{id}/varian', [LayananController::class, 'storeVarian'])->whereNumber('id');
+        Route::put('varian/{id}', [LayananController::class, 'updateVarian'])->whereNumber('id');
+        Route::delete('varian/{id}', [LayananController::class, 'destroyVarian'])->whereNumber('id');
+        Route::post('layanan/{id}/bahan', [ResepController::class, 'storeBahan'])->whereNumber('id');
+        Route::put('bahan/{id}', [ResepController::class, 'updateBahan'])->whereNumber('id');
+        Route::delete('bahan/{id}', [ResepController::class, 'destroyBahan'])->whereNumber('id');
+        Route::post('layanan/{id}/resep/salin', [ResepController::class, 'salin'])->whereNumber('id');
+        Route::post('layanan/{id}/grup', [ResepController::class, 'storeGrup'])->whereNumber('id');
+        Route::put('grup/{id}', [ResepController::class, 'updateGrup'])->whereNumber('id');
+        Route::delete('grup/{id}', [ResepController::class, 'destroyGrup'])->whereNumber('id');
+        Route::post('terapis', [TerapisController::class, 'store']);
+        Route::put('terapis/{id}', [TerapisController::class, 'update'])->whereNumber('id');
     });
 
     // ---- Customer: lihat = CS + Admin + Owner; tambah/ubah = CS + Admin; hapus, gabung, poin manual = Admin
@@ -204,7 +208,7 @@ Route::middleware('auth')->group(function () {
 
     // ---- Menu utama yang belum dibangun: halaman 'Segera'
     foreach (config('permissions.menus') as $key => $menu) {
-        if (! in_array($key, ['pengaturan', 'produk', 'customer', 'agenda', 'kasir', 'voucher', 'komisi', 'analitik', 'beranda'], true)) {
+        if (! in_array($key, ['pengaturan', 'produk', 'layanan', 'terapis', 'void', 'customer', 'agenda', 'kasir', 'voucher', 'komisi', 'analitik', 'beranda'], true)) {
             Route::get($menu['path'], fn () => Inertia::render('Segera', ['title' => $menu['label']]))
                 ->middleware("akses:$key")->name($key);
         }

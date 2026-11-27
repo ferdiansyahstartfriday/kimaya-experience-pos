@@ -70,7 +70,7 @@ export function ResepSection({ serviceId, cabang, branches, variants, materials,
 
             {form && <BahanForm key={form === 'baru' ? 'baru' : form.id} serviceId={serviceId} cabang={cabang} bahan={form === 'baru' ? null : form} variants={variants} products={products} onClose={() => setForm(null)} />}
             {salin && <SalinForm serviceId={serviceId} cabang={cabang} branches={branches} onClose={() => setSalin(false)} />}
-            {hapus && <Konfirmasi title="Hapus bahan?" sub={`${hapus.variant} · ${hapus.product}`} onClose={() => setHapus(null)} onYes={() => router.delete(`/pengaturan/bahan/${hapus.id}`, { preserveScroll: true, onSuccess: () => setHapus(null) })} />}
+            {hapus && <Konfirmasi title="Hapus bahan?" sub={`${hapus.variant} · ${hapus.product}`} onClose={() => setHapus(null)} onYes={() => router.delete(`/bahan/${hapus.id}`, { preserveScroll: true, onSuccess: () => setHapus(null) })} />}
         </div>
     );
 }
@@ -83,7 +83,7 @@ function BahanForm({ serviceId, cabang, bahan, variants, products, onClose }: { 
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
         const opt = { preserveScroll: true, onSuccess: onClose };
-        bahan ? put(`/pengaturan/bahan/${bahan.id}`, opt) : post(`/pengaturan/layanan/${serviceId}/bahan`, opt);
+        bahan ? put(`/bahan/${bahan.id}`, opt) : post(`/layanan/${serviceId}/bahan`, opt);
     };
 
     return (
@@ -107,7 +107,7 @@ function SalinForm({ serviceId, cabang, branches, onClose }: { serviceId: number
 
     return (
         <Modal title="Salin resep ke cabang lain" sub={`Dari ${shortName(branches.find((b) => b.id === cabang)?.name ?? '')}, semua varian layanan ini`} onClose={onClose}>
-            <form onSubmit={(e) => { e.preventDefault(); post(`/pengaturan/layanan/${serviceId}/resep/salin`, { preserveScroll: true, onSuccess: onClose }); }} className="space-y-3">
+            <form onSubmit={(e) => { e.preventDefault(); post(`/layanan/${serviceId}/resep/salin`, { preserveScroll: true, onSuccess: onClose }); }} className="space-y-3">
                 <Field label="Cabang tujuan" error={errors.from ?? errors.to} hint="Resep layanan ini di cabang tujuan akan diganti dengan resep cabang asal.">
                     <div className="grid max-h-52 grid-cols-3 gap-2 overflow-y-auto rounded-xl border border-[#E4E4E4] p-3">
                         {lain.map((b) => <label key={b.id} className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="size-4 accent-[#2563EB]" checked={data.to.includes(b.id)} onChange={() => toggle(b.id)} />{shortName(b.name)}</label>)}
@@ -145,7 +145,7 @@ export function PilihanSection({ serviceId, groups, products, canEdit }: { servi
                 </table>
             </div>
             {form && <GrupForm key={form === 'baru' ? 'baru' : form.id} serviceId={serviceId} grup={form === 'baru' ? null : form} products={products} onClose={() => setForm(null)} />}
-            {hapus && <Konfirmasi title="Hapus grup pilihan?" sub={hapus.name} onClose={() => setHapus(null)} onYes={() => router.delete(`/pengaturan/grup/${hapus.id}`, { preserveScroll: true, onSuccess: () => setHapus(null) })} />}
+            {hapus && <Konfirmasi title="Hapus grup pilihan?" sub={hapus.name} onClose={() => setHapus(null)} onYes={() => router.delete(`/grup/${hapus.id}`, { preserveScroll: true, onSuccess: () => setHapus(null) })} />}
         </div>
     );
 }
@@ -159,7 +159,7 @@ function GrupForm({ serviceId, grup, products, onClose }: { serviceId: number; g
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
         const opt = { preserveScroll: true, onSuccess: onClose };
-        grup ? put(`/pengaturan/grup/${grup.id}`, opt) : post(`/pengaturan/layanan/${serviceId}/grup`, opt);
+        grup ? put(`/grup/${grup.id}`, opt) : post(`/layanan/${serviceId}/grup`, opt);
     };
     const err = (k: string) => errors[k as keyof typeof errors];
 
