@@ -16,6 +16,7 @@ use App\Http\Controllers\Pengaturan\ResepController;
 use App\Http\Controllers\Pengaturan\TerapisController;
 use App\Http\Controllers\Pengaturan\WaController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\EtalaseController;
 use App\Http\Controllers\FakturController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\KomisiController;
@@ -28,6 +29,16 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::post('/moota/webhook', [MootaController::class, 'webhook'])->middleware('throttle:120,1');
+
+// Etalase publik (order.kimayaexperience.com): pembeli tanpa login. Pesan dibatasi laju supaya tidak bisa membanjiri stok.
+Route::prefix('etalase')->group(function () {
+    Route::get('/', [EtalaseController::class, 'katalog']);
+    Route::get('produk/{id}', [EtalaseController::class, 'produk'])->whereNumber('id');
+    Route::get('checkout', [EtalaseController::class, 'checkout']);
+    Route::post('keranjang', [EtalaseController::class, 'keranjang'])->middleware('throttle:30,1');
+    Route::post('pesan', [EtalaseController::class, 'pesan'])->middleware('throttle:10,1');
+    Route::get('pesanan/{token}', [EtalaseController::class, 'pesanan'])->where('token', '[A-Za-z0-9]{40}');
+});
 
 Route::middleware('guest')->group(function () {
     Route::get('/masuk', [AuthController::class, 'form'])->name('login');
