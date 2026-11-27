@@ -113,11 +113,21 @@ class CustomerController extends Controller
 
     public function store(Request $request)
     {
-        $d = $this->validated($request);
+        return redirect('/customer?id='.$this->simpan($this->validated($request)));
+    }
+
+    // Tambah dari Kasir: tidak pindah halaman supaya keranjang tidak hilang; Kasir langsung memasang customer barunya.
+    public function storeCepat(Request $request)
+    {
+        return response()->json(['id' => $this->simpan($this->validated($request))]);
+    }
+
+    private function simpan(array $d): int
+    {
         DB::insert('INSERT INTO customers (name, phone, gender, birth_date, email, address, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
             [$d['name'], $d['phone'], $d['gender'], $d['birth_date'], $d['email'], $d['address'], $d['notes']]);
 
-        return redirect('/customer?id='.DB::getPdo()->lastInsertId());
+        return (int) DB::getPdo()->lastInsertId();
     }
 
     public function update(Request $request, int $id)

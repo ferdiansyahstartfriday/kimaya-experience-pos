@@ -45,6 +45,24 @@ class CustomerTest extends TestCase
         return array_merge(['name' => 'Meilinda Kusuma', 'phone' => '812 6655 3301', 'gender' => 'F', 'birth_date' => '1994-05-14', 'email' => 'm@x.com', 'notes' => 'Alergi'], $o);
     }
 
+    // Tambah dari Kasir: JSON, tidak pindah halaman, mengembalikan id customer baru
+    public function test_tambah_customer_cepat_dari_kasir(): void
+    {
+        $this->as('cs');
+        $id = $this->postJson('/customer/cepat', $this->form())->assertOk()->json('id');
+        $row = DB::table('customers')->find($id);
+        $this->assertSame('Meilinda Kusuma', $row->name);
+        $this->assertSame('628126655330' . '1', $row->phone);   // dinormalkan seperti form biasa
+
+        $this->postJson('/customer/cepat', $this->form(['name' => 'Kembar']))->assertStatus(422)->assertJsonValidationErrors('phone');   // nomor sudah dipakai
+        $this->postJson('/customer/cepat', $this->form(['phone' => '123']))->assertStatus(422)->assertJsonValidationErrors('phone');
+        $this->postJson('/customer/cepat', ['phone' => '8129999999'])->assertStatus(422)->assertJsonValidationErrors('name');
+        $this->assertSame(1, DB::table('customers')->count());
+
+        $this->as('owner');
+        $this->postJson('/customer/cepat', $this->form(['phone' => '8123456789']))->assertForbidden();   // Owner hanya melihat
+    }
+
     // ---------- Phone & Member (tanpa HTTP)
 
     public function test_normalisasi_hp(): void

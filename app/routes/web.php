@@ -108,6 +108,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('akses:customer_ubah')->group(function () {
             Route::get('cek-hp', [CustomerController::class, 'cekHp']);
             Route::post('/', [CustomerController::class, 'store']);
+            Route::post('cepat', [CustomerController::class, 'storeCepat']);
             Route::put('{id}', [CustomerController::class, 'update'])->whereNumber('id');
         });
         Route::middleware('akses:customer_hapus')->group(function () {

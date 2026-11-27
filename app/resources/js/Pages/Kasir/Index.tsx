@@ -4,6 +4,7 @@ import ScanKode from '@/Components/ScanKode';
 import { Badge, Btn, Icon, inputCls } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { hpTampil, num, rp, tglLokal } from '@/lib/format';
+import { CustomerForm } from '../Customer/Modals';
 import { nilaiTeks, TIPE } from '../Voucher/shared';
 import { PilihCabang, PilihLayanan } from './Modals';
 import { digit, pesanPertama, postJson, uang, type Bayar, type Cust, type Disc, type Hasil, type Layanan, type Line, type Metode, type Props, type Varian } from './shared';
@@ -34,6 +35,7 @@ export default function Kasir(props: Props) {
     const [pilih, setPilih] = useState<Layanan | null>(null);
     const [toast, setToast] = useState('');
     const [cari, setCari] = useState('');
+    const [custBaru, setCustBaru] = useState(false);
     const [hasilCari, setHasilCari] = useState<{ id: number; name: string; phone: string | null; member_id: string | null }[]>([]);
 
     const eligible = (id?: number) => !!id && member.varian.includes(id);
@@ -240,7 +242,10 @@ export default function Kasir(props: Props) {
                         </div>
                     ) : (
                         <div className="relative">
-                            <label className="flex h-12 items-center gap-2 rounded-2xl bg-[#F7F7F7] px-4"><Icon name="search" className="size-5 text-[#8C8C8C]" /><input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari customer (nama atau HP), kosong = Umum" className="w-full bg-transparent text-[13px] outline-none" /></label>
+                            <div className="flex gap-2">
+                                <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl bg-[#F7F7F7] px-4"><Icon name="search" className="size-5 shrink-0 text-[#8C8C8C]" /><input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari customer (nama / HP), kosong = Umum" className="w-full min-w-0 bg-transparent text-[13px] outline-none" /></label>
+                                <button onClick={() => setCustBaru(true)} title="Tambah customer baru" className="flex h-12 shrink-0 items-center gap-1 rounded-2xl bg-pri-tint px-4 text-[13px] font-semibold text-pri"><Icon name="plus" className="size-4" /> Baru</button>
+                            </div>
                             {hasilCari.length > 0 && (
                                 <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-2xl border border-[#E4E4E4] bg-white shadow-lg">
                                     {hasilCari.map((c) => (
@@ -370,6 +375,7 @@ export default function Kasir(props: Props) {
 
             {pilih && <PilihLayanan layanan={pilih} onClose={() => setPilih(null)} onTambah={(v, o) => { tambahLayanan(pilih, v, o); setPilih(null); }} />}
             {!cabang && <PilihCabang branches={branches} />}
+            {custBaru && <CustomerForm cust={null} onClose={() => setCustBaru(false)} onSaved={(id) => { setCustBaru(false); ambilCust(id).then(pasangCust); }} />}
             {scan && <ScanKode onClose={() => setScan(false)} onKode={(k) => { setScan(false); setVch({ code: k.toUpperCase() }); }} />}
             {toast && <div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#2EAE74] px-6 py-3 text-[14px] text-white shadow-lg">{toast}</div>}
         </AppLayout>
