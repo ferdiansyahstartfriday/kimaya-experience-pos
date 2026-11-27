@@ -783,6 +783,16 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <li>Voucher dan Poin hanya ditampilkan sebagai info (tidak dicocokkan), diletakkan di akhir.</li>
 <li>Ringkasan penjualan tanggal tersebut: jumlah faktur, subtotal, diskon, pajak, total.</li>
 <li>Setelah disimpan, pembayaran tanggal tersebut terkunci (<code>sale_payments.settlement_id</code>). Cetak dan ekspor hanya untuk yang sudah di-settle.</li>
+<li><strong>Cetak settlement</strong> (tombol Cetak di rincian yang sudah disimpan): struk thermal 80mm lewat browser, sama seperti struk Kimaya Reserve (layar desain 7h). Isi, berurutan:<ol>
+<li>Kepala: &quot;KIMAYA EXPERIENCE&quot;, nama cabang, &quot;Settlement&quot;, <code>Tanggal transaksi</code>, <code>Dicetak</code> (tanggal dan jam cetak).</li>
+<li>Ringkasan penjualan: Sub total, Diskon (bertanda minus), Pajak &amp; SC (hanya bila lebih dari 0), Kode unik (hanya cabang Online), lalu <strong>Total penjualan (N trx)</strong> tebal.</li>
+<li>Per metode: semua metode uang yang berlaku di cabang walau Rp 0 (Tunai, QRIS, EDC, Transfer). Metode info tampil <strong>bertanda minus</strong>: &quot;Voucher Redemption&quot; (metode Voucher) dan &quot;Poin&quot;.</li>
+<li>Pencocokan: <strong>Total diharapkan</strong> (jumlah sistem metode uang), <strong>Total aktual</strong> (yang diketik), <strong>Total perbedaan</strong> tebal (angka bertanda, atau tulisan &quot;Pas&quot; bila nol).</li>
+<li>Penyimpan: baris &quot;CS&quot; berisi nama penyimpan (cabang Online: baris &quot;Admin&quot;), lalu <code>Disimpan</code> (tanggal dan jam).</li>
+<li>Dua garis tanda tangan: penyimpan (&quot;CS&quot; atau &quot;Admin&quot;) dan &quot;Supervisor&quot;.
+Catatan selisih dan nomor batch tidak ikut tercetak (sama dengan Reserve); keduanya terlihat di rincian layar dan ekspor CSV.</li>
+</ol>
+</li>
 <li><strong>CS</strong> menyimpan settlement cabangnya; <strong>Admin/Owner</strong> memantau semua cabang tanpa tombol simpan.</li>
 </ul>
 <h3 id="m12-migrasi-dari-zenwel">M12. Migrasi dari Zenwel</h3><ul>
@@ -1019,7 +1029,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 <li><strong>Total aktual diketik manual</strong> oleh penyimpan dari mutasi rekening (acuan: total mutasi Moota hari itu ditampilkan sebagai petunjuk, tidak diisi otomatis dan tidak mengikat). Sistem membandingkan dengan total pesanan lunas hari itu.</li>
 <li><strong>Ada selisih, catatan wajib diisi.</strong> Tanpa selisih, catatan boleh kosong.</li>
 <li>Simpan menolak bila jumlah pembayaran berubah sejak halaman dimuat (&quot;Ada transaksi baru, muat ulang&quot;); baris dikunci (<code>FOR UPDATE</code>) supaya tidak ikut dua settlement.</li>
-<li>Setelah disimpan, <code>sale_payments.settlement_id</code> terisi. Cetak dan ekspor hanya untuk yang sudah di-settle.</li>
+<li>Setelah disimpan, <code>sale_payments.settlement_id</code> terisi. Cetak dan ekspor hanya untuk yang sudah di-settle. <strong>Format cetak sama dengan settlement kasir</strong> (struk 80mm, lihat &quot;Cetak settlement&quot; di atas), dengan tambahan baris Kode unik dan penyimpan berlabel &quot;Admin&quot;.</li>
 <li>Yang menyimpan: <strong>Admin</strong> (cabang Online tidak punya kasir; di cabang biasa CS yang menyimpan, Admin dan Owner memantau). Ini satu-satunya beda dari settlement kasir.</li>
 <li>Klik nama metode membuka <strong>semua transaksinya</strong> (jam, no. faktur, referensi mutasi, jumlah), seperti Reserve.</li>
 <li>Tampil <strong>hanya di Analitik &gt; Settlement</strong> dengan memilih &quot;Cabang: Online&quot; (layar 7g). Menu Toko Online tidak memuat laporan atau settlement.</li>
