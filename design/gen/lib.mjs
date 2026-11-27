@@ -49,6 +49,8 @@ export const I = {
   tag: 'M3 3 H11 L21.5 13.5 L13.5 21.5 L3 11 Z ' + holeC(7.5, 7.5, 1.8),
   gift: 'M3 8 H21 V12 H3 Z M4.5 13.5 H19.5 V21 H4.5 Z ' + hole(11.1, 8, 1.8, 4) + hole(11.1, 13.5, 1.8, 7.5) + ' M12 7.5 C9 2 5 3.5 6.5 6.5 L7 7.5 Z M12 7.5 C15 2 19 3.5 17.5 6.5 L17 7.5 Z',
   user: circ(12, 7.5, 4.6) + ' M3.5 21.5 A8.5 7.5 0 0 1 20.5 21.5 Z',
+  bag: 'M4.5 7.5 H19.5 L20.5 22 H3.5 Z M7.6 7.5 V6.6 A4.4 4.4 0 0 1 16.4 6.6 V7.5 H14.4 V6.6 A2.4 2.4 0 0 0 9.6 6.6 V7.5 Z',
+  check: 'M3.6 12.6 L5.4 10.8 L9.6 15 L18.6 6 L20.4 7.8 L9.6 18.6 Z',
 };
 
 export const rp = v => 'Rp ' + Math.round(v).toLocaleString('id-ID').replace(/,/g, '.');
@@ -56,17 +58,20 @@ export const rp = v => 'Rp ' + Math.round(v).toLocaleString('id-ID').replace(/,/
 // urutan menu final (user 24 Nov)
 export const NAV = [['Beranda', I.home], ['Kasir', I.kasir], ['Agenda', I.agenda], ['Voucher', I.voucher], ['Produk', I.produk], ['Customer', I.customer], ['Analitik', I.analitik], ['Komisi', I.komisi], ['Pengaturan', I.setting]];
 const ROLE = { Admin: ['AD', NAV], Owner: ['OW', NAV.filter(([l]) => l !== 'Kasir')], CS: ['NA', NAV.filter(([l]) => !['Komisi', 'Pengaturan'].includes(l))] };
+// sidebar Admin sesuai aplikasi 27 Nov (tanpa Kasir/Agenda) + menu Toko Online (PRD M15)
+export const NAV_ADMIN = [['Beranda', I.home], ['Voucher', I.voucher], ['Toko Online', I.bag], ['Produk', I.produk], ['Layanan', I.leaf], ['Terapis', I.user], ['Customer', I.customer], ['Analitik', I.analitik], ['Komisi', I.komisi], ['Void', I.kasir], ['Pengaturan', I.setting]];
 
-// Bingkai layar + sidebar. x = posisi di kanvas (tiap layar digeser 1540).
-export function screen(name, x, H, active, role = 'Admin') {
+// Bingkai layar + sidebar. x = posisi di kanvas (tiap layar digeser 1540). navList opsional menimpa menu role.
+export function screen(name, x, H, active, role = 'Admin', navList) {
   const root = frame(undefined, name, x, 0, 1440, H, { fill: C.bg, clip: true });
   const sb = frame(root, 'Sidebar', 0, 0, 96, H, { fill: C.card });
   const logo = frame(sb, 'Logo', 24, 20, 48, 48, { fill: C.priTint, cornerRadius: 14 });
   text(logo, 0, 9, 'K', 22, 'SemiBold', C.pri, { width: 48, align: 'center' });
-  const [ini, nav] = ROLE[role];
+  const ini = ROLE[role][0], nav = navList || ROLE[role][1];
+  const pitch = Math.min(64, Math.floor((H - 190) / nav.length)), ih = Math.min(58, pitch - 4);
   nav.forEach(([label, p], i) => {
     const on = label === active;
-    const it = frame(sb, 'Nav / ' + label, 12, 84 + i * 64, 72, 58, on ? { fill: C.priTint, cornerRadius: 16 } : {});
+    const it = frame(sb, 'Nav / ' + label, 12, 84 + i * pitch, 72, ih, on ? { fill: C.priTint, cornerRadius: 16 } : {});
     icon(it, 24, 8, p, on ? C.pri : C.mute);
     text(it, 0, 35, label, 11, on ? 'SemiBold' : 'Regular', on ? C.pri : C.mute, { width: 72, align: 'center' });
   });

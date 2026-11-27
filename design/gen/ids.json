@@ -42,5 +42,16 @@
   "09m-pengaturan-wa": 61942,
   "07d-laporan-performa": 62718,
   "07e-laporan-stok": 62923,
-  "07f-laporan-poin": 63125
+  "07f-laporan-poin": 63125,
+  "10-toko-pesanan": 63342,
+  "10b-toko-pesanan-cek": 63555,
+  "10c-toko-lunas-manual": 64001,
+  "10d-toko-aktivasi": 63871,
+  "10e-toko-produk": 66360,
+  "10f-toko-produk-form": 66552,
+  "10g-toko-kupon": 64496,
+  "10h-toko-kupon-form": 65191,
+  "10i-toko-keranjang": 64907,
+  "10j-toko-pengaturan": 65423,
+  "10k-toko-dari-template": 66708
 }
