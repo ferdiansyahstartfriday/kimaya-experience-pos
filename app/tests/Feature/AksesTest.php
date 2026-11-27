@@ -71,7 +71,7 @@ class AksesTest extends TestCase
     public function test_sidebar_admin_tanpa_kasir_dan_agenda(): void
     {
         $this->actingAs($this->user('admin'))->get('/')->assertInertia(
-            fn ($p) => $p->where('menu', fn ($m) => collect($m)->pluck('key')->all() === ['beranda', 'voucher', 'produk', 'layanan', 'terapis', 'customer', 'analitik', 'komisi', 'void', 'pengaturan'])
+            fn ($p) => $p->where('menu', fn ($m) => collect($m)->pluck('key')->all() === ['beranda', 'voucher', 'toko', 'produk', 'layanan', 'terapis', 'customer', 'analitik', 'komisi', 'void', 'pengaturan'])
         );
     }
 
