@@ -5,7 +5,7 @@
   "04-voucher": 56578,
   "05-produk": 57217,
   "07-analitik": 18839,
-  "07b-analitik-settlement": 58195,
+  "07b-analitik-settlement": 76295,
   "08-komisi": 58568,
   "09-pengaturan": 58962,
   "02a-kasir-varian": 15697,
@@ -54,6 +54,6 @@
   "10i-toko-keranjang": 73849,
   "10j-toko-pengaturan": 75426,
   "10k-toko-dari-template": 75552,
-  "07g-analitik-settlement-online": 75994,
-  "07h-cetak-settlement": 76197
+  "07g-analitik-settlement-online": 76455,
+  "07h-cetak-settlement": 76659
 }

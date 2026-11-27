@@ -1,6 +1,7 @@
 // Layar 7h: hasil cetak settlement (struk 80mm lewat browser), mengikuti struk settlement Kimaya Reserve.
 // Dua contoh: cabang biasa (ada Pajak & SC, EDC, Voucher/Poin sebagai info) dan cabang Online (ada Kode unik, penyimpan Admin).
-import { C, cmds, frame, rect, text, rp, SH } from './lib.mjs';
+import { C, cmds, frame, rect, text, rp, img, SH } from './lib.mjs';
+const LOGO = 'C:/Users/Lenovo/Downloads/Start Friday Asia/KimayaExperiencePOS/design/assets/kimaya-logo.png'; // salinan app/public/images/kimaya-logo.png (FigCraft hanya boleh membaca folder design)
 
 const root = frame(undefined, '07h Cetak settlement (struk 80mm)', 9240, 0, 1440, SH, { fill: C.bg, clip: true });
 cmds.push({ command: 'node.set', params: { ids: [root], props: { y: 7808 } } });
@@ -12,9 +13,9 @@ const min = (n) => (n < 0 ? '-' : '') + rp(Math.abs(n));
 
 // satu struk. rows = [['sep'] | [label, nilai, tebal?]]
 function struk(x, head, rows, ttd) {
-  const R = frame(root, 'Struk / ' + head.cabang, x, 110, W, 660, { fill: '#FFFFFF', cornerRadius: 6, stroke: '#E2E2E2', strokeWeight: 1, strokeAlign: 'inside' });
+  const R = frame(root, 'Struk / ' + head.cabang, x, 110, W, 760, { fill: '#FFFFFF', cornerRadius: 6, stroke: '#E2E2E2', strokeWeight: 1, strokeAlign: 'inside' });
   let y = 22;
-  text(R, 0, y, 'KIMAYA EXPERIENCE', 15, 'SemiBold', C.ink, { width: W, align: 'center' }); y += 26;
+  img(R, LOGO, (W - 126) / 2, y, 126, 84); y += 94; // logo resmi Kimaya (kimaya-logo.png), rasio 900 x 595
   [[head.cabang, 'Regular'], ['Settlement', 'SemiBold'], ['Tanggal transaksi ' + head.tgl, 'Regular'], ['Dicetak ' + head.cetak, 'Regular']].forEach(([t, st]) => {
     text(R, 0, y, t, 12, st, C.ink, { width: W, align: 'center' }); y += 19;
   });
@@ -58,7 +59,7 @@ struk(408, { cabang: 'Kimaya Experience Online', tgl: '26 Nov 2026', cetak: '27 
 const N = frame(root, 'Aturan isi struk', 768, 110, 624, 660, { fill: C.card, cornerRadius: 24 });
 text(N, 24, 22, 'Isi struk', 17, 'SemiBold', C.ink);
 const isi = [
-  ['Kepala', 'Nama cabang, "Settlement", tanggal transaksi, waktu dicetak.'],
+  ['Kepala', 'Logo Kimaya Experience (kimaya-logo.png), nama cabang, "Settlement", tanggal transaksi, waktu dicetak.'],
   ['Ringkasan penjualan', 'Sub total, Diskon, Pajak & SC (bila ada), Kode unik (khusus Online), Total penjualan beserta jumlah transaksi.'],
   ['Per metode', 'Semua metode uang yang berlaku di cabang tampil walau Rp 0. Voucher Redemption dan Poin tampil bertanda minus, hanya info.'],
   ['Pencocokan', 'Total diharapkan (jumlah sistem metode uang), Total aktual (yang diketik), Total perbedaan. Tulisan "Pas" bila selisih nol.'],

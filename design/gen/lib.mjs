@@ -9,6 +9,8 @@ export const cmds = []; let n = 0;
 export const node = (type, params = {}, props = {}) => { const as = 'n' + n++; cmds.push({ command: 'node.create', as, params: { type, select: false, ...params, props } }); return { $ref: as }; };
 export const frame = (parent, name, x, y, w, h, props = {}) => node('frame', { parent, name, x, y, width: w, height: h }, { fill: 'none', ...props });
 export const rect = (parent, x, y, w, h, fill, r = 0, extra = {}) => node('rectangle', { parent, x, y, width: w, height: h }, { fill, cornerRadius: r, ...extra });
+// gambar dari berkas (mis. logo Kimaya di app/public/images), dipasang dalam parent
+export const img = (parent, path, x, y, w, h, name = 'Logo') => cmds.push({ command: 'image.place', params: { path, parent, x, y, width: w, height: h, name, mode: 'fit' } });
 export const text = (parent, x, y, s, size, style = 'Regular', fill = C.ink, extra = {}) => node('text', { parent, x, y, text: s, ...(extra.width ? { width: extra.width } : {}) }, { fontFamily: F, fontStyle: style, fontSize: size, fill, ...(extra.width ? { textAutoResize: 'height' } : {}), ...(extra.align ? { textAlign: extra.align } : {}) });
 export const vec = (parent, path, props) => node('vector', { parent, x: 0, y: 0, path }, { fill: 'none', ...props });
 

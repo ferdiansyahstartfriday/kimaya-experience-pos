@@ -39,7 +39,7 @@ const R = frame(root, 'Rekap settlement', 448, 156, 960, BH, { fill: C.card, cor
 text(R, 24, 18, 'Jumat, 27 Nov 2026', 18, 'SemiBold', C.ink);
 text(R, 24, 46, 'Isi total aktual dari mutasi rekening BCA (acuan Moota hari ini: ' + rp(3251000) + '). Klik nama metode untuk melihat rinciannya.', 12, 'Regular', C.mute);
 badge(R, 836, 22, 100, 'Belum settle', C.goldInk, C.goldT, 26);
-thead(R, 76, 960, [['No', 24], ['Metode', 64], ['Transaksi', 260], ['Total sistem', 360], ['Total aktual', 520], ['Selisih', 700], ['Catatan', 800]]);
+thead(R, 76, 960, [['No', 24], ['Metode', 64], ['Transaksi', 260], ['Total sistem', 360], ['Total aktual', 520], ['Perbedaan', 700], ['Catatan', 800]]);
 
 const sys = 3250000, act = 3251000, diff = act - sys;
 stripe(R, 120, 960, 52, 0);
@@ -77,18 +77,18 @@ jml.forEach((v, i) => {
 });
 text(R, 24, 200 + 14 * 28 + 14, 'Jumlah transaksi sudah termasuk kode unik. Hanya metode uang yang ada di cabang Online; Voucher dan Poin tidak dipakai sebagai pembayaran online.', 12, 'Regular', C.mute);
 
-// ringkasan penjualan (2 kolom) + total selisih + tombol
-const Y = BH - 16 - 96;
-const S = frame(R, 'Ringkasan penjualan', 24, Y, 560, 96, { fill: C.soft, cornerRadius: 18 });
+// ringkasan penjualan + pencocokan, sama dengan isi struk cetak (lihat 07h)
+const Y = BH - 16 - 130;
+const S = frame(R, 'Ringkasan penjualan', 24, Y, 560, 130, { fill: C.soft, cornerRadius: 18 });
 text(S, 20, 12, 'Ringkasan penjualan', 13, 'SemiBold', C.ink);
-[['Jumlah faktur', '14'], ['Subtotal', rp(3340000)], ['Diskon', '-' + rp(92000)], ['Kode unik', '+' + rp(2000)]].forEach(([l, v], i) => {
-  const cx = i < 2 ? 20 : 290, cy = 38 + (i % 2) * 24;
-  text(S, cx, cy, l, 12, 'Regular', C.ink2);
-  text(S, cx + 110, cy, v, 12, 'SemiBold', C.ink, { width: 140, align: 'right' });
+[['Sub total', rp(3340000)], ['Diskon', '-' + rp(92000)], ['Kode unik', rp(2000)], ['Total penjualan (14 trx)', rp(3250000), 1]].forEach(([l, v, b], i) => {
+  text(S, 20, 38 + i * 22, l, 12, b ? 'SemiBold' : 'Regular', b ? C.ink : C.ink2);
+  text(S, 20, 38 + i * 22, v, 12, 'SemiBold', C.ink, { width: 520, align: 'right' });
 });
-text(S, 290, 12, 'Total', 13, 'SemiBold', C.ink); text(S, 380, 12, rp(3250000), 13, 'SemiBold', C.ink, { width: 160, align: 'right' });
-const T = frame(R, 'Total selisih', 604, Y, 332, 40, { fill: C.dnT, cornerRadius: 14 });
-text(T, 16, 10, 'Total selisih  ·  1 metode', 12, 'Medium', C.ink2);
-text(T, 180, 8, '+' + rp(1000), 16, 'SemiBold', C.dn, { width: 136, align: 'right' });
-const b = frame(R, 'Simpan settlement', 604, Y + 48, 332, 48, { fill: C.pri, cornerRadius: 16 });
-text(b, 0, 13, 'Simpan settlement', 15, 'SemiBold', '#FFFFFF', { width: 332, align: 'center' });
+const T = frame(R, 'Pencocokan', 604, Y, 332, 76, { fill: C.dnT, cornerRadius: 14 });
+[['Total diharapkan', rp(3250000)], ['Total aktual', rp(3251000)], ['Total perbedaan', '+' + rp(1000), 1]].forEach(([l, v, b], i) => {
+  text(T, 16, 8 + i * 22, l, 12, b ? 'SemiBold' : 'Regular', C.ink);
+  text(T, 16, 8 + i * 22, v, 12, 'SemiBold', b ? C.dn : C.ink, { width: 300, align: 'right' });
+});
+const b = frame(R, 'Simpan settlement', 604, Y + 84, 332, 46, { fill: C.pri, cornerRadius: 16 });
+text(b, 0, 12, 'Simpan settlement', 15, 'SemiBold', '#FFFFFF', { width: 332, align: 'center' });
