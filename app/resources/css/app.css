@@ -8,3 +8,16 @@
     --color-pri: #2563EB;
     --color-pri-tint: #EAF1FE;
 }
+
+/* Semua dropdown: panah sama (chevron abu 16px) 12px dari tepi kanan, teks tidak menimpa panah.
+   Di luar @layer supaya menang atas px-*; SelectPill (Analitik) punya panah sendiri lewat appearance-none. */
+select:not([multiple]):not(.appearance-none) {
+    appearance: none;
+    cursor: pointer;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%235F5F5F'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1.25rem;
+}
+select:disabled { cursor: not-allowed; }
