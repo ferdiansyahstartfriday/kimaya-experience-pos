@@ -10,7 +10,7 @@ import type { SharedProps } from '@/types';
 
 type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; therapist_id: number | null; commission_amount: number; commission_label: string | null; commission_corrected: number };
 type Props = {
-    sale: { id: number; invoice_no: string; sold_at: string; branch: string; cashier: string; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number };
+    sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; cashier: string; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number };
     items: Item[]; customer: { id: number; name: string; member_id: string | null } | null;
     payments: { name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null }[];
     poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
@@ -131,6 +131,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                             {sale.discount_total > 0 && <div className="flex justify-between text-[#2EAE74]"><span>{adaMember ? 'Diskon member' : 'Diskon'}</span><span>-{rp(sale.discount_total)}</span></div>}
                             {pctSvc > 0 && <div className="flex justify-between"><span>Service charge {pctSvc}%{sale.price_mode === 'inclusive' && ' (termasuk)'}</span><span>{rp(sale.service_total)}</span></div>}
                             {pctTax > 0 && <div className="flex justify-between"><span>Pajak {pctTax}%{sale.price_mode === 'inclusive' && ' (termasuk)'}</span><span>{rp(sale.tax_total)}</span></div>}
+                            {sale.unique_code > 0 && <div className="flex justify-between"><span>Kode unik</span><span>{rp(sale.unique_code)}</span></div>}
                             <div className="flex items-center justify-between border-t border-[#E4E4E4] pt-3"><b className="text-[15px]">Total</b><b className="text-[24px]">{rp(sale.grand_total)}</b></div>
                         </div>
                     </div>
@@ -217,6 +218,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                 {sale.discount_total > 0 && <div className="flex justify-between"><span>Diskon</span><span>-{num(sale.discount_total)}</span></div>}
                 {pctSvc > 0 && <div className="flex justify-between"><span>Service {pctSvc}%</span><span>{num(sale.service_total)}</span></div>}
                 {pctTax > 0 && <div className="flex justify-between"><span>Pajak {pctTax}%</span><span>{num(sale.tax_total)}</span></div>}
+                {sale.unique_code > 0 && <div className="flex justify-between"><span>Kode unik</span><span>{num(sale.unique_code)}</span></div>}
                 <div className="flex justify-between text-[13px] font-bold"><span>TOTAL</span><span>{num(sale.grand_total)}</span></div>
                 <div className="my-2 border-t border-dashed border-black" />
                 {payments.map((p, i) => <div key={i}><div className="flex justify-between"><span>{p.name}{p.type === 'point' && ` (${num(p.points_used)} poin)`}</span><span>{num(p.amount)}</span></div>{p.type === 'cash' && p.tendered && p.tendered > p.amount && <div className="flex justify-between"><span>Kembali</span><span>{num(p.tendered - p.amount)}</span></div>}</div>)}
