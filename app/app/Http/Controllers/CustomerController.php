@@ -116,10 +116,12 @@ class CustomerController extends Controller
         return redirect('/customer?id='.$this->simpan($this->validated($request)));
     }
 
-    // Tambah dari Kasir: tidak pindah halaman supaya keranjang tidak hilang; Kasir langsung memasang customer barunya.
+    // Tambah dari Kasir / Agenda baru: tidak pindah halaman supaya keranjang/form tidak hilang. Bentuk balasan sama dengan hasil /customer/cari.
     public function storeCepat(Request $request)
     {
-        return response()->json(['id' => $this->simpan($this->validated($request))]);
+        $d = $this->validated($request);
+
+        return response()->json(['id' => $this->simpan($d), 'name' => $d['name'], 'phone' => $d['phone'], 'member_id' => null]);
     }
 
     private function simpan(array $d): int

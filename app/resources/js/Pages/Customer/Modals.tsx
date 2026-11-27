@@ -19,8 +19,8 @@ function useCekHp(phone: string, except?: number) {
     return hasil;
 }
 
-// `onSaved` dipakai Kasir: simpan lewat JSON supaya halaman dan keranjang tidak berganti, lalu kabari id customer barunya.
-export function CustomerForm({ cust, onClose, onSaved }: { cust: Cust | null; onClose: () => void; onSaved?: (id: number) => void }) {
+// `onSaved` dipakai Kasir: simpan lewat JSON supaya halaman dan keranjang tidak berganti, lalu kabari customer barunya (bentuk sama dengan /customer/cari).
+export function CustomerForm({ cust, onClose, onSaved }: { cust: Cust | null; onClose: () => void; onSaved?: (c: { id: number; name: string; phone: string | null; member_id: string | null }) => void }) {
     const { data, setData, post, put, processing, errors, setError, clearErrors } = useForm({
         name: cust?.name ?? '', phone: cust ? hpTampil(cust.phone).replace(/^0/, '') : '', gender: cust?.gender ?? '', birth_date: cust?.birth_date ?? '', email: cust?.email ?? '', notes: cust?.notes ?? '',
     });
@@ -35,7 +35,7 @@ export function CustomerForm({ cust, onClose, onSaved }: { cust: Cust | null; on
             setKirim(true); clearErrors();
             postJson('/customer/cepat', data).then(async (r) => {
                 const j = await r.json();
-                if (r.ok) onSaved(j.id);
+                if (r.ok) onSaved(j);
                 else setError(Object.fromEntries(Object.entries(j.errors ?? { name: j.message }).map(([k, v]) => [k, [v].flat()[0] as string])));
             }).catch(() => setError('name', 'Gagal menyimpan, coba lagi.')).finally(() => setKirim(false));
             return;

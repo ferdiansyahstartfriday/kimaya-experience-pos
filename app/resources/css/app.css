@@ -9,9 +9,9 @@
     --color-pri-tint: #EAF1FE;
 }
 
-/* Semua dropdown: panah sama (chevron abu 16px) 12px dari tepi kanan, teks tidak menimpa panah.
+/* Semua dropdown yang bisa dipilih: panah sama (chevron abu 16px) 12px dari tepi kanan, teks tidak menimpa panah.
    Di luar @layer supaya menang atas px-*; SelectPill (Analitik) punya panah sendiri lewat appearance-none. */
-select:not([multiple]):not(.appearance-none) {
+select:not([multiple]):not(.appearance-none):not(:disabled) {
     appearance: none;
     cursor: pointer;
     padding-right: 2.25rem;
@@ -20,4 +20,5 @@ select:not([multiple]):not(.appearance-none) {
     background-position: right 0.75rem center;
     background-size: 1.25rem;
 }
-select:disabled { cursor: not-allowed; }
+/* Dropdown terkunci (mis. cabang CS yang hanya punya satu): tanpa panah, karena memang tidak bisa dipilih. */
+select:disabled { appearance: none; cursor: default; }

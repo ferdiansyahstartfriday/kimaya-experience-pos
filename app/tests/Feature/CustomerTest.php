@@ -49,7 +49,8 @@ class CustomerTest extends TestCase
     public function test_tambah_customer_cepat_dari_kasir(): void
     {
         $this->as('cs');
-        $id = $this->postJson('/customer/cepat', $this->form())->assertOk()->json('id');
+        $res = $this->postJson('/customer/cepat', $this->form())->assertOk()->assertJson(['name' => 'Meilinda Kusuma', 'phone' => '6281266553301', 'member_id' => null]);
+        $id = $res->json('id');
         $row = DB::table('customers')->find($id);
         $this->assertSame('Meilinda Kusuma', $row->name);
         $this->assertSame('628126655330' . '1', $row->phone);   // dinormalkan seperti form biasa

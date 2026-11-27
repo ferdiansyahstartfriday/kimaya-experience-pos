@@ -375,7 +375,7 @@ export default function Kasir(props: Props) {
 
             {pilih && <PilihLayanan layanan={pilih} onClose={() => setPilih(null)} onTambah={(v, o) => { tambahLayanan(pilih, v, o); setPilih(null); }} />}
             {!cabang && <PilihCabang branches={branches} />}
-            {custBaru && <CustomerForm cust={null} onClose={() => setCustBaru(false)} onSaved={(id) => { setCustBaru(false); ambilCust(id).then(pasangCust); }} />}
+            {custBaru && <CustomerForm cust={null} onClose={() => setCustBaru(false)} onSaved={(c) => { setCustBaru(false); ambilCust(c.id).then(pasangCust); }} />}
             {scan && <ScanKode onClose={() => setScan(false)} onKode={(k) => { setScan(false); setVch({ code: k.toUpperCase() }); }} />}
             {toast && <div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#2EAE74] px-6 py-3 text-[14px] text-white shadow-lg">{toast}</div>}
         </AppLayout>

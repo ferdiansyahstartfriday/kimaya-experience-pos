@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { Badge, Btn, Field, Icon, inputCls, Modal } from '@/Components/ui';
 import { hpTampil, rp } from '@/lib/format';
 import type { SharedProps } from '@/types';
+import { CustomerForm } from '../Customer/Modals';
+import PilihLayanan from './PilihLayanan';
 import { durasiStr, jamStr, ST, STATUS_TERAPIS, SUMBER, tglPanjang, type Detail, type FormData, type Terapis, type Varian } from './shared';
 
 // Panel geser dari kanan (detail agenda dan agenda baru), klik latar untuk menutup
@@ -144,6 +146,7 @@ function LayananRow({ idx, it, variants, terapis, status, waktu, error, onChange
     idx: number; it: Item; variants: Varian[]; terapis: { id: number; name: string }[]; status?: string; waktu?: string; error?: string;
     onChange: (i: Item) => void; onRemove?: () => void;
 }) {
+    const [pilih, setPilih] = useState(false);
     const v = variants.find((x) => String(x.id) === it.variant_id);
     const peringatan = status && !['tersedia', 'sibuk'].includes(status);
     const salah = status === 'sibuk' || !!error;
@@ -151,10 +154,11 @@ function LayananRow({ idx, it, variants, terapis, status, waktu, error, onChange
     return (
         <div className={`rounded-2xl border p-3 ${salah || peringatan ? 'border-[#E5483B]' : 'border-[#E4E4E4]'}`}>
             <div className="flex items-center justify-between"><span className="text-[12px] font-semibold text-[#8C8C8C]">Layanan {idx + 1}</span>{onRemove && <button type="button" onClick={onRemove} className="text-[12px] font-semibold text-[#E5483B]">Hapus</button>}</div>
-            <select className={`${inputCls} mt-1 h-10`} value={it.variant_id} onChange={(e) => onChange({ ...it, variant_id: e.target.value, options: {} })}>
-                <option value="">Pilih layanan</option>
-                {variants.map((x) => <option key={x.id} value={x.id}>{x.service} · {x.durasi} menit · {rp(x.harga)}</option>)}
-            </select>
+            <button type="button" onClick={() => setPilih(true)} className={`${inputCls} mt-1 flex h-10 items-center justify-between gap-2 text-left ${v ? '' : 'text-[#8C8C8C]'}`}>
+                <span className="truncate">{v ? `${v.service} · ${v.durasi} menit · ${rp(v.harga)}` : 'Pilih layanan'}</span>
+                <Icon name="caret" className="size-5 shrink-0 text-[#5F5F5F]" />
+            </button>
+            {pilih && <PilihLayanan variants={variants} onClose={() => setPilih(false)} onPilih={(id) => { onChange({ ...it, variant_id: String(id), options: {} }); setPilih(false); }} />}
             {v?.grup.map((g) => (
                 <select key={g.id} className={`${inputCls} mt-2 h-10`} value={it.options[g.id] ?? ''} onChange={(e) => onChange({ ...it, options: { ...it.options, [g.id]: e.target.value } })}>
                     <option value="">{g.name} (pilih nanti di kasir)</option>
@@ -198,6 +202,7 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
     const [notes, setNotes] = useState('');
     const [cek, setCek] = useState<{ status: string; start: string; end: string }[]>([]);
     const [proses, setProses] = useState(false);
+    const [custBaru, setCustBaru] = useState(false);
 
     // cari customer (JSON dari halaman Customer), minimal 2 huruf
     useEffect(() => {
@@ -243,11 +248,14 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
                 </div>
             ) : (
                 <div className="mt-1">
-                    <input autoFocus className={inputCls} placeholder="Cari nama atau nomor HP" value={q} onChange={(e) => setQ(e.target.value)} />
+                    <div className="flex gap-2">
+                        <input autoFocus className={inputCls} placeholder="Cari nama atau nomor HP" value={q} onChange={(e) => setQ(e.target.value)} />
+                        <button type="button" onClick={() => setCustBaru(true)} title="Tambah customer baru" className="flex h-11 shrink-0 items-center gap-1 rounded-xl bg-pri-tint px-4 text-[13px] font-semibold text-pri"><Icon name="plus" className="size-4" /> Baru</button>
+                    </div>
                     {errors.customer_id && <span className="text-[12px] text-[#E5483B]">{errors.customer_id}</span>}
                     <div className="mt-1 space-y-1">
                         {hasil.map((c) => <button key={c.id} type="button" onClick={() => setCust(c)} className="flex w-full items-center justify-between rounded-xl bg-[#F8F8F8] px-4 py-2.5 text-left text-[13px]"><span><b>{c.name}</b> <span className="text-[#8C8C8C]">{hpTampil(c.phone)}</span></span>{c.member && <span className="text-[12px] font-semibold text-[#B7791F]">Member</span>}</button>)}
-                        {q.trim().length >= 2 && hasil.length === 0 && <p className="px-1 text-[12px] text-[#8C8C8C]">Tidak ada. Tambahkan dulu di menu Customer.</p>}
+                        {q.trim().length >= 2 && hasil.length === 0 && <p className="px-1 text-[12px] text-[#8C8C8C]">Tidak ada. Klik + Baru untuk menambahkan.</p>}
                     </div>
                 </div>
             )}
@@ -279,6 +287,7 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
                 <div className="mb-2 flex items-center justify-between"><span className="text-[13px] text-[#5F5F5F]">{pilih.length} layanan · {durasiStr(menit)}</span><span className="text-[20px] font-semibold">{rp(total)}</span></div>
                 <div className="grid grid-cols-[1fr_1.6fr] gap-3"><Btn tone="line" onClick={onClose}>Batal</Btn><Btn disabled={!boleh} onClick={simpan}>Simpan agenda</Btn></div>
             </div>
+            {custBaru && <CustomerForm cust={null} onClose={() => setCustBaru(false)} onSaved={(c) => { setCustBaru(false); setCust({ id: c.id, name: c.name, phone: c.phone, member: !!c.member_id }); }} />}
         </Panel>
     );
 }
