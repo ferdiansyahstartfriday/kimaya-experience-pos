@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
 import { ProdukTabs } from '@/Components/Stok';
-import { Btn, Field, inputCls, Th, zebra } from '@/Components/ui';
+import PilihProduk from '@/Components/PilihProduk';
+import { Btn, Field, Icon, inputCls, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num } from '@/lib/format';
 
@@ -12,11 +13,10 @@ type Props = { products: Produk[]; branches: CabangOpt[]; cabang: number };
 
 export default function Opname({ products, branches, cabang }: Props) {
     const { data, setData, post, processing, errors } = useForm({ branch_id: String(cabang), note: '', items: [] as { product_id: number; qty: string }[] });
-    const [cari, setCari] = useState('');
+    const [pilih, setPilih] = useState(false);
 
     const byId = new Map(products.map((p) => [p.id, p]));
     const dipakai = new Set(data.items.map((i) => i.product_id));
-    const hasil = cari.trim() ? products.filter((p) => !dipakai.has(p.id) && (p.name + ' ' + p.sku).toLowerCase().includes(cari.trim().toLowerCase())).slice(0, 8) : [];
     const selisih = (i: { product_id: number; qty: string }) => (i.qty === '' ? null : parseInt(i.qty, 10) - (byId.get(i.product_id)?.qty ?? 0));
     const adaSelisih = data.items.filter((i) => selisih(i)).length;
     const siap = data.items.length > 0 && data.items.every((i) => i.qty !== '' && parseInt(i.qty, 10) >= 0);
@@ -39,14 +39,8 @@ export default function Opname({ products, branches, cabang }: Props) {
                         <h2 className="text-[17px] font-semibold">Produk dihitung</h2>
                         <div className="flex items-center gap-4">
                             <button type="button" onClick={() => setData('items', products.map((p) => ({ product_id: p.id, qty: '' })))} className="text-[13px] font-semibold text-pri">Tambah semua produk</button>
-                            <div className="relative w-[360px]">
-                                <input className="h-10 w-full rounded-full bg-[#F4F4F4] px-5 text-[13px] outline-none focus:ring-2 focus:ring-pri/30" placeholder="Tambah produk: cari nama atau SKU" value={cari} onChange={(e) => setCari(e.target.value)} />
-                                {hasil.length > 0 && (
-                                    <ul className="absolute z-10 mt-2 w-full overflow-hidden rounded-2xl bg-white shadow-lg ring-1 ring-black/10">
-                                        {hasil.map((p) => <li key={p.id}><button type="button" onClick={() => { setData('items', [...data.items, { product_id: p.id, qty: '' }]); setCari(''); }} className="flex w-full items-center justify-between px-4 py-2.5 text-left text-[13px] hover:bg-[#F7F7F7]"><span><b>{p.name}</b> <span className="text-[#8C8C8C]">{p.sku}</span></span><span className="text-[#8C8C8C]">sistem {num(p.qty)} {p.unit}</span></button></li>)}
-                                    </ul>
-                                )}
-                            </div>
+                            <button type="button" onClick={() => setPilih(true)} className="flex h-10 items-center gap-1 rounded-full bg-pri-tint px-5 text-[13px] font-semibold text-pri"><Icon name="plus" className="size-4" /> Tambah produk</button>
+                            {pilih && <PilihProduk products={products.filter((p) => !dipakai.has(p.id))} label="sistem" onClose={() => setPilih(false)} onPilih={(id) => { setData('items', [...data.items, { product_id: id, qty: '' }]); setPilih(false); }} />}
                         </div>
                     </div>
                     {errors.items && <p className="mb-2 text-[12px] text-[#E5483B]">Tambahkan minimal satu produk.</p>}

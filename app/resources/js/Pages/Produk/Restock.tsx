@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
 import { modal } from '@/Components/Stok';
-import { Btn, Field, inputCls, Th, zebra } from '@/Components/ui';
+import PilihProduk from '@/Components/PilihProduk';
+import { Btn, Field, Icon, inputCls, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp } from '@/lib/format';
 
@@ -12,11 +13,10 @@ type Props = { products: Produk[]; branches: CabangOpt[]; cabang: number; today:
 
 export default function Restock({ products, branches, cabang, today }: Props) {
     const { data, setData, post, processing, errors } = useForm({ branch_id: String(cabang), tanggal: today, note: '', items: [] as { product_id: number; qty: string }[] });
-    const [cari, setCari] = useState('');
+    const [pilih, setPilih] = useState(false);
 
     const byId = new Map(products.map((p) => [p.id, p]));
     const dipakai = new Set(data.items.map((i) => i.product_id));
-    const hasil = cari.trim() ? products.filter((p) => !dipakai.has(p.id) && (p.name + ' ' + p.sku).toLowerCase().includes(cari.trim().toLowerCase())).slice(0, 8) : [];
     const qtyOf = (i: { qty: string }) => Math.max(0, parseInt(i.qty, 10) || 0);
     const total = data.items.reduce((a, i) => a + qtyOf(i) * (byId.get(i.product_id)?.cost ?? 0), 0);
     const minus = data.items.map((i) => byId.get(i.product_id)).filter((p): p is Produk => !!p && p.qty < 0);
@@ -42,16 +42,8 @@ export default function Restock({ products, branches, cabang, today }: Props) {
                 <section className="rounded-3xl bg-white p-6">
                     <div className="mb-4 flex items-center justify-between">
                         <h2 className="text-[17px] font-semibold">Produk masuk</h2>
-                        <div className="relative w-[400px]">
-                            <input className="h-10 w-full rounded-full bg-[#F4F4F4] px-5 text-[13px] outline-none focus:ring-2 focus:ring-pri/30" placeholder="Tambah produk: cari nama atau SKU" value={cari} onChange={(e) => setCari(e.target.value)} />
-                            {hasil.length > 0 && (
-                                <ul className="absolute z-10 mt-2 w-full overflow-hidden rounded-2xl bg-white shadow-lg ring-1 ring-black/10">
-                                    {hasil.map((p) => (
-                                        <li key={p.id}><button type="button" onClick={() => { setData('items', [...data.items, { product_id: p.id, qty: '' }]); setCari(''); }} className="flex w-full items-center justify-between px-4 py-2.5 text-left text-[13px] hover:bg-[#F7F7F7]"><span><b>{p.name}</b> <span className="text-[#8C8C8C]">{p.sku}</span></span><span className="text-[#8C8C8C]">stok {num(p.qty)} {p.unit}</span></button></li>
-                                    ))}
-                                </ul>
-                            )}
-                        </div>
+                        <button type="button" onClick={() => setPilih(true)} className="flex h-10 items-center gap-1 rounded-full bg-pri-tint px-5 text-[13px] font-semibold text-pri"><Icon name="plus" className="size-4" /> Tambah produk</button>
+                        {pilih && <PilihProduk products={products.filter((p) => !dipakai.has(p.id))} label="stok" onClose={() => setPilih(false)} onPilih={(id) => { setData('items', [...data.items, { product_id: id, qty: '' }]); setPilih(false); }} />}
                     </div>
                     {errors.items && <p className="mb-2 text-[12px] text-[#E5483B]">Tambahkan minimal satu produk.</p>}
 
@@ -59,7 +51,7 @@ export default function Restock({ products, branches, cabang, today }: Props) {
                         <table className="w-full border-separate border-spacing-0 text-[13px]">
                             <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Produk</Th><Th className="!px-3">Satuan</Th><Th className="!px-3">Stok sekarang</Th><Th className="!px-3">Jumlah masuk</Th><Th className="!px-3">Stok setelah</Th><Th className="!px-3">Harga modal</Th><Th className="!px-3">Aksi</Th></tr></thead>
                             <tbody>
-                                {data.items.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-[#8C8C8C]">Belum ada produk. Cari dan tambahkan lewat kolom di kanan atas.</td></tr>}
+                                {data.items.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-[#8C8C8C]">Belum ada produk. Klik Tambah produk di kanan atas.</td></tr>}
                                 {data.items.map((it, idx) => {
                                     const p = byId.get(it.product_id)!;
                                     return (
