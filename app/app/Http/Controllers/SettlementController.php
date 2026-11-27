@@ -18,7 +18,7 @@ class SettlementController extends Controller
 {
     public function index(Request $request)
     {
-        [$branches, $cabang] = Cabang::pilih($request);
+        [$branches, $cabang] = Cabang::pilih($request, true);
         $belum = Settlement::belum($cabang);
         $tgl = collect($belum)->pluck('tgl')->contains($request->query('tgl')) ? $request->query('tgl') : ($belum[0]->tgl ?? null);
 

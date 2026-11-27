@@ -21,7 +21,7 @@ class TerapisController extends Controller
         $today = CarbonImmutable::now(self::TZ)->startOfDay();
         $minggu = $this->senin((string) $request->query('minggu'), $today);
 
-        $branches = DB::select('SELECT id, name FROM branches ORDER BY name');
+        $branches = DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name');
         $cabang = collect($branches)->firstWhere('id', (int) $request->query('cabang'))->id ?? ($branches[0]->id ?? 0);
 
         $data = Page::of('id, name, phone, is_active, branch_id', 'FROM therapists WHERE branch_id = ?', [$cabang], 'is_active DESC, name', (int) $request->query('page', 1), 6);

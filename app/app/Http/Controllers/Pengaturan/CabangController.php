@@ -15,7 +15,7 @@ class CabangController extends Controller
 {
     public function index(Request $request)
     {
-        $data = Page::of('*', 'FROM branches', [], 'name', (int) $request->query('page', 1));
+        $data = Page::of('*', "FROM branches WHERE kind = 'outlet'", [], 'name', (int) $request->query('page', 1));
 
         // metode bayar aktif yang berlaku di tiap cabang (untuk kolom "N metode" dan centang di form)
         $berlaku = MetodeBayar::cabangPerMetode();

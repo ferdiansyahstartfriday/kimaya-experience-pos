@@ -23,7 +23,7 @@ class MetodeController extends Controller
 
         return Inertia::render('Pengaturan/Metode', [
             'methods' => $data,
-            'branches' => DB::select('SELECT id, name FROM branches ORDER BY name'),
+            'branches' => DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name'),
         ]);
     }
 

@@ -248,6 +248,7 @@ class Penjualan
                 DB::insert("INSERT INTO appointment_logs (appointment_id, status, user_id, created_at) VALUES (?, 'arrived', ?, NOW())", [$s->appointment_id, $userId]);
             }
             Voucher::balikkan($id, $userId, $invoice);
+            DB::update("UPDATE shop_orders SET status = 'refunded', updated_at = NOW() WHERE sale_id = ?", [$id]);   // pesanan Toko Online: uang dikembalikan lewat alur refund
             Audit::catat($userId, 'penjualan.void', 'sales', $id, ['status' => 'completed'], ['status' => 'void', 'invoice' => $invoice, 'grand_total' => (int) $s->grand_total]);
         });
     }

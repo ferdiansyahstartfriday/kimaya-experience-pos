@@ -81,7 +81,7 @@ class VoucherController extends Controller
 
         return Inertia::render('Voucher/Form', [
             'template' => $t,
-            'branches' => DB::select('SELECT id, name FROM branches ORDER BY name'),
+            'branches' => DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name'),
             'kategori' => collect(DB::select('SELECT s.id, s.name, k.name AS kategori, s.is_active FROM services s JOIN service_categories k ON k.id = s.category_id ORDER BY k.sort_order, s.name'))
                 ->groupBy('kategori')->map(fn ($rows, $k) => ['name' => $k, 'services' => $rows->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'variants' => ($varian[$s->id] ?? collect())->values()])->values()])->values(),
         ]);

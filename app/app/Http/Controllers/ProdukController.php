@@ -217,7 +217,7 @@ class ProdukController extends Controller
         $u = $request->user();
         $branches = $u->role === 'cs'
             ? DB::select('SELECT id, name FROM branches WHERE id = ?', [$u->branch_id])
-            : DB::select('SELECT id, name FROM branches ORDER BY name');
+            : DB::select("SELECT id, name FROM branches WHERE kind = 'outlet' ORDER BY name");
         $dipilih = collect($branches)->firstWhere('id', (int) $request->query('cabang'))->id ?? ($branches[0]->id ?? 0);
 
         return [$branches, (int) $dipilih];

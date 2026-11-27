@@ -30,7 +30,7 @@ class LayananController extends Controller
         }
         $service = DB::selectOne('SELECT s.id, s.name, s.is_active, c.name AS category FROM services s JOIN service_categories c ON c.id = s.category_id WHERE s.id = ?', [$id]);
 
-        $branches = DB::select('SELECT id, name FROM branches ORDER BY name');
+        $branches = DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name');
         $cabang = collect($branches)->firstWhere('id', (int) $request->query('cabang'))->id ?? ($branches[0]->id ?? 0);
 
         $variants = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 5];

@@ -32,7 +32,7 @@ class DiskonController extends Controller
             'discounts' => $data,
             'counts' => ['semua' => $n->sum(), 'aktif' => $n[1] ?? 0, 'nonaktif' => $n[0] ?? 0],
             'filter' => ['status' => $status, 'q' => $q],
-            'branches' => DB::select('SELECT id, name FROM branches ORDER BY name'),
+            'branches' => DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name'),
         ]);
     }
 

@@ -33,7 +33,7 @@ class AkunController extends Controller
             ),
             'counts' => ['semua' => $counts->sum(), 'cs' => $counts['cs'] ?? 0, 'admin' => $counts['admin'] ?? 0, 'owner' => $counts['owner'] ?? 0],
             'filter' => ['role' => $role, 'q' => $q],
-            'branches' => DB::select('SELECT id, name FROM branches WHERE is_active = 1 ORDER BY name'),
+            'branches' => DB::select('SELECT id, name FROM branches WHERE is_active = 1 AND kind = \'outlet\' ORDER BY name'),
         ]);
     }
 

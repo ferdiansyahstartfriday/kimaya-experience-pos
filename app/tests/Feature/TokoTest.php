@@ -200,4 +200,16 @@ class TokoTest extends TestCase
         $this->expectException(ValidationException::class);
         $this->pesan();
     }
+
+    public function test_void_faktur_online_membatalkan_kode_menandai_refunded_dan_cabang_online_tidak_ada_di_pemilih(): void
+    {
+        $o = $this->pesan();
+        $sale = Toko::lunas($o->id, ['via' => 'moota']);
+        \App\Support\Penjualan::batalkan($sale, $this->admin->id);
+
+        $this->assertSame('refunded', DB::table('shop_orders')->where('id', $o->id)->value('status'));
+        $this->assertSame(['cancelled'], DB::table('voucher_codes')->where('sale_id', $sale)->pluck('status')->unique()->all());
+        $this->assertSame('void', DB::table('sales')->where('id', $sale)->value('status'));
+        $this->actingAs($this->admin)->get('/pengaturan/cabang')->assertInertia(fn ($p) => $p->where('branches.total', 0));   // cabang Online bukan cabang operasional
+    }
 }

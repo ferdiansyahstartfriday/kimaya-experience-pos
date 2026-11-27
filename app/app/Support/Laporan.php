@@ -327,7 +327,7 @@ class Laporan
     private static function r_stok(LaporanCtx $c): array
     {
         [$cs, $cb] = $c->cab('b.id');
-        $from = 'FROM products p CROSS JOIN branches b LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = b.id';
+        $from = "FROM products p CROSS JOIN (SELECT * FROM branches WHERE kind = 'outlet') b LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = b.id";
         $where = "WHERE p.is_active = 1$cs";
         $n = array_column(DB::select('SELECT '.Stok::STATUS." AS status, COUNT(*) AS n $from $where GROUP BY status", $cb), 'n', 'status');
         $filter = in_array($c->filter, ['aman', 'menipis', 'habis', 'minus'], true) ? ' AND '.Stok::STATUS.' = ?' : '';
