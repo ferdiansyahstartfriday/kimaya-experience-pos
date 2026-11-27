@@ -293,7 +293,10 @@ class Toko
             $member = (bool) array_filter($items, fn ($i) => $i->kind === 'membership');
             DB::update('UPDATE shop_orders SET sale_id = ?, status = ?, updated_at = NOW() WHERE id = ?', [$sale, $member ? 'paid' : 'completed', $orderId]);   // Magic Card menunggu aktivasi staf
             if ($mid = $o['mutation_id'] ?? null) {
-                DB::update("UPDATE moota_mutations SET status = 'matched', order_id = ?, sale_payment_id = ?, updated_at = NOW() WHERE id = ?", [$orderId, $pay, $mid]);
+                // mutasi harus masih bebas (atau sudah ditandai review untuk pesanan ini), supaya satu mutasi tidak melunasi dua pesanan
+                if (! DB::update("UPDATE moota_mutations SET status = 'matched', order_id = ?, sale_payment_id = ?, updated_at = NOW() WHERE id = ? AND (status = 'unmatched' OR (status = 'review' AND order_id = ?))", [$orderId, $pay, $mid, $orderId])) {
+                    throw ValidationException::withMessages(['mutation_id' => 'Mutasi ini sudah terpakai atau tidak ditemukan.']);
+                }
             }
             if ($via === 'manual') {
                 Audit::catat($o['user_id'], 'toko.lunas_manual', 'shop_orders', $orderId, null, ['order' => $p->order_no, 'invoice' => $invoice, 'total' => (int) $p->payable_total, 'catatan' => $o['note']]);

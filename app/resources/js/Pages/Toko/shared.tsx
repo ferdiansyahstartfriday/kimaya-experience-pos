@@ -1,0 +1,34 @@
+import { Link, usePage } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+import { Badge } from '@/Components/ui';
+import AppLayout from '@/Layouts/AppLayout';
+
+// Judul Toko Online + tab: Pesanan, Produk, Kupon, Belum selesai, Pengaturan toko. Laporan dan settlement ada di Analitik.
+const TABS = [['/toko/pesanan', 'Pesanan'], ['/toko/produk', 'Produk'], ['/toko/kupon', 'Kupon'], ['/toko/belum-selesai', 'Belum selesai'], ['/toko/pengaturan', 'Pengaturan toko']];
+
+export function TokoLayout({ sub, action, children }: { sub?: ReactNode; action?: ReactNode; children: ReactNode }) {
+    const path = usePage().url.split('?')[0];
+
+    return (
+        <AppLayout title="Toko Online" subtitle={sub ?? 'Kelola etalase dan lihat pesanan masuk. Laporan dan settlement ada di Analitik.'} action={action}>
+            <div className="mb-5 inline-flex rounded-full bg-white p-1">
+                {TABS.map(([href, label]) => (
+                    <Link key={href} href={href} className={`rounded-full px-6 py-2 text-[14px] ${path.startsWith(href) ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{label}</Link>
+                ))}
+            </div>
+            {children}
+        </AppLayout>
+    );
+}
+
+export const STATUS: Record<string, { label: string; tone: 'green' | 'gold' | 'red' | 'blue' | 'grey' }> = {
+    unpaid: { label: 'Belum dibayar', tone: 'gold' },
+    paid: { label: 'Lunas, menunggu aktivasi', tone: 'blue' },
+    completed: { label: 'Selesai', tone: 'green' },
+    expired: { label: 'Kedaluwarsa', tone: 'grey' },
+    review: { label: 'Perlu dicek', tone: 'red' },
+    cancelled: { label: 'Dibatalkan', tone: 'grey' },
+    refunded: { label: 'Refund', tone: 'grey' },
+};
+
+export const StatusBadge = ({ status }: { status: string }) => <Badge tone={STATUS[status]?.tone ?? 'grey'}>{STATUS[status]?.label ?? status}</Badge>;

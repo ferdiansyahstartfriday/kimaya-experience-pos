@@ -10,6 +10,7 @@ return [
         'kasir'      => ['label' => 'Kasir',      'path' => '/kasir',      'roles' => ['cs']],
         'agenda'     => ['label' => 'Agenda',     'path' => '/agenda',     'roles' => ['cs']],
         'voucher'    => ['label' => 'Voucher',    'path' => '/voucher',    'roles' => ['cs', 'admin']],
+        'toko'       => ['label' => 'Toko Online', 'path' => '/toko',      'roles' => ['admin']],
         'produk'     => ['label' => 'Produk',     'path' => '/produk',     'roles' => ['cs', 'admin']],
         'layanan'    => ['label' => 'Layanan',    'path' => '/layanan',    'roles' => ['admin']],
         'terapis'    => ['label' => 'Terapis',    'path' => '/terapis',    'roles' => ['admin']],

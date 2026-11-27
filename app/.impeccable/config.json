@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "resources/js/Pages/Customer/Index.tsx"
+        ],
+        "createdAt": "2026-11-26T07:50:03.785Z",
+        "reason": "user confirmed: penanda baris terpilih sesuai desain FigCraft"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "resources/js/Pages/Agenda/Index.tsx"
+        ],
+        "createdAt": "2026-11-26T07:50:05.008Z",
+        "reason": "user confirmed: batang status jadwal sesuai desain FigCraft"
+      }
+    ]
+  }
+}
