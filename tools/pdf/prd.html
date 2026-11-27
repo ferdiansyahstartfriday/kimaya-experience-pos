@@ -783,8 +783,8 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <li>Voucher dan Poin hanya ditampilkan sebagai info (tidak dicocokkan), diletakkan di akhir.</li>
 <li>Ringkasan penjualan tanggal tersebut: jumlah faktur, subtotal, diskon, pajak, total.</li>
 <li>Setelah disimpan, pembayaran tanggal tersebut terkunci (<code>sale_payments.settlement_id</code>). Cetak dan ekspor hanya untuk yang sudah di-settle.</li>
-<li><strong>Cetak settlement</strong> (tombol Cetak di rincian yang sudah disimpan): struk thermal 80mm lewat browser, sama seperti struk Kimaya Reserve (layar desain 7h). Isi, berurutan:<ol>
-<li>Kepala: &quot;KIMAYA EXPERIENCE&quot;, nama cabang, &quot;Settlement&quot;, <code>Tanggal transaksi</code>, <code>Dicetak</code> (tanggal dan jam cetak).</li>
+<li><strong>Cetak settlement</strong> (tombol Cetak di rincian yang sudah disimpan): struk thermal 80mm lewat browser, sama seperti struk Kimaya Reserve (layar desain 7h). <strong>Layar settlement (7b, 7g) memakai nama dan angka yang sama dengan struk</strong>: Sub total, Diskon, Pajak &amp; SC, Kode unik, Total penjualan (N trx), Total diharapkan, Total aktual, Total perbedaan, Voucher Redemption. Isi, berurutan:<ol>
+<li>Kepala: <strong>logo Kimaya Experience</strong> (<code>kimaya-logo.png</code>), nama cabang, &quot;Settlement&quot;, <code>Tanggal transaksi</code>, <code>Dicetak</code> (tanggal dan jam cetak).</li>
 <li>Ringkasan penjualan: Sub total, Diskon (bertanda minus), Pajak &amp; SC (hanya bila lebih dari 0), Kode unik (hanya cabang Online), lalu <strong>Total penjualan (N trx)</strong> tebal.</li>
 <li>Per metode: semua metode uang yang berlaku di cabang walau Rp 0 (Tunai, QRIS, EDC, Transfer). Metode info tampil <strong>bertanda minus</strong>: &quot;Voucher Redemption&quot; (metode Voucher) dan &quot;Poin&quot;.</li>
 <li>Pencocokan: <strong>Total diharapkan</strong> (jumlah sistem metode uang), <strong>Total aktual</strong> (yang diketik), <strong>Total perbedaan</strong> tebal (angka bertanda, atau tulisan &quot;Pas&quot; bila nol).</li>

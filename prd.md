@@ -309,8 +309,8 @@ Tidak dibawa dari Reserve: **Piutang** (Bayar Nanti tetap lunas hari itu) dan **
 - Voucher dan Poin hanya ditampilkan sebagai info (tidak dicocokkan), diletakkan di akhir.
 - Ringkasan penjualan tanggal tersebut: jumlah faktur, subtotal, diskon, pajak, total.
 - Setelah disimpan, pembayaran tanggal tersebut terkunci (`sale_payments.settlement_id`). Cetak dan ekspor hanya untuk yang sudah di-settle.
-- **Cetak settlement** (tombol Cetak di rincian yang sudah disimpan): struk thermal 80mm lewat browser, sama seperti struk Kimaya Reserve (layar desain 7h). Isi, berurutan:
-  1. Kepala: "KIMAYA EXPERIENCE", nama cabang, "Settlement", `Tanggal transaksi`, `Dicetak` (tanggal dan jam cetak).
+- **Cetak settlement** (tombol Cetak di rincian yang sudah disimpan): struk thermal 80mm lewat browser, sama seperti struk Kimaya Reserve (layar desain 7h). **Layar settlement (7b, 7g) memakai nama dan angka yang sama dengan struk**: Sub total, Diskon, Pajak & SC, Kode unik, Total penjualan (N trx), Total diharapkan, Total aktual, Total perbedaan, Voucher Redemption. Isi, berurutan:
+  1. Kepala: **logo Kimaya Experience** (`kimaya-logo.png`), nama cabang, "Settlement", `Tanggal transaksi`, `Dicetak` (tanggal dan jam cetak).
   2. Ringkasan penjualan: Sub total, Diskon (bertanda minus), Pajak & SC (hanya bila lebih dari 0), Kode unik (hanya cabang Online), lalu **Total penjualan (N trx)** tebal.
   3. Per metode: semua metode uang yang berlaku di cabang walau Rp 0 (Tunai, QRIS, EDC, Transfer). Metode info tampil **bertanda minus**: "Voucher Redemption" (metode Voucher) dan "Poin".
   4. Pencocokan: **Total diharapkan** (jumlah sistem metode uang), **Total aktual** (yang diketik), **Total perbedaan** tebal (angka bertanda, atau tulisan "Pas" bila nol).
