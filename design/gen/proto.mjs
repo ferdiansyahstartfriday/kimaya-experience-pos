@@ -28,7 +28,7 @@ const find = async (rootKey, q) => {
 // [layar asal, hotspot, layar tujuan, pakai efek dissolve?]
 const NAV = { Beranda: '01-beranda', Kasir: '02-kasir', Agenda: '03-agenda', Voucher: '04-voucher', Produk: '05-produk', Customer: '06-customer', Analitik: '07-analitik', Komisi: '08-komisi', Pengaturan: '09-pengaturan', 'Toko Online': '10-toko-pesanan', Layanan: '09c-layanan-varian', Terapis: '09f-pengaturan-terapis', Void: '09d-pengaturan-void' };
 // Toko Online (PRD M15): tab utama + layar detail/modal
-const TOKO_TAB = { Pesanan: '10-toko-pesanan', Produk: '10e-toko-produk', Kupon: '10g-toko-kupon', 'Keranjang tertinggal': '10i-toko-keranjang', 'Pengaturan toko': '10j-toko-pengaturan' };
+const TOKO_TAB = { Pesanan: '10-toko-pesanan', Produk: '10e-toko-produk', Kupon: '10g-toko-kupon', 'Checkout belum selesai': '10i-toko-keranjang', 'Pengaturan toko': '10j-toko-pengaturan' };
 const links = [
   ['02-kasir', 'Layanan / Traditional Massage', '02a-kasir-varian', 1],
   ['02a-kasir-varian', 'Modal varian > Varian / 90 menit', '02-kasir', 1],
