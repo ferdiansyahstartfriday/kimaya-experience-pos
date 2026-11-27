@@ -136,7 +136,7 @@ function Form({ tgl, rekap, simpan, online, moota, errors }: { tgl: string; reka
                             </Fragment>
                         );
                     })}
-                    <tr><td colSpan={kolom} className="bg-pri-tint px-4 py-1.5 text-[12px] font-semibold text-[#3B5BA9]">Info saja, tidak dicocokkan</td></tr>
+                    {rekap.info.length > 0 && <tr><td colSpan={kolom} className="bg-pri-tint px-4 py-1.5 text-[12px] font-semibold text-[#3B5BA9]">Info saja, tidak dicocokkan</td></tr>}
                     {rekap.info.map((m, i) => (
                         <tr key={m.id} className={zebra(i)}>
                             <td className="px-4 py-3 text-[#8C8C8C]">{rekap.uang.length + i + 1}</td>

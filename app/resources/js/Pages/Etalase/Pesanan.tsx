@@ -32,7 +32,8 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang }: Pr
         return () => clearInterval(t);
     }, [menunggu]);
 
-    const menit = Math.max(0, Math.floor(sisa / 60000));
+    const jam = Math.max(0, Math.floor(sisa / 3600000));
+    const menit = Math.max(0, Math.floor((sisa % 3600000) / 60000));
     const detik = Math.max(0, Math.floor((sisa % 60000) / 1000));
     const salinTeks = (k: string, v: string) => { navigator.clipboard?.writeText(v); setSalin(k); setTimeout(() => setSalin(''), 1500); };
     const bantuan = toko.wa_cs ? wa(toko.wa_cs, `Halo Kimaya, saya ${o.buyer_name}. Pesanan ${o.order_no}.`) : null;
@@ -56,7 +57,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang }: Pr
                             <div className="flex justify-between"><span className="text-[#5F5F5F]">No. rekening</span><button onClick={() => salinTeks('rek', toko.account_no)} className="font-bold">{toko.account_no || '-'} <span className="text-[11px] font-normal text-pri">{salin === 'rek' ? 'Tersalin' : 'Salin'}</span></button></div>
                             <div className="flex justify-between"><span className="text-[#5F5F5F]">Atas nama</span><b>{toko.account_name || '-'}</b></div>
                         </div>
-                        <div className="mt-4 text-center text-[13px]">{sisa > 0 ? <>Bayar dalam <b className="text-[#E5483B]">{menit}:{String(detik).padStart(2, '0')}</b></> : <b className="text-[#E5483B]">Batas bayar terlewat. Bila sudah transfer, hubungi CS.</b>}</div>
+                        <div className="mt-4 text-center text-[13px]">{sisa > 0 ? <>Bayar dalam <b className="text-[#E5483B]">{jam}:{String(menit).padStart(2, '0')}:{String(detik).padStart(2, '0')}</b></> : <b className="text-[#E5483B]">Batas bayar terlewat. Bila sudah transfer, hubungi CS.</b>}</div>
                         <p className="mt-1 text-center text-[12px] text-[#8C8C8C]">Halaman ini berubah sendiri begitu pembayaran masuk. Simpan alamat halaman ini untuk melihat kode voucher.</p>
                         {bantuan && <a href={wa(toko.wa_cs, `Halo Kimaya, saya ${o.buyer_name}. Saya sudah transfer ${rp(o.payable_total)} untuk pesanan ${o.order_no}.`)} target="_blank" rel="noreferrer" className="mt-3 block rounded-full border border-pri py-3 text-center text-[14px] font-semibold text-pri">Saya sudah transfer, kabari CS</a>}
                     </section>

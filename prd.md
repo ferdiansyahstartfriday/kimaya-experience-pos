@@ -461,7 +461,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 - **Lunas manual (hanya Admin):** tombol di detail pesanan `review`/`unpaid`. Wajib mengisi referensi mutasi bank (tanggal, nominal, nama pengirim) sebagai alasan; tercatat di audit log (siapa dan kapan). CS tidak menerbitkan atau mengirim kode hanya berdasarkan gambar bukti transfer.
 
 **Menu dan hak akses (usulan)**
-- **Toko Online** (Admin): hanya untuk **kelola etalase dan melihat pesanan masuk**: Pesanan, Produk, Kupon, Checkout belum selesai, Pengaturan toko. Laporan penjualan dan settlement online tetap di **Analitik**. Aksi "Aktifkan member" dan "Kirim WA" ada di detail pesanan.
+- **Toko Online** (Admin): hanya untuk **kelola etalase dan melihat pesanan masuk**: Pesanan, Produk, Kupon, Belum selesai, Pengaturan toko. Laporan penjualan dan settlement online tetap di **Analitik**. Aksi "Aktifkan member" dan "Kirim WA" ada di detail pesanan.
 - **Pengaturan:** Pembayaran online (rekening, token Moota), template WA memakai yang sudah ada.
 - **Analitik:** laporan penjualan online dan rekonsiliasi mutasi bank. Owner hanya memantau di sini.
 - Matriks akses lengkap ditambahkan saat fitur dikerjakan.
@@ -1615,7 +1615,7 @@ Konflik antara skema POS yang sudah jadi dan rancangan toko online (21 titik), b
 | 16 | Pembayaran susulan setelah settlement tanggal itu disimpan | Mengikuti no. 15, pembayaran baru selalu masuk tanggal yang belum di-settle. `settlements` tetap unik per `(branch_id, business_date)` |
 | 17 | Magic Card online memicu komisi penjual Rp20.000 padahal tidak ada penjual | Pesanan online: `commission_amount = 0` dan `therapist_id` kosong di `sale_items` |
 | 18 | Faktur online kena pajak/service cabang | Cabang Online: `tax_enabled = 0`, `service_enabled = 0`, `price_mode = 'inclusive'`, sehingga `grand_total = subtotal - diskon` sama dengan yang dilihat pembeli |
-| 19 | Void faktur online tanpa membatalkan voucher yang sudah terbit | Void ditolak bila ada kode yang sudah `used`; selain itu semua kode dari `sale_id` itu menjadi `cancelled` dalam transaksi yang sama, dan `shop_orders.status` menjadi `refunded` |
+| 19 | Void faktur online tanpa membatalkan voucher yang sudah terbit | Void memakai alur void POS yang sudah ada (`Voucher::balikkan`), bukan alur terpisah: kode `active` dari `sale_id` itu menjadi `cancelled`, kode yang sudah `used` tidak berubah (dan tampil di daftar dampak layar persetujuan), voucher yang dipakai pada faktur itu kembali aktif, dan `shop_orders.status` menjadi `refunded` dalam transaksi yang sama. Uang dikembalikan lewat alur refund |
 | 20 | Nomor pesanan dan faktur kembar saat pesanan bersamaan | Pakai `Nomor::buat()` yang sudah ada (kunci baris `sequences` di dalam transaksi): faktur `KE-ONL-yymmdd`, pesanan `KO-yymmdd` |
 | 21 | **Kode unik membuat total uang masuk selalu lebih besar dari nilai faktur**, sehingga settlement tidak pernah pas (selisih permanen sebesar jumlah kode unik) | Tambah `sales.unique_code` (default 0). `grand_total = subtotal - diskon + pajak + service + unique_code`, jadi `sale_payments.amount` tetap sama dengan `grand_total` seperti semua faktur lain dan total sistem settlement sama dengan uang yang masuk. Kode unik tampil sebagai baris "Kode unik" di ringkasan penjualan; kode unik bukan pendapatan layanan dan tidak mengubah subtotal, diskon, atau komisi |
 

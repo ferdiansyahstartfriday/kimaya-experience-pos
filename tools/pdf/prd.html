@@ -1084,7 +1084,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 </ul>
 <p><strong>Menu dan hak akses (usulan)</strong></p>
 <ul>
-<li><strong>Toko Online</strong> (Admin): hanya untuk <strong>kelola etalase dan melihat pesanan masuk</strong>: Pesanan, Produk, Kupon, Checkout belum selesai, Pengaturan toko. Laporan penjualan dan settlement online tetap di <strong>Analitik</strong>. Aksi &quot;Aktifkan member&quot; dan &quot;Kirim WA&quot; ada di detail pesanan.</li>
+<li><strong>Toko Online</strong> (Admin): hanya untuk <strong>kelola etalase dan melihat pesanan masuk</strong>: Pesanan, Produk, Kupon, Belum selesai, Pengaturan toko. Laporan penjualan dan settlement online tetap di <strong>Analitik</strong>. Aksi &quot;Aktifkan member&quot; dan &quot;Kirim WA&quot; ada di detail pesanan.</li>
 <li><strong>Pengaturan:</strong> Pembayaran online (rekening, token Moota), template WA memakai yang sudah ada.</li>
 <li><strong>Analitik:</strong> laporan penjualan online dan rekonsiliasi mutasi bank. Owner hanya memantau di sini.</li>
 <li>Matriks akses lengkap ditambahkan saat fitur dikerjakan.</li>
@@ -2181,7 +2181,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 <tr>
 <td>19</td>
 <td>Void faktur online tanpa membatalkan voucher yang sudah terbit</td>
-<td>Void ditolak bila ada kode yang sudah <code>used</code>; selain itu semua kode dari <code>sale_id</code> itu menjadi <code>cancelled</code> dalam transaksi yang sama, dan <code>shop_orders.status</code> menjadi <code>refunded</code></td>
+<td>Void memakai alur void POS yang sudah ada (<code>Voucher::balikkan</code>), bukan alur terpisah: kode <code>active</code> dari <code>sale_id</code> itu menjadi <code>cancelled</code>, kode yang sudah <code>used</code> tidak berubah (dan tampil di daftar dampak layar persetujuan), voucher yang dipakai pada faktur itu kembali aktif, dan <code>shop_orders.status</code> menjadi <code>refunded</code> dalam transaksi yang sama. Uang dikembalikan lewat alur refund</td>
 </tr>
 <tr>
 <td>20</td>
