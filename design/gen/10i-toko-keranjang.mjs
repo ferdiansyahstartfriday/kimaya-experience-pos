@@ -1,9 +1,9 @@
-// Layar 10i: Toko Online tab Checkout belum selesai. Customer sudah isi nama + HP di checkout tapi tidak membuat pesanan.
+// Layar 10i: Toko Online tab Belum selesai. Customer sudah isi nama + HP di checkout tapi tidak membuat pesanan.
 import { C, rect, text, frame, thead, stripe, pager, rp } from './lib.mjs';
 import { toko, head, chips, cari, mini, sbadge } from './toko-base.mjs';
 
-const root = toko('10i Toko Online - Checkout belum selesai (Admin)', 8992);
-head(root, 'Checkout belum selesai', 'Customer yang sudah mengisi nama dan HP di checkout tapi belum membuat pesanan');
+const root = toko('10i Toko Online - Belum selesai (Admin)', 8992);
+head(root, 'Belum selesai', 'Customer yang sudah mengisi nama dan HP di checkout tapi belum membuat pesanan');
 
 const T = frame(root, 'Tabel keranjang', 128, 156, 1280, 630, { fill: C.card, cornerRadius: 24, clip: true });
 chips(T, 24, 20, [['Semua', 14], ['Belum dihubungi', 9], ['Sudah dihubungi', 5]]);

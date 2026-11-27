@@ -2,7 +2,7 @@
 import { C, cmds, frame, rect, text, icon, I, screen, badge, back, SH, NAV_ADMIN } from './lib.mjs';
 
 export const X = 13860;
-export const TABS = [['Pesanan', 100], ['Produk', 96], ['Kupon', 88], ['Checkout belum selesai', 200], ['Pengaturan toko', 150]];
+export const TABS = [['Pesanan', 100], ['Produk', 96], ['Kupon', 88], ['Belum selesai', 130], ['Pengaturan toko', 150]];
 
 export function toko(name, y) {
   const root = screen(name, X, SH, 'Toko Online', 'Admin', NAV_ADMIN);

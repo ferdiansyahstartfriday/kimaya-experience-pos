@@ -13,7 +13,7 @@ text(A, 76, 82, 'Saat tutup, etalase tampil tapi pesanan baru ditolak', 12, 'Reg
 field(A, 24, 128, 364, 'Nama toko', 'Kimaya Experience');
 field(A, 24, 208, 364, 'Nomor WhatsApp CS', '0812 3456 7890', { hint: 'Tujuan tombol "Hubungi CS" di etalase' });
 field(A, 24, 304, 364, 'Alamat etalase', 'order.kimayaexperience.com', { off: true });
-note(A, 24, 396, 364, 80, 'Pesan WhatsApp toko (kode voucher, Member ID, checkout belum selesai) diatur di Pengaturan > Template WhatsApp.', C.pri, C.priTint);
+note(A, 24, 396, 364, 80, 'Pesan WhatsApp toko (kode voucher, Member ID, belum selesai) diatur di Pengaturan > Template WhatsApp.', C.pri, C.priTint);
 
 const B = frame(root, 'Pembayaran transfer', 556, 156, 420, 630, { fill: C.card, cornerRadius: 24 });
 text(B, 24, 22, 'Pembayaran transfer', 17, 'SemiBold', C.ink);
