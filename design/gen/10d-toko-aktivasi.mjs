@@ -41,8 +41,8 @@ text(o1, 50, 11, 'Pakai customer lama: Bima Santoso  ·  0813 9000 1122', 14, 'S
 text(o1, 50, 35, 'Terdaftar Agu 2026 di Surabaya, 3 kunjungan, belum member', 12, 'Regular', C.ink2);
 const o2 = frame(T, 'Pilih / customer baru', 24, 564, 772, 64, { fill: C.card, cornerRadius: 14, stroke: '#DADADA', strokeWeight: 1, strokeAlign: 'inside' });
 radio(o2, 16, 22, false);
-text(o2, 50, 11, 'Buat customer baru dari data checkout', 14, 'SemiBold', C.ink);
-text(o2, 50, 35, 'Pilih ini bila pemilik nomor ternyata orang lain', 12, 'Regular', C.mute);
+text(o2, 50, 11, 'Buat customer baru dengan nomor HP lain', 14, 'SemiBold', C.ink);
+text(o2, 50, 35, 'Nomor 0813 9000 1122 sudah dipakai, jadi nomor baru wajib diisi', 12, 'Regular', C.mute);
 
 const P = frame(root, 'Langkah & riwayat', 968, 128, 440, 658, { fill: C.card, cornerRadius: 24 });
 text(P, 24, 20, 'Langkah', 17, 'SemiBold', C.ink);

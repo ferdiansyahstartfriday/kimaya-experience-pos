@@ -8,7 +8,7 @@ head(root, 'Pesanan', 'Pesanan dari etalase order.kimayaexperience.com; transfer
 kpi(root, 128, 156, 308, 'Pesanan hari ini', '12', 'Rp 2.450.000 sudah lunas', I.bag, C.pri);
 kpi(root, 452, 156, 308, 'Perlu tindakan', '3', '2 perlu dicek, 1 aktivasi member', I.clock, C.dn);
 kpi(root, 776, 156, 308, 'Menunggu bayar', '5', 'kedaluwarsa otomatis setelah 2 jam', I.cash, C.gold);
-kpi(root, 1100, 156, 308, 'Omzet online November', 'Rp 18.750.000', 'ikut laporan Analitik', I.analitik, C.up);
+kpi(root, 1100, 156, 308, 'Pesanan bulan ini', '58', '41 selesai, laporan lengkap di Analitik', I.analitik, C.up);
 
 const T = frame(root, 'Tabel pesanan', 128, 260, 1280, 526, { fill: C.card, cornerRadius: 24, clip: true });
 chips(T, 24, 20, [['Semua', 58], ['Perlu tindakan', 3], ['Menunggu bayar', 5], ['Selesai', 41], ['Kedaluwarsa', 7], ['Batal & refund', 2]]);
