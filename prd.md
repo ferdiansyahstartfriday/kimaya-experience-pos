@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Versi | 1.0 |
-| Tanggal | 24 November 2026 |
-| Status | Disetujui, lanjut Fase 1 (UI/UX) |
+| Versi | 1.1 |
+| Tanggal | 27 November 2026 (v1.0 dikunci 24 November) |
+| Status | Disetujui; backend selesai, tinggal Migrasi Zenwel + UAT |
 | Menggantikan | Zenwel (POS lama, dipakai di banyak cabang) |
 | Stack | Laravel + Inertia (React) + Tailwind, MySQL, raw SQL query |
 
@@ -40,8 +40,8 @@ Sistem sebelumnya (Kimaya Reserve) terlalu banyak fitur dan akses terpecah (subd
 | M4 | Agenda | Reservasi diinput CS (walk-in / telepon / WA), jadwal terapis |
 | M5 | Kasir | Transaksi layanan + produk + voucher, bayar gabungan, struk |
 | M6 | Voucher | Template voucher, jual di kasir, kode sekali pakai |
-| M7 | Shift Kas | Buka/tutup shift, kas masuk/keluar, selisih |
-| M8 | Void & Refund | CS ajukan, Admin/Owner setujui |
+| M7 | ~~Shift Kas~~ | **Dihapus 26 Nov.** Tanpa buka/tutup shift dan kas masuk/keluar; pencocokan uang ditangani Settlement harian (M11) |
+| M8 | Void & Refund | CS/Admin ajukan, Admin/Owner setujui |
 | M9 | Stok Produk | Stok per cabang, restock, opname |
 | M10 | Komisi Terapis | Dihitung otomatis per item, disimpan saat transaksi |
 | M11 | Beranda dan Analitik | Beranda (isi Beranda Zenwel); Analitik = katalog laporan + settlement harian (skema Kimaya Reserve) |
@@ -58,8 +58,8 @@ Member app / login customer, OTP WhatsApp, stamp, tier member, pembayaran online
 
 | Role | Cakupan cabang | Fungsi |
 |---|---|---|
-| **CS** | 1 cabang (ditetapkan di akun) | Operasional depan: kasir, agenda, shift, customer, jual voucher |
-| **Admin** | Semua cabang | Operasional pusat: master data, akun staf, voucher, persetujuan |
+| **CS** | 1 cabang (ditetapkan di akun) | Operasional depan: kasir, agenda, customer, jual voucher |
+| **Admin** | Semua cabang | Operasional pusat: master data, akun staf, voucher, persetujuan. Boleh memakai Kasir (memilih cabang kerja) |
 | **Owner** | Semua cabang | Pantau bisnis: laporan, persetujuan. Tidak mengelola akun staf |
 
 ### 3.1 Matriks akses
@@ -67,17 +67,16 @@ Member app / login customer, OTP WhatsApp, stamp, tier member, pembayaran online
 | Fitur | CS | Admin | Owner |
 |---|:-:|:-:|:-:|
 | Beranda (isi Beranda Zenwel) | cabangnya | semua | semua |
-| Kasir (transaksi) | ya | - | - |
-| Jual voucher (dapat kode) | ya | - | - |
+| Kasir (transaksi) | ya (cabangnya) | ya (pilih cabang kerja) | - |
+| Jual voucher (dapat kode) | ya | ya (lewat Kasir) | - |
 | Agenda | kelola (cabangnya) | lihat | lihat |
-| Shift kas | buka/tutup sendiri | rekap semua | rekap semua |
 | Customer | lihat/tambah/ubah | penuh (termasuk hapus, gabung duplikat) | lihat |
 | Layanan & harga per cabang | lihat | penuh | lihat |
 | Produk & stok | lihat + restock cabangnya | penuh | lihat |
 | Terapis & jadwal | atur jadwal/libur cabangnya | penuh | lihat |
 | Template voucher & voucher gratis | - | penuh | lihat |
 | Cek Voucher | ya | ya + batalkan kode | ya |
-| Ajukan void/refund | ya | - | - |
+| Ajukan void/refund | ya | ya | - |
 | Setujui void/refund | - | ya | ya |
 | Aturan komisi | - | penuh | lihat |
 | Analitik: Laporan | cabangnya (laporan tertentu Admin/Owner saja, lihat M11) | semua | semua |
@@ -140,7 +139,7 @@ Member app / login customer, OTP WhatsApp, stamp, tier member, pembayaran online
 - Dari agenda, tombol **"Bayar"** membuka kasir dengan item terisi otomatis.
 - Walk-in boleh langsung ke kasir tanpa agenda.
 - **Tambah treatment di tengah sesi:** selama agenda belum dibayar, CS bisa menambah layanan (beserta terapis dan jam) ke agenda yang sama. Saat checkout semua layanan tergabung dalam satu tagihan.
-- **Belum dibayar:** agenda berstatus `arrived` / `in_progress` yang belum dibayar tampil di daftar "Belum dibayar". Agenda hanya bisa `done` setelah dibayar. Saat tutup shift, sistem memperingatkan bila masih ada agenda belum dibayar.
+- **Belum dibayar:** agenda berstatus `arrived` / `in_progress` yang belum dibayar tampil di daftar "Belum dibayar". Agenda hanya bisa `done` setelah dibayar.
 - Yang dijadwalkan hanya terapis. Ruangan/bed tidak dijadwalkan.
 - **Kirim WA manual:** tombol "Kirim WA" di agenda membuka WhatsApp (wa.me) dengan pesan tersusun otomatis, CS tinggal tekan kirim. Jenis pesan:
   | Pesan | Kapan dipakai |
@@ -166,7 +165,6 @@ Member app / login customer, OTP WhatsApp, stamp, tier member, pembayaran online
 - Pembayaran gabungan: beberapa metode dalam satu transaksi, total harus pas. Tunai bisa menghitung kembalian.
 - Kode voucher dimasukkan sebagai metode bayar (lihat M6).
 - **Bayar nanti (seperti Kimaya Reserve):** tombol "Bayar nanti (masuk Agenda)" untuk walk-in yang ingin bayar setelah treatment. Layanan dicatat sebagai agenda berstatus `arrived` **tanpa** faktur; customer wajib; hanya layanan (produk ditambahkan saat checkout). Bayar nanti **bukan** metode bayar dan bukan piutang: tagihan tetap dilunasi hari itu lewat tombol Bayar di agenda.
-- Wajib ada shift terbuka untuk menyimpan transaksi.
 - Nomor invoice: `KE-{KODECABANG}-{YYMMDD}-{urut}`.
 - Struk: cetak thermal 80mm lewat browser, berisi cabang, item, terapis, diskon, pembayaran, kode voucher bila menjual voucher.
 
@@ -207,15 +205,11 @@ Member app / login customer, OTP WhatsApp, stamp, tier member, pembayaran online
 **Menu Cek Voucher (CS, Admin, Owner):** ketik / scan kode tanpa membuka kasir. Menampilkan: nama voucher, tipe & nilai, treatment/varian berlaku, cabang berlaku, status (aktif / terpakai / kedaluwarsa / dibatalkan), tanggal terbit & kedaluwarsa, asal (dijual di invoice mana / gratis oleh siapa), dan detail pemakaian (tanggal, cabang, invoice). Admin bisa membatalkan kode dari sini dengan alasan.
 - Bila transaksi di-void, kode yang dipakai kembali aktif (bila belum kedaluwarsa); kode yang dijual di transaksi tersebut ikut dibatalkan (bila belum dipakai).
 
-### M7. Shift Kas
-- CS membuka shift dengan modal awal.
-- Kas masuk / keluar selama shift dengan catatan (mis. beli air galon).
-- Tutup shift: CS input uang fisik. Sistem menghitung **uang seharusnya = modal awal + penjualan tunai + kas masuk − kas keluar**, lalu selisih. Selisih ≠ 0 wajib catatan.
-- Satu CS hanya satu shift terbuka. Rekap shift dilihat Admin/Owner.
-- Settlement harian ada di menu Analitik (lihat M11).
+### M7. Shift Kas (dihapus)
+Keputusan 26 Nov: fitur shift dibuang total (tabel `shifts`, `cash_movements`, kolom `sales.shift_id`). Tidak ada buka/tutup shift, modal awal, atau kas masuk/keluar. Uang fisik dicocokkan lewat **Settlement harian per cabang** (lihat M11).
 
 ### M8. Void & Refund
-- CS mengajukan dari detail transaksi dengan alasan.
+- CS atau Admin mengajukan dari detail transaksi dengan alasan.
 - Admin atau Owner menyetujui / menolak.
 - **Void** (setujui): transaksi berstatus void, stok produk dikembalikan, voucher dikembalikan, komisi batal, tidak dihitung di laporan penjualan.
 - **Refund:** sama seperti void + status pengembalian uang (`pending` → `refunded`) dicatat manual beserta metode pengembalian.
@@ -446,7 +440,6 @@ flowchart LR
     subgraph S["Kimaya Experience POS"]
         direction TB
         u1(["Login"])
-        u2(["Buka / tutup shift, kas masuk-keluar"])
         u3(["Kelola agenda dan reservasi"])
         u4(["Kirim WA konfirmasi / pengingat / kode voucher"])
         u5(["Transaksi kasir"])
@@ -462,7 +455,7 @@ flowchart LR
         u15(["Beranda dan laporan cabang"])
         u16(["Atur jadwal dan libur terapis"])
     end
-    CS --- u1 & u2 & u3 & u4 & u5 & u6 & u7 & u8
+    CS --- u1 & u3 & u4 & u5 & u6 & u7 & u8
     CS --- u10 & u11 & u12 & u13 & u14 & u15 & u16
     u5 -. include .-> u9
     u6 -. extend .-> u3
@@ -489,11 +482,12 @@ flowchart LR
         a12(["Setujui void / refund, tandai refund selesai"])
         a13(["Opname stok"])
         a14(["Sesuaikan poin, gabung customer duplikat"])
-        a15(["Laporan semua cabang + rekap shift dan settlement"])
+        a15(["Laporan semua cabang + settlement"])
         a16(["Migrasi data Zenwel"])
+        a17(["Transaksi kasir, pilih cabang kerja, ajukan void / refund"])
     end
     AD --- a1 & a2 & a3 & a4 & a5 & a6 & a7 & a8
-    AD --- a9 & a10 & a11 & a12 & a13 & a14 & a15 & a16
+    AD --- a9 & a10 & a11 & a12 & a13 & a14 & a15 & a16 & a17
 ```
 
 **6.2c Owner (semua cabang, tanpa kelola akun staf)**
@@ -507,7 +501,7 @@ flowchart LR
         o2(["Beranda semua cabang"])
         o3(["Laporan semua cabang"])
         o4(["Setujui void / refund"])
-        o5(["Pantau settlement dan rekap shift"])
+        o5(["Pantau settlement"])
         o6(["Cek voucher"])
         o7(["Lihat master data dan pengaturan"])
     end
@@ -525,13 +519,13 @@ flowchart TB
 
     subgraph CSM["Menu CS (7)"]
         direction TB
-        c1["Beranda cabang"] ~~~ c2["Kasir: shift, transaksi, ajukan void/refund"] ~~~ c3["Agenda: jadwal dan libur terapis"]
+        c1["Beranda cabang"] ~~~ c2["Kasir: transaksi, ajukan void/refund"] ~~~ c3["Agenda: jadwal dan libur terapis"]
         c3 ~~~ c4["Voucher: cek kode"] ~~~ c5["Produk: stok cabang"] ~~~ c6["Customer"] ~~~ c7["Analitik: Laporan, Settlement"]
     end
 
     subgraph ADM["Menu Admin (9)"]
         direction TB
-        d1["Beranda semua cabang"] ~~~ d2["Kasir"] ~~~ d3["Agenda"] ~~~ d4["Voucher"] ~~~ d5["Produk dan Stok"]
+        d1["Beranda semua cabang"] ~~~ d2["Kasir: pilih cabang kerja"] ~~~ d3["Agenda"] ~~~ d4["Voucher"] ~~~ d5["Produk dan Stok"]
         d5 ~~~ d6["Customer dan Member"] ~~~ d7["Analitik: Laporan, Settlement"] ~~~ d8["Komisi"]
         d8 ~~~ d9["Pengaturan: cabang & pajak, metode bayar, layanan, terapis, akun staf, membership, diskon, alasan batal, template WA, persetujuan void, migrasi Zenwel"]
     end
@@ -539,7 +533,7 @@ flowchart TB
     subgraph OWM["Menu Owner (8, tanpa Kasir)"]
         direction TB
         w1["Beranda semua cabang"] ~~~ w2["Agenda: lihat"] ~~~ w3["Voucher: cek"] ~~~ w4["Produk: lihat"]
-        w4 ~~~ w5["Customer: lihat"] ~~~ w6["Analitik: Laporan, Settlement, rekap shift"] ~~~ w7["Komisi: lihat"] ~~~ w8["Pengaturan: lihat, persetujuan void/refund"]
+        w4 ~~~ w5["Customer: lihat"] ~~~ w6["Analitik: Laporan, Settlement"] ~~~ w7["Komisi: lihat"] ~~~ w8["Pengaturan: lihat, persetujuan void/refund"]
     end
 ```
 
@@ -586,16 +580,13 @@ flowchart TD
     I --> J["Kasir terisi semua layanan, bisa tambah produk"]
     J --> K[["Proses kasir 6.4c"]]
     K --> L["Agenda: done"]
-    E -. "tutup shift saat belum dibayar" .-> X["Peringatan: ada agenda belum dibayar"]
 ```
 
 **6.4c Transaksi Kasir**
 
 ```mermaid
 flowchart TD
-    A(["Buka kasir"]) --> B{"Shift terbuka?"}
-    B -- Tidak --> B1["Buka shift + modal awal"] --> C
-    B -- Ya --> C["Pilih / tambah customer<br/>wajib bila ada layanan"]
+    A(["Buka kasir"]) --> C["Pilih / tambah customer<br/>wajib bila ada layanan"]
     C --> D["Tambah item: layanan, produk, voucher, Magic Card"]
     D --> E["Pilih terapis per layanan<br/>+ pilihan produk, mis. aroma scrub"]
     E --> M{"Customer member?"}
@@ -760,25 +751,7 @@ flowchart TD
     M --> N["refund_status: refunded"] --> Z
 ```
 
-**6.4i Shift Kas**
-
-```mermaid
-flowchart TD
-    A(["CS mulai kerja"]) --> B["Buka shift + modal awal"]
-    B --> C["Transaksi berjalan"]
-    C --> D{"Ada kas masuk / keluar?"}
-    D -- Ya --> E["Catat jumlah + keterangan"] --> C
-    D -- Tidak --> F["Tutup shift"]
-    F --> F1{"Masih ada agenda belum dibayar?"}
-    F1 -- Ya --> F2["Peringatan, CS selesaikan dulu atau lanjut"] --> G
-    F1 -- Tidak --> G["Input uang fisik"]
-    G --> H["Uang seharusnya = modal + tunai + kas masuk - kas keluar"]
-    H --> I{"Selisih = 0?"}
-    I -- Ya --> J(["Shift ditutup"])
-    I -- Tidak --> K["Wajib isi catatan selisih"] --> J
-```
-
-**6.4j Settlement Harian**
+**6.4i Settlement Harian**
 
 ```mermaid
 flowchart TD
@@ -795,7 +768,7 @@ flowchart TD
     K --> L(["Admin / Owner pantau semua cabang"])
 ```
 
-**6.4k Stok: Restock, Pemakaian, Opname**
+**6.4j Stok: Restock, Pemakaian, Opname**
 
 ```mermaid
 flowchart TD
@@ -823,7 +796,7 @@ flowchart TD
     end
 ```
 
-**6.4l Migrasi Customer dari Zenwel**
+**6.4k Migrasi Customer dari Zenwel**
 
 ```mermaid
 flowchart TD
@@ -906,7 +879,7 @@ sequenceDiagram
 
     CS->>UI: Klik Bayar
     UI->>API: POST /pos/sales (items, diskon, payments, kode voucher, poin)
-    API->>API: Validasi role, cabang, shift terbuka
+    API->>API: Validasi role dan cabang
     API->>DB: BEGIN
     API->>DB: SELECT voucher_codes / saldo poin ... FOR UPDATE
     API->>API: Hitung ulang harga cabang, diskon member/preset/manual, service, pajak, voucher, poin
@@ -933,7 +906,7 @@ flowchart TB
     A["<b>6.7b Akses, Cabang & Pengaturan</b><br/>branches, users, payment_methods,<br/>payment_method_branches, discount_types,<br/>cancellation_reasons, settings, audit_logs"]
     L["<b>6.7c Layanan, Terapis & Produk</b><br/>service_categories, services, service_variants,<br/>variant_branch_prices, service_option_groups,<br/>service_option_products, service_materials,<br/>products, product_stocks, stock_movements,<br/>therapists, therapist_schedules, therapist_leaves"]
     C["<b>6.7d Customer, Agenda, Membership & Poin</b><br/>customers, appointments, appointment_items,<br/>member_benefit_services, point_ledger,<br/>birthday_claims"]
-    P["<b>6.7e Penjualan, Shift, Settlement & Komisi</b><br/>sales, sale_items, sale_payments, sale_requests,<br/>shifts, cash_movements, settlements,<br/>settlement_lines, commission_rules"]
+    P["<b>6.7e Penjualan, Settlement & Komisi</b><br/>sales, sale_items, sale_payments, sale_requests,<br/>settlements,<br/>settlement_lines, commission_rules"]
     V["<b>6.7f Voucher</b><br/>vouchers, voucher_branches,<br/>voucher_services, voucher_codes"]
 
     A -- "branch_id, user_id" --> L
@@ -1205,16 +1178,13 @@ erDiagram
     }
 ```
 
-**6.7e Penjualan, Shift, Settlement & Komisi**
+**6.7e Penjualan, Settlement & Komisi**
 
 ```mermaid
 erDiagram
     branches ||--o{ sales : mencatat
     customers ||--o{ sales : melakukan
     appointments |o--o| sales : "dibayar oleh"
-    users ||--o{ shifts : membuka
-    shifts ||--o{ cash_movements : berisi
-    shifts ||--o{ sales : mencakup
     sales ||--o{ sale_items : berisi
     sales ||--o{ sale_payments : dibayar
     sales ||--o{ sale_requests : diajukan
@@ -1229,7 +1199,6 @@ erDiagram
         bigint id PK
         string invoice_no UK "KE-KODE-YYMMDD-urut"
         bigint branch_id FK
-        bigint shift_id FK
         bigint customer_id FK "null = Umum"
         bigint appointment_id FK
         bigint cashier_id FK
@@ -1281,24 +1250,6 @@ erDiagram
         enum status "pending|approved|rejected"
         bigint decided_by FK
         datetime decided_at
-    }
-    shifts {
-        bigint id PK
-        bigint branch_id FK
-        bigint user_id FK
-        datetime opened_at
-        datetime closed_at
-        bigint opening_cash
-        bigint expected_cash
-        bigint actual_cash
-        text note
-    }
-    cash_movements {
-        bigint id PK
-        bigint shift_id FK
-        enum type "in|out"
-        bigint amount
-        string note
     }
     settlements {
         bigint id PK
@@ -1417,7 +1368,7 @@ erDiagram
 | 1 | UI/UX di FigCraft: design system, wireframe, prototype alur kasir/agenda/voucher | Prototype teruji |
 | 2 | Fondasi: setup Laravel, auth, role, cabang, master data | Admin bisa mengisi data |
 | 3 | Customer + Agenda | CS bisa membuat reservasi |
-| 4 | Kasir + Shift + Voucher | Transaksi end-to-end + struk |
+| 4 | Kasir + Voucher | Transaksi end-to-end + struk |
 | 5 | Void/Refund + Stok + Komisi + Membership + Loyalty Point | Operasional lengkap |
 | 6 | Beranda (isi Beranda Zenwel); Analitik: katalog laporan, Settlement | Owner bisa memantau |
 | 7 | Migrasi + UAT + pilot 1 cabang | Lepas Zenwel di cabang pilot |
@@ -1462,10 +1413,12 @@ erDiagram
 - Komisi mengikuti aturan POS Kimaya Reserve (lihat M10).
 - Notifikasi WA: manual via wa.me di MVP (lihat M4), otomatis ditunda.
 - Satu transaksi = maksimal satu kode voucher.
-- EDC/QRIS dicatat manual seperti Kimaya Reserve + settlement harian per cabang (lihat M7).
+- EDC/QRIS dicatat manual seperti Kimaya Reserve + settlement harian per cabang (lihat M11).
 - Magic Card: Rp100.000, lifetime, diskon member tidak bisa digabung dengan diskon lain/voucher (M13). Family Card Number disimpan di catatan saja.
 - Loyalty point dipertahankan dengan aturan Zenwel (M14).
 - Diskon: preset dari Admin + manual dengan alasan wajib.
+- Fitur shift kas DIHAPUS (26 Nov): tanpa buka/tutup shift dan kas masuk/keluar.
+- Admin boleh memakai Kasir dengan memilih cabang kerja; CS selalu cabangnya sendiri. Admin juga boleh mengajukan void/refund.
 - Online only, tanpa mode offline (internet cabang dianggap stabil).
 - Layanan punya varian (durasi/harga) seperti Kimaya Reserve; harga per cabang di level varian.
 - Voucher: treatment & varian berlaku dicentang saat create (seperti Reserve); percent hanya dari layanan; upgrade ke varian tak dicentang ditolak; pajak tetap dari harga penuh; ada menu Cek Voucher; QR dicetak di struk.
