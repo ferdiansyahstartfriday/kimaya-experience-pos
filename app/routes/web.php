@@ -19,11 +19,14 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\FakturController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\KomisiController;
+use App\Http\Controllers\MootaController;
 use App\Http\Controllers\ProdukController;
 use App\Http\Controllers\SettlementController;
 use App\Http\Controllers\VoucherController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+
+Route::post('/moota/webhook', [MootaController::class, 'webhook'])->middleware('throttle:120,1');
 
 Route::middleware('guest')->group(function () {
     Route::get('/masuk', [AuthController::class, 'form'])->name('login');

@@ -80,7 +80,7 @@ class SettlementTest extends TestCase
         $this->get('/analitik/settlement')->assertOk();
         $this->actingAs($this->owner)->get('/analitik/settlement')->assertOk();
         $this->actingAs($this->admin)->get('/analitik/settlement')->assertOk();
-        $this->simpan([])->assertForbidden();                                  // Admin hanya memantau
+        $this->simpan([])->assertSessionHasErrors();                           // Admin boleh menyimpan (khusus cabang Online), di sini ditolak validasi karena kosong
         $this->actingAs($this->owner);
         $this->simpan([])->assertForbidden();                                  // Owner juga
     }

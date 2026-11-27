@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+
+    // Webhook mutasi bank (Toko Online). Secret = token di dashboard Moota; kosong = semua webhook ditolak.
+    'moota' => ['secret' => env('MOOTA_SECRET')],
+
 ];

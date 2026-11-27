@@ -101,3 +101,8 @@ export function HariPill({ tgl }: { tgl: string }) {
 export const EksporBtn = ({ href }: { href: string }) => (
     <a href={href} className="flex h-12 items-center gap-2 rounded-full border-[1.5px] border-pri bg-white px-6 text-[14px] font-semibold text-pri"><Icon name="download" />Ekspor CSV</a>
 );
+
+// Metode tipe voucher di settlement tampil sebagai "Voucher Redemption" (sama dengan struk Kimaya Reserve)
+export const namaMetode = (m: { name: string; type: string }) => (m.type === 'voucher' ? 'Voucher Redemption' : m.name);
+// "+Rp 1.000", "-Rp 10.000", atau "Pas" bila nol
+export const selisihTeks = (n: number, rpFn: (v: number) => string) => (n === 0 ? 'Pas' : `${n < 0 ? '-' : '+'}${rpFn(Math.abs(n))}`);

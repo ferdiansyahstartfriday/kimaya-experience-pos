@@ -29,10 +29,17 @@ class Settlement
         }
 
         $r = DB::selectOne("SELECT COUNT(*) AS faktur, CAST(COALESCE(SUM(subtotal), 0) AS SIGNED) AS subtotal, CAST(COALESCE(SUM(discount_total), 0) AS SIGNED) AS diskon,
-                CAST(COALESCE(SUM(tax_total + service_total), 0) AS SIGNED) AS pajak_sc, CAST(COALESCE(SUM(grand_total), 0) AS SIGNED) AS total
+                CAST(COALESCE(SUM(tax_total + service_total), 0) AS SIGNED) AS pajak_sc, CAST(COALESCE(SUM(unique_code), 0) AS SIGNED) AS kode_unik,
+                CAST(COALESCE(SUM(grand_total), 0) AS SIGNED) AS total
             FROM sales WHERE status = 'completed' AND branch_id = ? AND sold_at >= ? AND sold_at < ?", [$cabang, $a, $b]);
 
-        return ['uang' => $uang, 'info' => $info, 'ringkasan' => array_map('intval', (array) $r)];
+        // semua transaksi tiap metode uang (jam WIB, no. faktur, referensi, jumlah) untuk dibuka di layar, sama seperti Kimaya Reserve
+        $rincian = [];
+        foreach (DB::select("SELECT p.payment_method_id AS mid, s.sold_at, s.invoice_no, p.reference, p.amount $dasar ORDER BY s.sold_at, s.id, p.id", [$cabang, $a, $b]) as $t) {
+            $rincian[$t->mid][] = ['jam' => Jadwal::wib($t->sold_at)->format('H.i'), 'faktur' => $t->invoice_no, 'ref' => $t->reference, 'jumlah' => (int) $t->amount];
+        }
+
+        return ['uang' => $uang, 'info' => $info, 'ringkasan' => array_map('intval', (array) $r), 'rincian' => (object) $rincian];
     }
 
     // Tanggal (WIB) yang punya faktur selesai tapi belum di-settle, terbaru dulu

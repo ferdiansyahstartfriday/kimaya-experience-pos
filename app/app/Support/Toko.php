@@ -306,7 +306,7 @@ class Toko
     // ---------------------------------------------------------------- lepas stok / kedaluwarsa / batal
 
     // Mengembalikan stok dan kuota kupon pesanan, TEPAT SEKALI (dijaga stock_held). Dipanggil dalam transaksi pemanggil, baris pesanan sudah dikunci.
-    private static function lepas(object $p): void
+    public static function lepas(object $p): void
     {
         if (! DB::update('UPDATE shop_orders SET stock_held = 0 WHERE id = ? AND stock_held = 1', [$p->id])) {
             return;

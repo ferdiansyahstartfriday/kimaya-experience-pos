@@ -5,13 +5,13 @@ namespace App\Support;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-// Aturan: tidak ada baris di payment_method_branches = metode berlaku di semua cabang.
+// Aturan: tidak ada baris di payment_method_branches = metode berlaku di semua cabang outlet (bukan cabang Online).
 class MetodeBayar
 {
     /** @return array<int, int[]> metode_id => id cabang tempat berlaku, untuk metode aktif */
     public static function cabangPerMetode(): array
     {
-        $semua = DB::table('branches')->pluck('id')->all();
+        $semua = DB::table('branches')->where('kind', 'outlet')->pluck('id')->all();   // "semua cabang" = semua outlet; cabang Online hanya punya metode yang menyebutnya (Transfer Moota)
         $batas = DB::table('payment_method_branches')->get()->groupBy('payment_method_id');
         $out = [];
         foreach (DB::table('payment_methods')->where('is_active', 1)->pluck('id') as $id) {
@@ -27,7 +27,7 @@ class MetodeBayar
      */
     public static function syncCabang(int $branchId, array $metodeIds): void
     {
-        $semua = DB::table('branches')->pluck('id')->all();
+        $semua = DB::table('branches')->where('kind', 'outlet')->pluck('id')->all();   // "semua cabang" = semua outlet; cabang Online hanya punya metode yang menyebutnya (Transfer Moota)
         DB::transaction(function () use ($branchId, $metodeIds, $semua) {
             foreach (self::cabangPerMetode() as $id => $berlaku) {
                 $baru = in_array($id, $metodeIds, true)

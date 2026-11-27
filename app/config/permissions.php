@@ -45,7 +45,7 @@ return [
         'sale_putuskan' => ['admin'],          // setujui/tolak void & refund, tandai refund selesai (Owner hanya memantau, 27 Nov)
         'voucher_lihat' => ['admin'],           // tab Template dan Kode voucher; CS hanya Cek Voucher
         'voucher_kelola' => ['admin'],          // template, terbit gratis, batalkan kode
-        'settlement_simpan' => ['cs'],          // simpan settlement cabangnya; Admin dan Owner hanya memantau
+        'settlement_simpan' => ['cs', 'admin'], // CS menyimpan settlement cabangnya; Admin hanya untuk cabang Online (tanpa kasir); Owner memantau
         'faktur_lihat' => ['cs', 'admin', 'owner'], // buka struk faktur (dari Customer dan dari laporan Analitik); hanya baca
         'komisi_kelola' => ['admin'],           // tambah/ubah/hapus aturan komisi
         'komisi_koreksi' => ['cs', 'admin'],    // ganti terapis / nilai komisi per baris faktur (CS hanya cabangnya)

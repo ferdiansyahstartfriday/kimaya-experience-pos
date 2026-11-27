@@ -6,13 +6,14 @@ use App\Support\Audit;
 use App\Support\Cabang;
 use App\Support\Jadwal;
 use App\Support\Settlement;
+use App\Support\Toko;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
-// Analitik, tab Settlement: CS mencocokkan total sistem per metode dengan total aktual (mesin EDC, dashboard QRIS, mutasi, laci)
-// per tanggal transaksi. Setelah disimpan pembayaran tanggal itu terkunci (sale_payments.settlement_id). Admin dan Owner hanya memantau.
+// Analitik, tab Settlement: CS (atau Admin untuk cabang Online) mencocokkan total sistem per metode dengan total aktual (mesin EDC, dashboard QRIS, mutasi, laci)
+// per tanggal transaksi. Setelah disimpan pembayaran tanggal itu terkunci (sale_payments.settlement_id). Admin (cabang lain) dan Owner hanya memantau.
 class SettlementController extends Controller
 {
     public function index(Request $request)
@@ -22,7 +23,9 @@ class SettlementController extends Controller
         $tgl = collect($belum)->pluck('tgl')->contains($request->query('tgl')) ? $request->query('tgl') : ($belum[0]->tgl ?? null);
 
         return Inertia::render('Analitik/Settlement', [
-            'branches' => $branches, 'cabang' => $cabang, 'belum' => $belum, 'tgl' => $tgl,
+            'branches' => $branches, 'cabang' => $cabang, 'belum' => $belum, 'tgl' => $tgl, 'bisaSimpan' => $this->bisaSimpan($request, $cabang), 'online' => $cabang === (int) Toko::cabang()->id,
+            // acuan saja (bukan total aktual): uang masuk rekening hari itu menurut Moota
+            'moota' => $tgl && $cabang === (int) Toko::cabang()->id ? (int) DB::table('moota_mutations')->where('business_date', $tgl)->where('status', '!=', 'ignored')->sum('amount') : null,
             'rekap' => $tgl ? Settlement::rekap($cabang, $tgl) : null,
             'sudah' => DB::select('SELECT id, business_date FROM settlements WHERE branch_id = ? ORDER BY business_date DESC LIMIT 10', [$cabang]),
         ]);
@@ -35,7 +38,8 @@ class SettlementController extends Controller
             'tgl' => 'required|date_format:Y-m-d', 'lines' => 'required|array', 'lines.*.actual' => 'required|integer|min:0|max:100000000000', 'lines.*.note' => 'nullable|string|max:255',
         ]);
         $u = $request->user();
-        $cabang = (int) $u->branch_id;
+        // CS menyimpan cabangnya sendiri; Admin hanya cabang Online (pesanan online tidak punya kasir)
+        $cabang = $u->role === 'admin' ? (int) Toko::cabang()->id : (int) $u->branch_id;
 
         DB::transaction(function () use ($d, $u, $cabang) {
             DB::selectOne('SELECT id FROM branches WHERE id = ? FOR UPDATE', [$cabang]);   // dua klik tidak membuat dua settlement
@@ -79,6 +83,13 @@ class SettlementController extends Controller
         return redirect('/analitik/settlement');
     }
 
+    private function bisaSimpan(Request $request, int $cabang): bool
+    {
+        $u = $request->user();
+
+        return $u->role === 'cs' || ($u->role === 'admin' && $cabang === (int) Toko::cabang()->id);
+    }
+
     // Detail settlement yang sudah disimpan (juga untuk dicetak)
     public function show(Request $request, int $id)
     {
@@ -88,6 +99,7 @@ class SettlementController extends Controller
 
         return Inertia::render('Analitik/SettlementShow', [
             's' => $s, 'lines' => $lines, 'ringkasan' => Settlement::rekap((int) $s->branch_id, $s->business_date)['ringkasan'],
+            'online' => (int) $s->branch_id === (int) Toko::cabang()->id, 'cetak' => now(Jadwal::TZ)->format('Y-m-d H:i:s'),
             // pembayaran yang masuk setelah settlement disimpan tidak ikut terkunci
             'susulan' => DB::selectOne("SELECT COUNT(*) AS n, CAST(COALESCE(SUM(p.amount), 0) AS SIGNED) AS total FROM sale_payments p JOIN sales s ON s.id = p.sale_id
                 WHERE s.status = 'completed' AND s.branch_id = ? AND s.sold_at >= ? AND s.sold_at < ? AND p.settlement_id IS NULL", [$s->branch_id, $a, $z]),
