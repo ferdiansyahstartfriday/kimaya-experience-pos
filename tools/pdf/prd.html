@@ -994,7 +994,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 </tr>
 <tr>
 <td>Item</td>
-<td><code>sale_items</code> bertipe voucher atau membership; potongan kupon tercatat di <code>discount</code></td>
+<td><code>sale_items</code> bertipe voucher atau membership; potongan kupon tercatat di <code>discount</code>. Kode unik tercatat di <code>sales.unique_code</code> (lihat aturan 21)</td>
 </tr>
 <tr>
 <td>Pembayaran</td>
@@ -1021,6 +1021,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 <li>Simpan menolak bila jumlah pembayaran berubah sejak halaman dimuat (&quot;Ada transaksi baru, muat ulang&quot;); baris dikunci (<code>FOR UPDATE</code>) supaya tidak ikut dua settlement.</li>
 <li>Setelah disimpan, <code>sale_payments.settlement_id</code> terisi. Cetak dan ekspor hanya untuk yang sudah di-settle.</li>
 <li>Yang menyimpan: <strong>Admin</strong> (cabang Online tidak punya kasir; di cabang biasa CS yang menyimpan, Admin dan Owner memantau). Ini satu-satunya beda dari settlement kasir.</li>
+<li>Klik nama metode membuka <strong>semua transaksinya</strong> (jam, no. faktur, referensi mutasi, jumlah), seperti Reserve.</li>
 <li>Tampil <strong>hanya di Analitik &gt; Settlement</strong> dengan memilih &quot;Cabang: Online&quot; (layar 7g). Menu Toko Online tidak memuat laporan atau settlement.</li>
 <li>Mutasi bank yang tidak ketemu pesanannya <strong>tidak</strong> menahan settlement; ditangani di Toko Online &gt; Pesanan (status &quot;Perlu dicek&quot;, Lunas manual atau Refund) seperti di bagian pengecualian pembayaran.</li>
 </ul>
@@ -2068,7 +2069,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
         bigint decided_by FK
         string decision_note
     }</pre></figure><p><strong>Aturan konsistensi data Toko Online (hasil audit skema 27 Nov)</strong></p>
-<p>Konflik antara skema POS yang sudah jadi dan rancangan toko online, beserta penyelesaiannya. Semuanya masuk migrasi toko online:</p>
+<p>Konflik antara skema POS yang sudah jadi dan rancangan toko online (21 titik), beserta penyelesaiannya. Semuanya masuk migrasi toko online:</p>
 <table>
 <thead>
 <tr>
@@ -2176,6 +2177,11 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 <td>20</td>
 <td>Nomor pesanan dan faktur kembar saat pesanan bersamaan</td>
 <td>Pakai <code>Nomor::buat()</code> yang sudah ada (kunci baris <code>sequences</code> di dalam transaksi): faktur <code>KE-ONL-yymmdd</code>, pesanan <code>KO-yymmdd</code></td>
+</tr>
+<tr>
+<td>21</td>
+<td><strong>Kode unik membuat total uang masuk selalu lebih besar dari nilai faktur</strong>, sehingga settlement tidak pernah pas (selisih permanen sebesar jumlah kode unik)</td>
+<td>Tambah <code>sales.unique_code</code> (default 0). <code>grand_total = subtotal - diskon + pajak + service + unique_code</code>, jadi <code>sale_payments.amount</code> tetap sama dengan <code>grand_total</code> seperti semua faktur lain dan total sistem settlement sama dengan uang yang masuk. Kode unik tampil sebagai baris &quot;Kode unik&quot; di ringkasan penjualan; kode unik bukan pendapatan layanan dan tidak mengubah subtotal, diskon, atau komisi</td>
 </tr>
 </tbody></table>
 <p><strong>Urutan pelunasan (satu transaksi database, semua atau tidak sama sekali):</strong></p>

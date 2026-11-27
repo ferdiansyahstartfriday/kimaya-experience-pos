@@ -406,7 +406,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 | Hal | Aturan |
 |---|---|
 | Faktur | `sales` di cabang **Online**, kolom `channel = online`, nomor `KE-ONL-yymmdd-NNNN`, `sold_at` = **waktu mutasi bank** (bukan waktu webhook diproses), supaya tanggal penjualan dan tanggal uang masuk sama |
-| Item | `sale_items` bertipe voucher atau membership; potongan kupon tercatat di `discount` |
+| Item | `sale_items` bertipe voucher atau membership; potongan kupon tercatat di `discount`. Kode unik tercatat di `sales.unique_code` (lihat aturan 21) |
 | Pembayaran | `sale_payments` dengan metode **Transfer Moota** (tipe transfer, hanya berlaku di cabang Online); `reference` = id mutasi bank |
 | Tautan | `shop_orders.sale_id` dan `moota_mutations.sale_payment_id`: dari pesanan bisa dibuka fakturnya, dari mutasi bisa dilihat pesanannya. Detail pesanan menampilkan nomor faktur |
 | Customer | Pembeli online disimpan di pesanan dan kode voucher (nama, HP). `sales.customer_id` diisi hanya saat Magic Card diaktifkan (customer dipilih staf) |
@@ -419,6 +419,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 - Simpan menolak bila jumlah pembayaran berubah sejak halaman dimuat ("Ada transaksi baru, muat ulang"); baris dikunci (`FOR UPDATE`) supaya tidak ikut dua settlement.
 - Setelah disimpan, `sale_payments.settlement_id` terisi. Cetak dan ekspor hanya untuk yang sudah di-settle.
 - Yang menyimpan: **Admin** (cabang Online tidak punya kasir; di cabang biasa CS yang menyimpan, Admin dan Owner memantau). Ini satu-satunya beda dari settlement kasir.
+- Klik nama metode membuka **semua transaksinya** (jam, no. faktur, referensi mutasi, jumlah), seperti Reserve.
 - Tampil **hanya di Analitik > Settlement** dengan memilih "Cabang: Online" (layar 7g). Menu Toko Online tidak memuat laporan atau settlement.
 - Mutasi bank yang tidak ketemu pesanannya **tidak** menahan settlement; ditangani di Toko Online > Pesanan (status "Perlu dicek", Lunas manual atau Refund) seperti di bagian pengecualian pembayaran.
 
@@ -1584,7 +1585,7 @@ erDiagram
 
 **Aturan konsistensi data Toko Online (hasil audit skema 27 Nov)**
 
-Konflik antara skema POS yang sudah jadi dan rancangan toko online, beserta penyelesaiannya. Semuanya masuk migrasi toko online:
+Konflik antara skema POS yang sudah jadi dan rancangan toko online (21 titik), beserta penyelesaiannya. Semuanya masuk migrasi toko online:
 
 | # | Konflik yang ditemukan | Penyelesaian |
 |---|---|---|
@@ -1608,6 +1609,7 @@ Konflik antara skema POS yang sudah jadi dan rancangan toko online, beserta peny
 | 18 | Faktur online kena pajak/service cabang | Cabang Online: `tax_enabled = 0`, `service_enabled = 0`, `price_mode = 'inclusive'`, sehingga `grand_total = subtotal - diskon` sama dengan yang dilihat pembeli |
 | 19 | Void faktur online tanpa membatalkan voucher yang sudah terbit | Void ditolak bila ada kode yang sudah `used`; selain itu semua kode dari `sale_id` itu menjadi `cancelled` dalam transaksi yang sama, dan `shop_orders.status` menjadi `refunded` |
 | 20 | Nomor pesanan dan faktur kembar saat pesanan bersamaan | Pakai `Nomor::buat()` yang sudah ada (kunci baris `sequences` di dalam transaksi): faktur `KE-ONL-yymmdd`, pesanan `KO-yymmdd` |
+| 21 | **Kode unik membuat total uang masuk selalu lebih besar dari nilai faktur**, sehingga settlement tidak pernah pas (selisih permanen sebesar jumlah kode unik) | Tambah `sales.unique_code` (default 0). `grand_total = subtotal - diskon + pajak + service + unique_code`, jadi `sale_payments.amount` tetap sama dengan `grand_total` seperti semua faktur lain dan total sistem settlement sama dengan uang yang masuk. Kode unik tampil sebagai baris "Kode unik" di ringkasan penjualan; kode unik bukan pendapatan layanan dan tidak mengubah subtotal, diskon, atau komisi |
 
 **Urutan pelunasan (satu transaksi database, semua atau tidak sama sekali):**
 1. Simpan mutasi (idempoten lewat kunci unik no. 7a).
