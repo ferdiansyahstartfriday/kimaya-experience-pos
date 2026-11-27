@@ -1013,14 +1013,16 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 <td>Lewat alur M8 dari faktur online (Admin). Refund adalah uang keluar dari rekening yang dilakukan manual, lalu &quot;Tandai refund selesai&quot;</td>
 </tr>
 </tbody></table>
-<p><strong>Settlement online.</strong> Cabang Online tidak punya kasir, jadi pakai tabel <code>settlements</code> dan <code>settlement_lines</code> yang sudah ada dengan aturan berbeda dari settlement kasir:</p>
+<p><strong>Settlement online (proses sama persis dengan settlement kasir dan Kimaya Reserve).</strong> Cabang Online memakai tabel <code>settlements</code> dan <code>settlement_lines</code> yang sama:</p>
 <ul>
-<li>Satu settlement per tanggal (WIB) untuk cabang Online, <strong>disimpan Admin</strong> (bukan CS). Owner hanya melihat lewat Analitik.</li>
-<li><strong>Total sistem</strong> = jumlah pembayaran Transfer Moota yang lunas pada tanggal itu. <strong>Total bank</strong> = jumlah mutasi kredit Moota pada tanggal itu, <strong>diisi otomatis, tidak diketik</strong>.</li>
-<li>Mutasi yang tidak ketemu pesanannya tampil di &quot;Mutasi belum cocok&quot;. Admin wajib memutuskan tiap mutasi (&quot;Cocokkan ke pesanan&quot; atau &quot;Bukan penjualan&quot; dengan alasan) <strong>sebelum settlement bisa disimpan</strong>.</li>
-<li>Pesanan yang dilunaskan manual ditandai di rekap dan dihitung dalam total sistem.</li>
-<li>Setelah disimpan, <code>sale_payments.settlement_id</code> terisi dan pembayaran tanggal itu terkunci; pembayaran susulan ditandai di detail, tidak diblokir (sama seperti settlement kasir).</li>
-<li>Tampil <strong>hanya di Analitik &gt; Settlement</strong> dengan memilih &quot;Cabang: Online&quot; (rekap, mutasi belum cocok, riwayat, tanggal yang belum disettle; layar 7g). Menu Toko Online <strong>tidak</strong> memuat laporan atau settlement.</li>
+<li>Satu settlement per tanggal transaksi (WIB), mencakup semua metode. Cabang Online hanya punya satu metode uang, <strong>Transfer (Moota)</strong>; Voucher dan Poin tidak dipakai sebagai pembayaran online.</li>
+<li><strong>Total aktual diketik manual</strong> oleh penyimpan dari mutasi rekening (acuan: total mutasi Moota hari itu ditampilkan sebagai petunjuk, tidak diisi otomatis dan tidak mengikat). Sistem membandingkan dengan total pesanan lunas hari itu.</li>
+<li><strong>Ada selisih, catatan wajib diisi.</strong> Tanpa selisih, catatan boleh kosong.</li>
+<li>Simpan menolak bila jumlah pembayaran berubah sejak halaman dimuat (&quot;Ada transaksi baru, muat ulang&quot;); baris dikunci (<code>FOR UPDATE</code>) supaya tidak ikut dua settlement.</li>
+<li>Setelah disimpan, <code>sale_payments.settlement_id</code> terisi. Cetak dan ekspor hanya untuk yang sudah di-settle.</li>
+<li>Yang menyimpan: <strong>Admin</strong> (cabang Online tidak punya kasir; di cabang biasa CS yang menyimpan, Admin dan Owner memantau). Ini satu-satunya beda dari settlement kasir.</li>
+<li>Tampil <strong>hanya di Analitik &gt; Settlement</strong> dengan memilih &quot;Cabang: Online&quot; (layar 7g). Menu Toko Online tidak memuat laporan atau settlement.</li>
+<li>Mutasi bank yang tidak ketemu pesanannya <strong>tidak</strong> menahan settlement; ditangani di Toko Online &gt; Pesanan (status &quot;Perlu dicek&quot;, Lunas manual atau Refund) seperti di bagian pengecualian pembayaran.</li>
 </ul>
 <p><strong>Diagram:</strong> alur beli 6.4l, jalur pengecualian pembayaran 6.4m, status pesanan 6.5d.</p>
 <p><strong>Alur customer:</strong> katalog -&gt; pilih voucher/varian -&gt; checkout (jumlah, kupon opsional, nama, HP) -&gt; layar bayar (rekening, nominal persis, batas waktu, tombol salin) -&gt; transfer -&gt; halaman status menyegarkan diri -&gt; setelah lunas tampil <strong>kode voucher, QR, masa berlaku, cabang berlaku</strong>, syarat, dan invoice. CS bisa menekan &quot;Kirim Kode&quot; (wa.me) sebagai salinan.</p>
@@ -1051,7 +1053,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 </tr>
 <tr>
 <td><code>shop_carts</code></td>
-<td>keranjang tertinggal</td>
+<td>checkout belum selesai (nama dan HP sudah diisi, belum jadi pesanan)</td>
 </tr>
 <tr>
 <td><code>moota_mutations</code></td>
@@ -1071,7 +1073,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 </ul>
 <p><strong>Menu dan hak akses (usulan)</strong></p>
 <ul>
-<li><strong>Toko Online</strong> (Admin): hanya untuk <strong>kelola etalase dan melihat pesanan masuk</strong>: Pesanan, Produk, Kupon, Keranjang tertinggal, Pengaturan toko. Laporan penjualan dan settlement online tetap di <strong>Analitik</strong>. Aksi &quot;Aktifkan member&quot; dan &quot;Kirim WA&quot; ada di detail pesanan.</li>
+<li><strong>Toko Online</strong> (Admin): hanya untuk <strong>kelola etalase dan melihat pesanan masuk</strong>: Pesanan, Produk, Kupon, Checkout belum selesai, Pengaturan toko. Laporan penjualan dan settlement online tetap di <strong>Analitik</strong>. Aksi &quot;Aktifkan member&quot; dan &quot;Kirim WA&quot; ada di detail pesanan.</li>
 <li><strong>Pengaturan:</strong> Pembayaran online (rekening, token Moota), template WA memakai yang sudah ada.</li>
 <li><strong>Analitik:</strong> laporan penjualan online dan rekonsiliasi mutasi bank. Owner hanya memantau di sini.</li>
 <li>Matriks akses lengkap ditambahkan saat fitur dikerjakan.</li>
@@ -1988,7 +1990,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
     sales ||--o{ sale_payments : dibayar
     moota_mutations |o--o| sale_payments : "bukti uang masuk"
     shop_orders |o--o| moota_mutations : "dicocokkan dengan"
-    settlements |o--o{ moota_mutations : "mengunci"
+    settlements |o--o{ sale_payments : "mengunci"
     branches ||--o{ sales : "cabang Online"
     customers |o--o{ shop_orders : "diisi saat aktivasi"
 
@@ -2063,7 +2065,6 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
         enum status "unmatched|matched|ignored|review"
         bigint order_id FK "UK"
         bigint sale_payment_id FK "UK"
-        bigint settlement_id FK
         bigint decided_by FK
         string decision_note
     }</pre></figure><p><strong>Aturan konsistensi data Toko Online (hasil audit skema 27 Nov)</strong></p>
@@ -2149,12 +2150,12 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 <tr>
 <td>15</td>
 <td>Tanggal faktur dan tanggal mutasi bisa beda hari sehingga settlement salah tanggal</td>
-<td><code>sales.sold_at</code> = <code>mutated_at</code>; <code>moota_mutations.business_date</code> = tanggal WIB dari <code>mutated_at</code>. Settlement online mengelompokkan dengan kolom yang sama</td>
+<td><code>sales.sold_at</code> = waktu mutasi bank (<code>mutated_at</code>) agar tanggal penjualan sama dengan tanggal uang masuk. <strong>Bila tanggal itu sudah di-settle</strong> (mis. Lunas manual untuk transfer kemarin), <code>sold_at</code> memakai waktu pelunasan dan waktu mutasi asli disimpan di <code>moota_mutations</code>, jadi pembayaran tidak pernah jatuh ke tanggal yang sudah terkunci</td>
 </tr>
 <tr>
 <td>16</td>
-<td>Mutasi datang setelah settlement tanggal itu disimpan</td>
-<td><code>moota_mutations.settlement_id</code> terisi saat settlement disimpan; mutasi baru untuk tanggal itu ditandai di detail dan masuk rekap berikutnya, tidak mengubah settlement lama</td>
+<td>Pembayaran susulan setelah settlement tanggal itu disimpan</td>
+<td>Mengikuti no. 15, pembayaran baru selalu masuk tanggal yang belum di-settle. <code>settlements</code> tetap unik per <code>(branch_id, business_date)</code></td>
 </tr>
 <tr>
 <td>17</td>
@@ -2186,7 +2187,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 <li>Isi <code>shop_orders.sale_id</code>, <code>moota_mutations.order_id</code> dan <code>sale_payment_id</code>, status mutasi <code>matched</code>.</li>
 <li>Magic Card: pesanan berhenti di <code>paid</code> menunggu aktivasi staf; selain itu menjadi <code>completed</code>.</li>
 </ol>
-<p>Bila langkah mana pun gagal, seluruh transaksi dibatalkan dan mutasi tetap <code>unmatched</code>, jadi tidak pernah ada uang tercatat tanpa faktur atau faktur tanpa uang. Pemeriksaan harian yang dijadwalkan membandingkan jumlah pesanan lunas dengan jumlah <code>sale_payments</code> Transfer Moota; selisih apa pun ditampilkan sebagai peringatan di halaman Settlement Analitik (cabang Online).</p>
+<p>Bila langkah mana pun gagal, seluruh transaksi dibatalkan dan mutasi tetap <code>unmatched</code>, jadi tidak pernah ada uang tercatat tanpa faktur atau faktur tanpa uang. Pemeriksaan harian yang dijadwalkan membandingkan jumlah pesanan lunas dengan jumlah <code>sale_payments</code> Transfer Moota; selisih apa pun ditampilkan sebagai peringatan di Toko Online &gt; Pesanan.</p>
 <h2 id="7-kebutuhan-non-fungsional">7. Kebutuhan Non-Fungsional</h2><table>
 <thead>
 <tr>
@@ -2373,7 +2374,7 @@ Setiap pesanan online yang lunas tercatat sebagai faktur biasa di POS, sehingga 
 <li><strong>Toko Online dilebur ke POS (27 Nov, lihat M15):</strong> satu aplikasi dan satu database demi laporan transaksi yang menyatu; dikerjakan setelah pilot POS stabil.</li>
 <li><strong>Pembelian online tanpa login (27 Nov):</strong> tanpa akun, kata sandi, dan OTP. Nomor HP wajib di checkout untuk kontak CS. Poin ditanyakan ke CS, tanpa halaman cek poin mandiri.</li>
 <li>Pembayaran online lewat mutasi bank Moota dengan nominal unik (bukan payment gateway) pada fase pertama.</li>
-<li>Transaksi online tercatat sebagai faktur di cabang Online (<code>channel = online</code>, <code>sold_at</code> = waktu mutasi) dan punya settlement harian sendiri yang disimpan Admin, total bank otomatis dari Moota (lihat M15).</li>
+<li>Transaksi online tercatat sebagai faktur di cabang Online (<code>channel = online</code>, <code>sold_at</code> = waktu mutasi) dan punya settlement harian sendiri di Analitik, prosesnya sama persis dengan settlement kasir: total aktual diketik, selisih wajib catatan, disimpan Admin (lihat M15).</li>
 <li>Magic Card online diaktifkan manual oleh staf, Member ID dikirim lewat WhatsApp.</li>
 <li><strong>Ketentuan produk etalase dari PIC (27 Nov, lihat M15):</strong> tanpa kode produk dan poin benefit, tanpa pilihan tanpa harga, varian langsung durasi, tanggal expired wajib; nama, kategori, status dipertahankan.</li>
 </ul>
