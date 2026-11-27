@@ -18,6 +18,7 @@ const by = frame(T, 'Pembayaran', 24, 184, 364, 104, { fill: C.upT, cornerRadius
 text(by, 16, 14, 'Cocok otomatis', 13, 'SemiBold', C.up);
 text(by, 16, 38, 'Mutasi BCA 13.52  ·  BIMA SANTOSO', 13, 'Medium', C.ink);
 text(by, 16, 62, rp(100087) + ' masuk ke BCA 123 456 7890', 12, 'Regular', C.ink2);
+text(by, 16, 82, 'Tercatat sebagai faktur KE-ONL-261127-0003', 12, 'SemiBold', C.pri);
 const R = frame(T, 'Ringkasan', 412, 184, 384, 104, { fill: C.soft, cornerRadius: 16 });
 [['Subtotal', rp(100000)], ['Kode unik', '+' + rp(87)]].forEach(([l, v], i) => {
   text(R, 18, 14 + i * 24, l, 13, 'Regular', C.ink2);

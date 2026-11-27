@@ -28,7 +28,7 @@ const find = async (rootKey, q) => {
 // [layar asal, hotspot, layar tujuan, pakai efek dissolve?]
 const NAV = { Beranda: '01-beranda', Kasir: '02-kasir', Agenda: '03-agenda', Voucher: '04-voucher', Produk: '05-produk', Customer: '06-customer', Analitik: '07-analitik', Komisi: '08-komisi', Pengaturan: '09-pengaturan', 'Toko Online': '10-toko-pesanan', Layanan: '09c-layanan-varian', Terapis: '09f-pengaturan-terapis', Void: '09d-pengaturan-void' };
 // Toko Online (PRD M15): tab utama + layar detail/modal
-const TOKO_TAB = { Pesanan: '10-toko-pesanan', Produk: '10e-toko-produk', Kupon: '10g-toko-kupon', 'Keranjang tertinggal': '10i-toko-keranjang', 'Pengaturan toko': '10j-toko-pengaturan' };
+const TOKO_TAB = { Pesanan: '10-toko-pesanan', Produk: '10e-toko-produk', Kupon: '10g-toko-kupon', 'Keranjang tertinggal': '10i-toko-keranjang', Settlement: '10l-toko-settlement', 'Pengaturan toko': '10j-toko-pengaturan' };
 const links = [
   ['02-kasir', 'Layanan / Traditional Massage', '02a-kasir-varian', 1],
   ['02a-kasir-varian', 'Modal varian > Varian / 90 menit', '02-kasir', 1],
@@ -133,7 +133,7 @@ const links = [
   ...['Tutup', 'Tombol / Batal', 'Tombol / Simpan kupon'].map(b => ['10h-toko-kupon-form', 'Modal kupon > ' + b, '10g-toko-kupon', 1]),
 ];
 // sidebar: hanya layar tanpa lapisan gelap (layar modal ditutup lewat tombolnya)
-for (const s of ['01-beranda', '02-kasir', '02c-kasir-bayar', '02e-kasir-voucher', '02f-kasir-voucher-tolak', '02g-kasir-voucher-hangus', '03-agenda', '04-voucher', '04b-voucher-form', '04c-voucher-cek', '04d-voucher-kode', '05-produk', '05b-produk-detail', '05c-produk-restock', '06-customer', '06b-faktur-detail', '07-analitik', '07b-analitik-settlement', '07c-laporan-harian', '07d-laporan-performa', '07e-laporan-stok', '07f-laporan-poin', '08-komisi', '08b-komisi-aturan', '09-pengaturan', '09c-layanan-varian', '09d-pengaturan-void', '09e-pengaturan-membership', '09f-pengaturan-terapis', '09h-pengaturan-akun', '09j-pengaturan-metode', '09k-pengaturan-diskon', '09l-pengaturan-alasan', '09m-pengaturan-wa', '10-toko-pesanan', '10b-toko-pesanan-cek', '10d-toko-aktivasi', '10e-toko-produk', '10f-toko-produk-form', '10g-toko-kupon', '10i-toko-keranjang', '10j-toko-pengaturan'])
+for (const s of ['01-beranda', '02-kasir', '02c-kasir-bayar', '02e-kasir-voucher', '02f-kasir-voucher-tolak', '02g-kasir-voucher-hangus', '03-agenda', '04-voucher', '04b-voucher-form', '04c-voucher-cek', '04d-voucher-kode', '05-produk', '05b-produk-detail', '05c-produk-restock', '06-customer', '06b-faktur-detail', '07-analitik', '07b-analitik-settlement', '07c-laporan-harian', '07d-laporan-performa', '07e-laporan-stok', '07f-laporan-poin', '08-komisi', '08b-komisi-aturan', '09-pengaturan', '09c-layanan-varian', '09d-pengaturan-void', '09e-pengaturan-membership', '09f-pengaturan-terapis', '09h-pengaturan-akun', '09j-pengaturan-metode', '09k-pengaturan-diskon', '09l-pengaturan-alasan', '09m-pengaturan-wa', '10-toko-pesanan', '10b-toko-pesanan-cek', '10d-toko-aktivasi', '10e-toko-produk', '10f-toko-produk-form', '10g-toko-kupon', '10i-toko-keranjang', '10j-toko-pengaturan', '10l-toko-settlement'])
   for (const [label, dest] of Object.entries(NAV)) if (dest !== s) links.push([s, 'Sidebar > Nav / ' + label, dest, 0, true]);
 
 await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'proto', version: '1' } });
