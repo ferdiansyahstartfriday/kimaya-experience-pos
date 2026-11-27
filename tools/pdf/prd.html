@@ -41,7 +41,7 @@ p > strong:only-child { display: block; margin-top: 5mm; page-break-after: avoid
   <div class="sub">Sistem kasir multi-cabang pengganti Zenwel untuk spa &amp; wellness</div>
   <table><tr><td>Versi</td><td>1.1</td></tr><tr><td>Tanggal</td><td>27 November 2026 (v1.0 dikunci 24 November)</td></tr><tr><td>Status</td><td>Disetujui; backend selesai, tinggal Migrasi Zenwel + UAT</td></tr><tr><td>Menggantikan</td><td>Zenwel (POS lama, dipakai di banyak cabang)</td></tr><tr><td>Stack</td><td>Laravel + Inertia (React) + Tailwind, MySQL, raw SQL query</td></tr></table>
 </section>
-<section class="toc"><h2 id="toc">Daftar Isi</h2><ul><li class="l2"><a href="#1-latar-belakang-amp-tujuan">1. Latar Belakang &amp; Tujuan</a></li><li class="l2"><a href="#2-scope">2. Scope</a></li><li class="l3"><a href="#2-1-masuk-mvp">2.1 Masuk MVP</a></li><li class="l3"><a href="#2-2-tidak-masuk-sengaja-dibuang">2.2 Tidak masuk (sengaja dibuang)</a></li><li class="l2"><a href="#3-role-amp-hak-akses">3. Role &amp; Hak Akses</a></li><li class="l3"><a href="#3-1-matriks-akses">3.1 Matriks akses</a></li><li class="l2"><a href="#4-kebutuhan-fungsional">4. Kebutuhan Fungsional</a></li><li class="l3"><a href="#m1-autentikasi-amp-akses">M1. Autentikasi &amp; Akses</a></li><li class="l3"><a href="#m2-master-data">M2. Master Data</a></li><li class="l3"><a href="#m3-customer">M3. Customer</a></li><li class="l3"><a href="#m4-agenda">M4. Agenda</a></li><li class="l3"><a href="#m5-kasir">M5. Kasir</a></li><li class="l3"><a href="#m6-voucher">M6. Voucher</a></li><li class="l3"><a href="#m7-shift-kas-dihapus">M7. Shift Kas (dihapus)</a></li><li class="l3"><a href="#m8-void-amp-refund">M8. Void &amp; Refund</a></li><li class="l3"><a href="#m9-stok-produk">M9. Stok Produk</a></li><li class="l3"><a href="#m10-komisi-terapis">M10. Komisi Terapis</a></li><li class="l3"><a href="#m11-beranda-dan-analitik-skema-sama-dengan-kimaya-reserve-tampilan-dibuat-ulang">M11. Beranda dan Analitik (skema sama dengan Kimaya Reserve, tampilan dibuat ulang)</a></li><li class="l3"><a href="#m12-migrasi-dari-zenwel">M12. Migrasi dari Zenwel</a></li><li class="l3"><a href="#m13-membership-magic-card">M13. Membership (Magic Card)</a></li><li class="l3"><a href="#m14-loyalty-point-khusus-member-aturan-meniru-zenwel">M14. Loyalty Point (khusus member, aturan meniru Zenwel)</a></li><li class="l2"><a href="#5-aturan-bisnis-utama">5. Aturan Bisnis Utama</a></li><li class="l2"><a href="#6-diagram">6. Diagram</a></li><li class="l3"><a href="#6-1-arsitektur-sistem">6.1 Arsitektur Sistem</a></li><li class="l3"><a href="#6-2-use-case">6.2 Use Case</a></li><li class="l3"><a href="#6-3-peta-menu-per-role">6.3 Peta Menu per Role</a></li><li class="l3"><a href="#6-4-activity-diagram">6.4 Activity Diagram</a></li><li class="l3"><a href="#6-5-state-diagram">6.5 State Diagram</a></li><li class="l3"><a href="#6-6-sequence-simpan-transaksi">6.6 Sequence: Simpan Transaksi</a></li><li class="l3"><a href="#6-7-erd">6.7 ERD</a></li><li class="l2"><a href="#7-kebutuhan-non-fungsional">7. Kebutuhan Non-Fungsional</a></li><li class="l2"><a href="#8-rencana-migrasi-zenwel">8. Rencana Migrasi Zenwel</a></li><li class="l2"><a href="#9-roadmap">9. Roadmap</a></li><li class="l2"><a href="#9b-temuan-zenwel-membership-amp-loyalty-dicek-di-dashboard-cabang-surabaya-24-nov-2026-baca-saja">9b. Temuan Zenwel: Membership &amp; Loyalty (dicek di dashboard cabang Surabaya, 24 Nov 2026, baca saja)</a></li><li class="l2"><a href="#10-keputusan-amp-pertanyaan-terbuka">10. Keputusan &amp; Pertanyaan Terbuka</a></li></ul></section>
+<section class="toc"><h2 id="toc">Daftar Isi</h2><ul><li class="l2"><a href="#1-latar-belakang-amp-tujuan">1. Latar Belakang &amp; Tujuan</a></li><li class="l2"><a href="#2-scope">2. Scope</a></li><li class="l3"><a href="#2-1-masuk-mvp">2.1 Masuk MVP</a></li><li class="l3"><a href="#2-2-tidak-masuk-sengaja-dibuang">2.2 Tidak masuk (sengaja dibuang)</a></li><li class="l2"><a href="#3-role-amp-hak-akses">3. Role &amp; Hak Akses</a></li><li class="l3"><a href="#3-1-matriks-akses">3.1 Matriks akses</a></li><li class="l2"><a href="#4-kebutuhan-fungsional">4. Kebutuhan Fungsional</a></li><li class="l3"><a href="#m1-autentikasi-amp-akses">M1. Autentikasi &amp; Akses</a></li><li class="l3"><a href="#m2-master-data">M2. Master Data</a></li><li class="l3"><a href="#m3-customer">M3. Customer</a></li><li class="l3"><a href="#m4-agenda">M4. Agenda</a></li><li class="l3"><a href="#m5-kasir">M5. Kasir</a></li><li class="l3"><a href="#m6-voucher">M6. Voucher</a></li><li class="l3"><a href="#m7-shift-kas-dihapus">M7. Shift Kas (dihapus)</a></li><li class="l3"><a href="#m8-void-amp-refund">M8. Void &amp; Refund</a></li><li class="l3"><a href="#m9-stok-produk">M9. Stok Produk</a></li><li class="l3"><a href="#m10-komisi-terapis">M10. Komisi Terapis</a></li><li class="l3"><a href="#m11-beranda-dan-analitik-skema-sama-dengan-kimaya-reserve-tampilan-dibuat-ulang">M11. Beranda dan Analitik (skema sama dengan Kimaya Reserve, tampilan dibuat ulang)</a></li><li class="l3"><a href="#m12-migrasi-dari-zenwel">M12. Migrasi dari Zenwel</a></li><li class="l3"><a href="#m13-membership-magic-card">M13. Membership (Magic Card)</a></li><li class="l3"><a href="#m14-loyalty-point-khusus-member-aturan-meniru-zenwel">M14. Loyalty Point (khusus member, aturan meniru Zenwel)</a></li><li class="l3"><a href="#m15-toko-online-draf-27-nov-dikerjakan-setelah-pilot-pos-stabil">M15. Toko Online (draf 27 Nov; dikerjakan setelah pilot POS stabil)</a></li><li class="l2"><a href="#5-aturan-bisnis-utama">5. Aturan Bisnis Utama</a></li><li class="l2"><a href="#6-diagram">6. Diagram</a></li><li class="l3"><a href="#6-1-arsitektur-sistem">6.1 Arsitektur Sistem</a></li><li class="l3"><a href="#6-2-use-case">6.2 Use Case</a></li><li class="l3"><a href="#6-3-peta-menu-per-role">6.3 Peta Menu per Role</a></li><li class="l3"><a href="#6-4-activity-diagram">6.4 Activity Diagram</a></li><li class="l3"><a href="#6-5-state-diagram">6.5 State Diagram</a></li><li class="l3"><a href="#6-6-sequence-simpan-transaksi">6.6 Sequence: Simpan Transaksi</a></li><li class="l3"><a href="#6-7-erd">6.7 ERD</a></li><li class="l2"><a href="#7-kebutuhan-non-fungsional">7. Kebutuhan Non-Fungsional</a></li><li class="l2"><a href="#8-rencana-migrasi-zenwel">8. Rencana Migrasi Zenwel</a></li><li class="l2"><a href="#9-roadmap">9. Roadmap</a></li><li class="l2"><a href="#9b-temuan-zenwel-membership-amp-loyalty-dicek-di-dashboard-cabang-surabaya-24-nov-2026-baca-saja">9b. Temuan Zenwel: Membership &amp; Loyalty (dicek di dashboard cabang Surabaya, 24 Nov 2026, baca saja)</a></li><li class="l2"><a href="#10-keputusan-amp-pertanyaan-terbuka">10. Keputusan &amp; Pertanyaan Terbuka</a></li></ul></section>
 <hr>
 <h2 id="1-latar-belakang-amp-tujuan">1. Latar Belakang &amp; Tujuan</h2><p>Kimaya Experience (spa &amp; wellness, 9 cabang) memakai Zenwel sebagai POS. Masalah: biaya langganan, tidak ada API, data tidak sepenuhnya milik sendiri, fitur tidak bisa disesuaikan.</p>
 <p>Sistem sebelumnya (Kimaya Reserve) terlalu banyak fitur dan akses terpecah (subdomain dan halaman berbeda per peran), sehingga sulit dikelola.</p>
@@ -137,8 +137,13 @@ p > strong:only-child { display: block; margin-top: 5mm; page-break-after: avoid
 <td>Loyalty Point</td>
 <td>Poin dari belanja layanan member, ditukar jadi potongan di kasir</td>
 </tr>
+<tr>
+<td>M15</td>
+<td>Toko Online</td>
+<td>Etalase voucher dan Magic Card tanpa login, bayar transfer Moota. Poin ditanyakan ke CS. Draf 27 Nov, dikerjakan setelah pilot POS stabil</td>
+</tr>
 </tbody></table>
-<h3 id="2-2-tidak-masuk-sengaja-dibuang">2.2 Tidak masuk (sengaja dibuang)</h3><p>Member app / login customer, OTP WhatsApp, stamp, tier member, pembayaran online (Tripay), booking online, toko voucher online, paket/bundle prepaid, absensi, subdomain terpisah per peran.</p>
+<h3 id="2-2-tidak-masuk-sengaja-dibuang">2.2 Tidak masuk (sengaja dibuang)</h3><p>Member app / login customer, OTP WhatsApp, stamp, tier member, booking online, paket/bundle prepaid, absensi, subdomain terpisah per peran. (Toko voucher online dan pembayaran online <strong>masuk M15</strong> sejak 27 Nov, tanpa login dan lewat Moota, bukan Tripay.)</p>
 <hr>
 <h2 id="3-role-amp-hak-akses">3. Role &amp; Hak Akses</h2><table>
 <thead>
@@ -917,6 +922,79 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <li>Saldo dan riwayat poin tampil di profil customer dan di struk.</li>
 <li><strong>Migrasi:</strong> saldo Loyalty Point Zenwel diimpor sebagai mutasi <code>migration</code>.</li>
 </ul>
+<h3 id="m15-toko-online-draf-27-nov-dikerjakan-setelah-pilot-pos-stabil">M15. Toko Online (draf 27 Nov; dikerjakan setelah pilot POS stabil)</h3><p>Etalase publik untuk membeli voucher dan Magic Card <strong>tanpa login</strong>, dilebur ke aplikasi POS ini (menggantikan toko lama <code>KimayaVoucherShop</code> di <code>order.kimayaexperience.com</code>). Tujuan peleburan: satu catatan penjualan, sehingga laporan Analitik otomatis memuat penjualan online.</p>
+<p><strong>Struktur:</strong> satu aplikasi Laravel, satu database, dua alamat. <code>order.kimayaexperience.com</code> hanya melayani rute etalase, alamat POS hanya rute staf (alamat staf di domain etalase = 404). Halaman profil tetap di Squarespace dan menautkan ke etalase.</p>
+<p><strong>Keputusan 27 Nov</strong></p>
+<ul>
+<li><strong>Tanpa akun customer:</strong> tidak ada login, kata sandi, maupun OTP. Customer membeli sebagai tamu.</li>
+<li><strong>Nomor HP wajib</strong> di checkout (dinormalkan ke format 62...), untuk dihubungi CS lewat WhatsApp bila ada masalah. Nomor ini tidak diverifikasi, jadi bukan bukti identitas.</li>
+<li><strong>Tidak ada halaman cek poin di etalase:</strong> member yang ingin tahu saldo poin menghubungi CS (WhatsApp/telepon). CS melihat saldo dan riwayat di profil customer (M14). Dengan begitu etalase tidak menyimpan atau menampilkan data member sama sekali.</li>
+<li><strong>Magic Card online:</strong> pesanan masuk antrean; staf mengaktifkan member dari pesanan itu (customer wajib punya HP dan tanggal lahir, lihat M13), lalu menekan &quot;Kirim WA&quot; berisi Member ID dan info cara menanyakan poin ke CS. Tidak ada aktivasi otomatis.</li>
+<li><strong>Pembayaran:</strong> transfer bank manual dengan nominal unik, dicocokkan otomatis lewat mutasi bank Moota (bukan payment gateway). Pesanan lunas langsung menerbitkan kode, tanpa menunggu CS.</li>
+<li><strong>Tanpa unggah bukti transfer.</strong> Dasar kebenaran adalah mutasi bank, bukan gambar dari customer (mudah dipalsukan dan tidak membuktikan uang masuk). Sistem tidak menyimpan gambar apa pun.</li>
+<li><strong>Konfirmasi WhatsApp = jalur pengecualian</strong>, bukan syarat: tombol &quot;Saya sudah transfer, hubungi CS&quot; di layar bayar membuka <code>wa.me</code> ke CS dengan pesan terisi (nomor pesanan, nominal, nama). Customer boleh melampirkan tangkapan layar di chat itu untuk memudahkan CS; foto itu bukan dasar keputusan.</li>
+</ul>
+<p><strong>Diagram:</strong> alur beli 6.4l, jalur pengecualian pembayaran 6.4m, status pesanan 6.5d.</p>
+<p><strong>Alur customer:</strong> katalog -&gt; pilih voucher/varian -&gt; checkout (jumlah, kupon opsional, nama, HP) -&gt; layar bayar (rekening, nominal persis, batas waktu, tombol salin) -&gt; transfer -&gt; halaman status menyegarkan diri -&gt; setelah lunas tampil <strong>kode voucher, QR, masa berlaku, cabang berlaku</strong>, syarat, dan invoice. CS bisa menekan &quot;Kirim Kode&quot; (wa.me) sebagai salinan.</p>
+<p><strong>Penerimaan dan lupa kode</strong></p>
+<ul>
+<li>Halaman status pesanan beralamat <strong>token acak panjang</strong>, bukan nomor urut. Isinya hanya data voucher dan pesanan, tanpa data pribadi lain.</li>
+<li>Customer yang kehilangan halaman atau lupa kode meminta ke CS lewat WhatsApp. Kode hanya dikirim ke nomor yang <strong>tercatat di pesanan</strong>. Tidak ada halaman Cek Pesanan mandiri (menghindari pintu yang bisa ditebak).</li>
+</ul>
+<p><strong>Data (awalan <code>shop_</code>)</strong></p>
+<table>
+<thead>
+<tr>
+<th>Tabel</th>
+<th>Isi</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>shop_products</code>, <code>shop_variants</code></td>
+<td>etalase: gambar, deskripsi, harga coret; tiap varian menunjuk satu <code>voucher_template_id</code> (atau item Magic Card). Aturan berlaku voucher tetap di template POS</td>
+</tr>
+<tr>
+<td><code>shop_orders</code>, <code>shop_order_items</code></td>
+<td>pesanan: token, nama, HP, status, total, kode unik, batas bayar, <code>sale_id</code> setelah lunas</td>
+</tr>
+<tr>
+<td><code>shop_coupons</code></td>
+<td>kupon etalase</td>
+</tr>
+<tr>
+<td><code>shop_carts</code></td>
+<td>keranjang tertinggal</td>
+</tr>
+<tr>
+<td><code>moota_mutations</code></td>
+<td>log mentah webhook/mutasi Moota dan hasil pencocokan</td>
+</tr>
+</tbody></table>
+<p><strong>Pesanan lunas menjadi penjualan:</strong> dalam satu transaksi database sistem membuat <code>sales</code> di cabang <strong>&quot;Online&quot;</strong> (kolom <code>channel = online</code>), <code>sale_items</code>, <code>sale_payments</code> (referensi mutasi Moota), dan menerbitkan <code>voucher_codes</code> yang terhubung ke penjualan itu. Dengan begitu laporan Penjualan voucher, Penukaran voucher, dan Saldo voucher tersisa langsung memuat data online. Uang online dicocokkan lewat mutasi bank, <strong>bukan</strong> lewat Settlement CS.</p>
+<p><strong>Status pesanan:</strong> <code>unpaid</code> -&gt; <code>paid</code> -&gt; <code>completed</code>; cabang: <code>expired</code>, <code>cancelled</code>, <code>refunded</code>, <code>review</code> (nominal tidak cocok, stok habis, atau transfer terlambat; ditinjau staf).</p>
+<p><strong>Pembayaran Moota (rancangan)</strong></p>
+<ul>
+<li>Webhook transfer masuk (kredit saja, dengan <code>secret_token</code>), diverifikasi ulang lewat <code>GET /api/v2/mutation</code> dan pencocokan terjadwal bila webhook hilang. Pencocokan memakai nominal unik dan harus idempoten.</li>
+<li>Payload, header tanda tangan, dan aturan pengulangan webhook <strong>belum terdokumentasi</strong>. Dicoba dulu dengan mutasi dummy (<code>POST /api/v2/mutation/store/{bank_id}</code>); seluruh payload mentah disimpan di <code>moota_mutations</code>.</li>
+<li>Konfirmasi otomatis bisa tertunda sekitar 15 menit (sinkron iBanking); layar bayar menyebutnya.</li>
+<li><strong>Mutasi tidak cocok atau terlambat:</strong> pesanan masuk status <code>review</code>. Staf memeriksa <strong>mutasi di Moota atau rekening</strong>, bukan gambar bukti transfer. Transfer yang datang setelah pesanan kedaluwarsa tidak otomatis lunas.</li>
+<li><strong>Lunas manual (hanya Admin):</strong> tombol di detail pesanan <code>review</code>/<code>unpaid</code>. Wajib mengisi referensi mutasi bank (tanggal, nominal, nama pengirim) sebagai alasan; tercatat di audit log (siapa dan kapan). CS tidak menerbitkan atau mengirim kode hanya berdasarkan gambar bukti transfer.</li>
+</ul>
+<p><strong>Menu dan hak akses (usulan)</strong></p>
+<ul>
+<li><strong>Toko Online</strong> (Admin): Pesanan, Produk, Kupon, Keranjang tertinggal. Aksi &quot;Aktifkan member&quot; dan &quot;Kirim WA&quot; ada di detail pesanan.</li>
+<li><strong>Pengaturan:</strong> Pembayaran online (rekening, token Moota), template WA memakai yang sudah ada.</li>
+<li><strong>Analitik:</strong> laporan penjualan online dan rekonsiliasi mutasi bank. Owner hanya memantau di sini.</li>
+<li>Matriks akses lengkap ditambahkan saat fitur dikerjakan.</li>
+</ul>
+<p><strong>Peralihan dari toko lama (pengaman)</strong></p>
+<ol>
+<li>Toko lama tetap jalan sampai POS pilot stabil dan Toko Online di POS terbukti.</li>
+<li>Ekspor data (pesanan, produk, kupon, customer) dan simpan cadangan database serta folder <code>KimayaVoucherShop</code>.</li>
+<li>Pindahkan produk/varian aktif dan pesanan yang belum selesai; pesanan <code>completed</code> cukup diarsipkan.</li>
+<li>Arahkan <code>order.*</code> ke aplikasi POS; toko lama masih bisa dinyalakan beberapa hari bila ada masalah.</li>
+<li>Setelah stabil, toko lama dimatikan dan dihapus dari VPS.</li>
+</ol>
 <hr>
 <h2 id="5-aturan-bisnis-utama">5. Aturan Bisnis Utama</h2><ol>
 <li><strong>Harga:</strong> harga varian di cabang &gt; harga dasar varian. Harga disalin ke baris transaksi saat transaksi dibuat.</li>
@@ -1304,7 +1382,33 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
     H --&gt; K["Laporan hasil impor"]
     I --&gt; K
     J --&gt; K
-    K --&gt; L(["Selesai, lanjut cabang berikutnya"])</pre></figure><h3 id="6-5-state-diagram">6.5 State Diagram</h3><p><strong>6.5a Status Agenda</strong></p>
+    K --&gt; L(["Selesai, lanjut cabang berikutnya"])</pre></figure><p><strong>6.4l Beli Online (Voucher dan Magic Card, tanpa login)</strong></p>
+<figure class="diagram"><pre class="mermaid">flowchart TD
+    A(["Customer buka etalase dari Squarespace atau link WA"]) --&gt; B["Pilih voucher dan varian, baca syarat"]
+    B --&gt; C["Checkout tamu: jumlah, kupon, nama, HP wajib&lt;br/&gt;Magic Card: tambah tanggal lahir"]
+    C --&gt; D["Layar bayar: rekening, nominal unik, batas waktu"]
+    D --&gt; E["Customer transfer sesuai nominal"]
+    E --&gt; F{"Moota cocokkan mutasi dengan pesanan?"}
+    F -- Ya --&gt; G["Pesanan lunas, penjualan tercatat di cabang Online"]
+    F -- Tidak --&gt; H[["Jalur pengecualian 6.4m"]]
+    G --&gt; I{"Jenis item?"}
+    I -- Voucher --&gt; J["Kode dan QR tampil di halaman status"]
+    I -- Magic Card --&gt; K["Status: menunggu aktivasi staf"]
+    J --&gt; L["CS boleh Kirim Kode lewat wa.me"]
+    J --&gt; N(["Voucher dipakai di kasir cabang, lihat 6.4e"])
+    K --&gt; M["Staf aktifkan member, Kirim WA berisi Member ID"]
+    M --&gt; O(["Poin ditanyakan customer ke CS"])</pre></figure><p><strong>6.4m Pembayaran Online: Jalur Pengecualian</strong></p>
+<figure class="diagram"><pre class="mermaid">flowchart TD
+    A(["Pesanan belum lunas padahal customer sudah transfer"]) --&gt; B["Customer klik Saya sudah transfer, hubungi CS&lt;br/&gt;WhatsApp terbuka dengan pesan terisi"]
+    B --&gt; C["CS memeriksa mutasi di Moota atau rekening&lt;br/&gt;bukan gambar bukti transfer"]
+    C --&gt; D{"Mutasi ditemukan?"}
+    D -- Tidak --&gt; D1["Minta customer menunggu sinkron sekitar 15 menit atau cek ulang"] --&gt; C
+    D -- Ya --&gt; E{"Nominal cocok dan belum kedaluwarsa?"}
+    E -- Ya --&gt; F["Admin: Lunas manual + referensi mutasi, tercatat audit log"]
+    E -- Tidak --&gt; G["Status review: Admin memutuskan"]
+    G -- Lunas manual --&gt; F
+    G -- Refund atau tolak --&gt; I["Catat alasan, hubungi customer lewat WhatsApp"]
+    F --&gt; H["Kode terbit, CS kirim lewat WhatsApp"]</pre></figure><h3 id="6-5-state-diagram">6.5 State Diagram</h3><p><strong>6.5a Status Agenda</strong></p>
 <figure class="diagram"><pre class="mermaid">stateDiagram-v2
     [*] --&gt; booked: reservasi dibuat CS
     [*] --&gt; arrived: walk-in bayar nanti
@@ -1339,6 +1443,21 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
     refund_pending --&gt; refunded: uang dikembalikan
     rejected --&gt; [*]
     void_selesai --&gt; [*]
+    refunded --&gt; [*]</pre></figure><p><strong>6.5d Status Pesanan Online</strong></p>
+<figure class="diagram"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; unpaid: pesanan dibuat
+    unpaid --&gt; paid: mutasi Moota cocok
+    unpaid --&gt; expired: lewat batas waktu
+    unpaid --&gt; cancelled: dibatalkan
+    unpaid --&gt; review: nominal berbeda atau customer minta dicek
+    expired --&gt; review: transfer terlambat masuk
+    review --&gt; paid: Admin lunas manual
+    review --&gt; cancelled: Admin tolak
+    review --&gt; refunded: uang dikembalikan
+    paid --&gt; completed: voucher: kode terbit, Magic Card: member aktif
+    paid --&gt; refunded: refund
+    completed --&gt; [*]
+    cancelled --&gt; [*]
     refunded --&gt; [*]</pre></figure><h3 id="6-6-sequence-simpan-transaksi">6.6 Sequence: Simpan Transaksi</h3><figure class="diagram"><pre class="mermaid">sequenceDiagram
     actor CS
     participant UI as Kasir (React)
@@ -1871,6 +1990,11 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <td>Rollout semua cabang</td>
 <td>Zenwel berhenti dipakai</td>
 </tr>
+<tr>
+<td>9</td>
+<td>Toko Online (M15): uji payload Moota, lebur etalase ke POS, cutover dari toko lama</td>
+<td>Penjualan online masuk laporan POS; toko lama dipensiunkan</td>
+</tr>
 </tbody></table>
 <hr>
 <h2 id="9b-temuan-zenwel-membership-amp-loyalty-dicek-di-dashboard-cabang-surabaya-24-nov-2026-baca-saja">9b. Temuan Zenwel: Membership &amp; Loyalty (dicek di dashboard cabang Surabaya, 24 Nov 2026, baca saja)</h2><p><strong>Magic Card (membership):</strong></p>
@@ -1942,10 +2066,25 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <li>Voucher: treatment &amp; varian berlaku dicentang saat create (seperti Reserve); percent hanya dari layanan; upgrade ke varian tak dicentang ditolak; pajak tetap dari harga penuh; ada menu Cek Voucher; QR dicetak di struk.</li>
 <li>Produk 2 jenis: jual (retail) dan bahan treatment (resep tetap + pilihan produk). Satuan pcs/ml/gr dll. Stok boleh minus, transaksi tidak diblokir.</li>
 <li>Bayar nanti ada, untuk walk-in / customer yang menambah treatment di tengah sesi (lihat M4, M5, diagram 6.2b).</li>
+<li><strong>Toko Online dilebur ke POS (27 Nov, lihat M15):</strong> satu aplikasi dan satu database demi laporan transaksi yang menyatu; dikerjakan setelah pilot POS stabil.</li>
+<li><strong>Pembelian online tanpa login (27 Nov):</strong> tanpa akun, kata sandi, dan OTP. Nomor HP wajib di checkout untuk kontak CS. Poin ditanyakan ke CS, tanpa halaman cek poin mandiri.</li>
+<li>Pembayaran online lewat mutasi bank Moota dengan nominal unik (bukan payment gateway) pada fase pertama.</li>
+<li>Magic Card online diaktifkan manual oleh staf, Member ID dikirim lewat WhatsApp.</li>
 </ul>
 <p><strong>Pertanyaan terbuka (tidak menghalangi desain, dijawab saat fase migrasi):</strong></p>
 <ul>
 <li>Q11. <strong>Outstanding</strong> Zenwel: itu piutang yang masih harus ditagih?</li>
+</ul>
+<p><strong>Pertanyaan terbuka Toko Online (M15):</strong></p>
+<ul>
+<li>Q12. Bank rekening penampung Moota? (biaya bulanan berbeda: BCA SNAP Rp225.000, lainnya sekitar Rp100.000-150.000) Satu rekening pusat atau per cabang?</li>
+<li>Q13. Pendapatan online dicatat ke cabang mana: cabang khusus &quot;Online&quot; (usulan), cabang tempat voucher dipakai, atau pusat?</li>
+<li>Q14. Kebijakan refund voucher online (boleh sebelum dipakai atau tidak); wajib ditulis di halaman produk dan checkout.</li>
+<li>Q15. Email di checkout: tidak dikumpulkan karena POS belum bisa mengirim email (usulan), atau opsional?</li>
+<li>Q16. Magic Card online: siapa yang mengaktifkan, CS atau Admin (Admin tidak memakai Kasir)? Perlu tombol &quot;Aktifkan member&quot; di menu Toko Online. Begitu juga &quot;Lunas manual&quot;: usulan hanya Admin.</li>
+<li>Q17. Lupa kode voucher online: CS perlu akses baca khusus faktur cabang &quot;Online&quot; (melonggarkan aturan cabang) atau hanya Admin yang menangani?</li>
+<li>Q18. Produk dan pesanan toko lama yang perlu dimigrasi (ada pesanan nyata atau belum)?</li>
+<li>Q19. Payload webhook Moota, header tanda tangan, retry, KYC dan batas: dicoba dengan mutasi dummy dan ditanyakan ke tim Moota sebelum logika pencocokan ditulis.</li>
 </ul>
 
 <script src="file:///C:/Users/Lenovo/Downloads/Start%20Friday%20Asia/KimayaExperiencePOS/tools/pdf/node_modules/mermaid/dist/mermaid.min.js"></script>
