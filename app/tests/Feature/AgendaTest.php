@@ -187,10 +187,11 @@ class AgendaTest extends TestCase
         $this->post('/agenda', $this->payload(['branch_id' => $this->b]));
         $this->assertSame($this->a, (int) DB::table('appointments')->value('branch_id'));
 
-        // Admin wajib memilih cabang
+        // Agenda khusus CS (27 Nov): Admin ditolak; nomor agenda tiap cabang berurutan sendiri
         $this->as('admin');
-        $this->post('/agenda', $this->payload(['jam' => '14:00']))->assertSessionHasErrors('branch_id');
-        $this->post('/agenda', $this->payload(['branch_id' => $this->b, 'items' => [['variant_id' => $this->v60, 'therapist_id' => $this->cici]]]))->assertSessionDoesntHaveErrors();
+        $this->post('/agenda', $this->payload(['jam' => '14:00']))->assertForbidden();
+        $this->as('cs', $this->b);
+        $this->post('/agenda', $this->payload(['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->cici]]]))->assertSessionDoesntHaveErrors();
         $this->assertSame('AG-BBB-261126-0001', DB::table('appointments')->where('branch_id', $this->b)->value('number'));
     }
 

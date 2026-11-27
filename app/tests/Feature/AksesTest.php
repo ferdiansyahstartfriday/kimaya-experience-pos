@@ -47,7 +47,7 @@ class AksesTest extends TestCase
     public function test_matriks_menu_per_role(): void
     {
         // [role, path, status] sesuai PRD 3.1: CS tanpa Komisi/Pengaturan, Owner tanpa Kasir (Admin boleh Kasir, diputuskan user 26 Nov)
-        foreach ([['cs', '/kasir', 200], ['cs', '/komisi', 403], ['cs', '/pengaturan', 403], ['admin', '/komisi', 200], ['admin', '/kasir', 200], ['owner', '/kasir', 403], ['owner', '/pengaturan/cabang', 403], ['owner', '/pengaturan/akun', 403], ['admin', '/pengaturan/akun', 200], ['cs', '/layanan', 403], ['cs', '/terapis', 403], ['cs', '/void', 403], ['owner', '/layanan', 403], ['owner', '/terapis', 403], ['owner', '/void', 403], ['admin', '/void', 200], ['admin', '/pengaturan/layanan', 404], ['admin', '/pengaturan/void', 404]] as [$role, $path, $status]) {
+        foreach ([['cs', '/kasir', 200], ['cs', '/komisi', 403], ['cs', '/pengaturan', 403], ['admin', '/komisi', 200], ['admin', '/kasir', 403], ['admin', '/agenda', 403], ['owner', '/kasir', 403], ['owner', '/pengaturan/cabang', 403], ['owner', '/pengaturan/akun', 403], ['admin', '/pengaturan/akun', 200], ['cs', '/layanan', 403], ['cs', '/terapis', 403], ['cs', '/void', 403], ['owner', '/layanan', 403], ['owner', '/terapis', 403], ['owner', '/void', 403], ['admin', '/void', 200], ['admin', '/pengaturan/layanan', 404], ['admin', '/pengaturan/void', 404]] as [$role, $path, $status]) {
             $this->actingAs($this->user($role))->get($path)->assertStatus($status);
         }
     }
@@ -66,6 +66,13 @@ class AksesTest extends TestCase
         }
         $this->post('/void/1/putuskan', ['keputusan' => 'setuju'])->assertForbidden();
         $this->get('/customer/faktur/999999')->assertNotFound();   // lolos izin (struk dibuka dari Analitik), faktur memang tidak ada
+    }
+
+    public function test_sidebar_admin_tanpa_kasir_dan_agenda(): void
+    {
+        $this->actingAs($this->user('admin'))->get('/')->assertInertia(
+            fn ($p) => $p->where('menu', fn ($m) => collect($m)->pluck('key')->all() === ['beranda', 'voucher', 'produk', 'layanan', 'terapis', 'customer', 'analitik', 'komisi', 'void', 'pengaturan'])
+        );
     }
 
     public function test_sidebar_hanya_berisi_menu_milik_role(): void

@@ -139,9 +139,9 @@ function Detail({ c, onEdit, onModal }: { c: Profil; onEdit: () => void; onModal
                 Belum ada transaksi di sistem baru.{c.zenwel_visits > 0 && ` Riwayat Zenwel: ${num(c.zenwel_visits)} kunjungan, tidak dimigrasi.`}
             </p>
 
-            <div className="mt-5 grid grid-cols-[1fr_1.6fr] gap-3">
+            <div className={`mt-5 grid gap-3 ${can.agendaUbah ? 'grid-cols-[1fr_1.6fr]' : ''}`}>
                 {can.customerUbah ? <Btn tone="line" onClick={onEdit}>Edit</Btn> : <span />}
-                <a href={`/agenda?customer=${c.id}`} className="grid h-11 place-items-center rounded-full bg-pri text-[14px] font-semibold text-white">Buat agenda</a>
+                {can.agendaUbah && <a href={`/agenda?customer=${c.id}`} className="grid h-11 place-items-center rounded-full bg-pri text-[14px] font-semibold text-white">Buat agenda</a>}
             </div>
         </>
     );

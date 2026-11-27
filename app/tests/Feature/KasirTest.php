@@ -84,28 +84,24 @@ class KasirTest extends TestCase
 
     // ---------- akses
 
-    public function test_cs_dan_admin_boleh_masuk_kasir_owner_tidak(): void
+    public function test_hanya_cs_boleh_masuk_kasir_admin_dan_owner_tidak(): void
     {
         $this->get('/kasir')->assertOk();
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
-        $this->get('/kasir')->assertOk();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));   // Kasir khusus CS (keputusan 27 Nov)
+        $this->get('/kasir')->assertForbidden();
         $this->actingAs(User::factory()->create(['role' => 'owner']));
         $this->get('/kasir')->assertForbidden();
         $this->postJson('/kasir/hitung', ['items' => []])->assertForbidden();
     }
 
-    public function test_admin_memilih_cabang_dan_transaksi_ikut_cabang_itu(): void
+    public function test_admin_tidak_bisa_memakai_kasir_sama_sekali(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']));
-        $this->get('/kasir')->assertInertia(fn ($p) => $p->where('cabang', null)->has('branches'));   // belum memilih: layar pilih cabang
-        $this->post('/kasir/cabang', ['branch_id' => 999999])->assertSessionHasErrors('branch_id');
-        $this->post('/kasir/cabang', ['branch_id' => $this->a])->assertRedirect();
-
-        $this->get('/kasir')->assertInertia(fn ($p) => $p->where('cabang.id', $this->a));
-        $this->post('/kasir/bayar', ['items' => [['type' => 'product', 'product_id' => $this->produk, 'qty' => 1]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 57750, 'tendered' => 60000]]])
-            ->assertRedirect()->assertSessionDoesntHaveErrors();
-        $sale = DB::table('sales')->first();
-        $this->assertSame([$this->a, 'KE-AAA-261126-0001'], [(int) $sale->branch_id, $sale->invoice_no]);
+        $this->get('/kasir')->assertForbidden();
+        $this->post('/kasir/cabang', ['branch_id' => $this->a])->assertForbidden();
+        $this->post('/kasir/hitung', ['items' => []])->assertForbidden();
+        $this->post('/kasir/bayar', ['items' => [['type' => 'product', 'product_id' => $this->produk, 'qty' => 1]], 'payments' => []])->assertForbidden();
+        $this->assertSame(0, DB::table('sales')->count());
     }
 
     public function test_cs_tidak_bisa_berganti_cabang(): void

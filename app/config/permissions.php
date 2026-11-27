@@ -3,11 +3,12 @@
 // Satu-satunya peta izin: sidebar dan middleware `akses:<kunci>` membaca file ini.
 // Urutan = urutan sidebar (keputusan user 24 Nov). Mengubah akses cukup di sini.
 // Owner (keputusan user 27 Nov): hanya memantau, yaitu Beranda dan Analitik. Tidak ada menu lain dan tidak ada aksi tulis.
+// Kasir dan Agenda khusus CS (keputusan user 27 Nov, membalik 26 Nov): Admin mengurus data master, bukan operasional depan.
 return [
     'menus' => [
         'beranda'    => ['label' => 'Beranda',    'path' => '/',           'roles' => ['cs', 'admin', 'owner']],
-        'kasir'      => ['label' => 'Kasir',      'path' => '/kasir',      'roles' => ['cs', 'admin']],
-        'agenda'     => ['label' => 'Agenda',     'path' => '/agenda',     'roles' => ['cs', 'admin']],
+        'kasir'      => ['label' => 'Kasir',      'path' => '/kasir',      'roles' => ['cs']],
+        'agenda'     => ['label' => 'Agenda',     'path' => '/agenda',     'roles' => ['cs']],
         'voucher'    => ['label' => 'Voucher',    'path' => '/voucher',    'roles' => ['cs', 'admin']],
         'produk'     => ['label' => 'Produk',     'path' => '/produk',     'roles' => ['cs', 'admin']],
         'layanan'    => ['label' => 'Layanan',    'path' => '/layanan',    'roles' => ['admin']],
@@ -39,7 +40,7 @@ return [
         'opname' => ['admin'],
         'customer_ubah' => ['cs', 'admin'],  // tambah/ubah customer
         'customer_hapus' => ['admin'],       // hapus, gabung duplikat, sesuaikan poin
-        'agenda_ubah' => ['cs', 'admin'],    // buat/ubah agenda, atur libur terapis
+        'agenda_ubah' => ['cs'],             // buat/ubah agenda, atur libur terapis
         'sale_ajukan' => ['cs', 'admin'],    // ajukan void/refund dari detail faktur (CS hanya di cabangnya)
         'sale_putuskan' => ['admin'],          // setujui/tolak void & refund, tandai refund selesai (Owner hanya memantau, 27 Nov)
         'voucher_lihat' => ['admin'],           // tab Template dan Kode voucher; CS hanya Cek Voucher

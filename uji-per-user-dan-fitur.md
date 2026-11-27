@@ -85,12 +85,11 @@ Cara pindah akun: klik avatar bulat di kiri bawah (Keluar), lalu login lagi.
 ### A5. Admin (`admin@kimaya.test`)
 
 **Login dan menu**
-- [ ] Sidebar tepat 12 menu: Beranda, Kasir, Agenda, Voucher, Produk, Layanan, Terapis, Customer, Analitik, Komisi, Void, Pengaturan
+- [ ] Sidebar tepat 10 menu: Beranda, Voucher, Produk, Layanan, Terapis, Customer, Analitik, Komisi, Void, Pengaturan
+- [ ] **Tidak ada** Kasir dan Agenda (khusus CS)
 - [ ] Ada pemilih cabang ("Semua cabang" / cabang tertentu) di Beranda, Analitik, Produk, Komisi
 
 **Operasional**
-- [ ] Kasir: pilih cabang kerja dulu, transaksi di cabang itu
-- [ ] Agenda: kelola agenda semua cabang
 - [ ] Customer: tambah, ubah, hapus, gabung duplikat, sesuaikan poin manual
 - [ ] Voucher: tab Template (buat, ubah, hapus), Terbit gratis banyak kode, daftar Kode, batalkan kode, Cek Voucher
 - [ ] Produk: tambah, ubah, nonaktifkan, Restock semua cabang, **Opname**, Pergerakan stok
@@ -103,6 +102,8 @@ Cara pindah akun: klik avatar bulat di kiri bawah (Keluar), lalu login lagi.
 - [ ] Settlement: bisa melihat, **tidak ada** tombol Simpan (hanya CS)
 
 **Batas**
+- [ ] `/kasir` dan `/agenda` lewat URL: 403
+- [ ] Profil customer: tombol **Buat agenda** tidak ada (hanya Edit)
 - [ ] `/pengaturan/layanan` dan `/pengaturan/void` (alamat lama) menghasilkan 404
 
 ### A6. Owner (`owner@kimaya.test`)  (diubah 27 Nov: hanya memantau)
@@ -123,8 +124,8 @@ Isi sel: **ya** = bisa penuh, **lihat** = hanya lihat, **403** = ditolak, **caba
 | No | Fitur | CS | Admin | Owner | Dicek |
 |---|---|---|---|---|---|
 | 1 | Beranda | cabang | semua cabang | semua cabang | [ ] |
-| 2 | Kasir (transaksi, bayar, struk) | ya (cabang) | ya (pilih cabang) | 403 | [ ] |
-| 3 | Agenda (buat, status, batal, libur) | ya (cabang) | ya | 403 | [ ] |
+| 2 | Kasir (transaksi, bayar, struk) | ya (cabang) | 403 | 403 | [ ] |
+| 3 | Agenda (buat, status, batal, libur) | ya (cabang) | 403 | 403 | [ ] |
 | 4 | Cek Voucher | ya | ya + batalkan kode | 403 | [ ] |
 | 5 | Voucher: Template, Kode, Terbit gratis | 403 | ya | 403 | [ ] |
 | 6 | Produk: lihat daftar dan stok | cabang | semua cabang | 403 | [ ] |
@@ -152,6 +153,8 @@ Cara cepat memeriksa kolom 403: login sebagai role itu, tempel URL langsung di a
 
 ## C. Fitur baru 27 Nov (belum ada di panduan lain)
 
+Catatan: Kasir dan Agenda khusus CS, jadi C5, C6, dan C7 diuji dengan akun CS.
+
 ### C1. Sidebar ikon dan lebar (semua role)
 - [ ] Awal pertama: sidebar sempit, hanya ikon; arahkan kursor ke ikon, nama menu muncul sebagai tooltip
 - [ ] Klik tombol `>` di tepi kanan sidebar: melebar, ikon + nama menu di kanan ikon, nama user dan "Role · Keluar" tampil
@@ -173,7 +176,7 @@ Cara cepat memeriksa kolom 403: login sebagai role itu, tempel URL langsung di a
 - [ ] Dropdown yang **terkunci** (mis. Cabang untuk CS, form Restock cabang): **tanpa panah**, tidak bisa diklik
 - [ ] Teks panjang di dropdown tidak menimpa panah
 
-### C5. Tambah customer langsung dari Kasir (CS dan Admin)
+### C5. Tambah customer langsung dari Kasir (hanya CS)
 - [ ] Kasir: ada tombol **+ Baru** di samping pencarian customer
 - [ ] Klik: muncul form "Customer baru" (nama, HP, jenis kelamin, tanggal lahir, email, catatan)
 - [ ] Simpan dengan nama dan HP baru: form menutup, customer **langsung terpasang** di keranjang, item di keranjang **tidak hilang**
@@ -181,7 +184,7 @@ Cara cepat memeriksa kolom 403: login sebagai role itu, tempel URL langsung di a
 - [ ] HP yang sudah dipakai customer lain: ditolak dengan pesan "Nomor sudah terdaftar atas nama ..."
 - [ ] Customer itu muncul di menu Customer setelahnya
 
-### C6. Tambah customer langsung dari Agenda baru (CS dan Admin)
+### C6. Tambah customer langsung dari Agenda baru (hanya CS)
 - [ ] Agenda > Agenda baru: tombol **+ Baru** di samping kolom cari customer
 - [ ] Simpan customer baru: form menutup, customer terpasang, **panel Agenda baru tetap terbuka**, isian lain tidak hilang
 - [ ] Cari nama yang tidak ada: teks "Klik + Baru untuk menambahkan"

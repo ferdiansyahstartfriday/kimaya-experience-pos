@@ -75,7 +75,7 @@ Catatan: aturan bisnis inti (harga, diskon, pajak, poin, stok, komisi, void) sud
 | AUTH-08 | Nonaktifkan saat login | Login CS di tab A. Di tab B (Admin) nonaktifkan akun itu. Klik menu apa pun di tab A | Tab A keluar otomatis ke halaman login | | |
 | AUTH-09 | Belum login | Buka `/kasir` tanpa login | Diarahkan ke login | | |
 | ROLE-01 | Sidebar CS | Login CS | Menu: Beranda, Kasir, Agenda, Voucher, Produk, Customer, Analitik. **Tanpa** Layanan, Terapis, Komisi, Void, Pengaturan | | |
-| ROLE-02 | Sidebar Admin | Login Admin | 12 menu: Beranda, Kasir, Agenda, Voucher, Produk, Layanan, Terapis, Customer, Analitik, Komisi, Void, Pengaturan | | |
+| ROLE-02 | Sidebar Admin | Login Admin | 10 menu: Beranda, Voucher, Produk, Layanan, Terapis, Customer, Analitik, Komisi, Void, Pengaturan. **Tanpa** Kasir dan Agenda (khusus CS) | | |
 | ROLE-03 | Sidebar Owner | Login Owner | Hanya 2 menu: Beranda dan Analitik (Owner hanya memantau) | | |
 | ROLE-04 | CS buka Pengaturan lewat URL | Login CS, buka `/pengaturan/akun` | 403 | | |
 | ROLE-04b | CS buka menu yang dipindah lewat URL | Login CS, buka `/layanan`, `/terapis`, `/void` | Semuanya 403 | | |
@@ -87,7 +87,7 @@ Catatan: aturan bisnis inti (harga, diskon, pajak, poin, stok, komisi, void) sud
 | ROLE-08b | Owner buka struk dari laporan | Login Owner, Analitik > Daftar faktur, klik nomor faktur | Struk terbuka, hanya baca; tombol Kembali ke Analitik; tidak ada tombol ajukan void | | |
 | ROLE-09 | CS kunci cabang | Login CS SBY, cek filter cabang di Agenda, Produk, Analitik | Hanya SBY, tidak ada pilihan cabang lain | | |
 | ROLE-10 | CS agenda cabang lain | CS SBY buka URL detail agenda milik cabang MLG | 404 | | |
-| ROLE-11 | Admin pilih cabang kerja | Login Admin, buka Kasir | Diminta memilih cabang kerja, pilihan bisa diganti | | |
+| ROLE-11 | Admin buka Kasir dan Agenda lewat URL | Login Admin, buka `/kasir` dan `/agenda` | Keduanya 403 | | |
 
 ---
 
@@ -178,7 +178,7 @@ Catatan: aturan bisnis inti (harga, diskon, pajak, poin, stok, komisi, void) sud
 | AGD-15 | Libur terapis dari agenda | Klik header kolom terapis, set libur tanggal tertentu | Tersimpan, bisa dihapus | | |
 | AGD-16 | Customer > Buat agenda | Dari profil customer klik Buat agenda | Form agenda terisi customer itu | | |
 | AGD-17 | Owner | Login Owner, buka `/agenda` | 403, menu Agenda tidak ada di sidebar | | |
-| AGD-18 | Belum dibayar | Agenda Hadir/Dikerjakan | Muncul di panel Belum dibayar, tombol Bayar (hanya CS/Admin) membuka Kasir terisi | | |
+| AGD-18 | Belum dibayar | Agenda Hadir/Dikerjakan | Muncul di panel Belum dibayar, tombol Bayar (hanya CS) membuka Kasir terisi | | |
 
 ---
 
@@ -200,7 +200,7 @@ Login CS SBY kecuali disebut lain. Untuk tiap transaksi cek: total, rincian paja
 | KSR-10 | Pajak inklusif | Login Putu (DPS), transaksi Traditional 60 | Total = harga (tidak ditambah pajak), pajak dan service hanya rincian | | |
 | KSR-11 | Bayar nanti | Walk-in, layanan + terapis, "Bayar nanti (masuk Agenda)" | Agenda status Hadir **tanpa** faktur, muncul di Belum dibayar. Tidak bisa tanpa customer | | |
 | KSR-12 | Bayar dari agenda | Dari agenda Bayar nanti tadi, klik Bayar, tambah 1 produk, lunasi | Faktur terbuat, agenda otomatis Selesai | | |
-| KSR-13 | Admin pilih cabang | Login Admin, pilih cabang MLG, transaksi | Faktur memakai kode dan pajak MLG | | |
+| KSR-13 | Cabang lain | Login `fajar@kimaya.test` (MLG), transaksi | Faktur memakai kode dan pajak MLG | | |
 | KSR-14 | Stok terpotong | Jual 1 Nature Glow (stok SBY 18) | Stok jadi 17, pergerakan jenis sale. Layanan beresep: bahan terpotong jenis usage | | |
 | KSR-15 | Double klik | Klik Bayar dua kali cepat | Hanya satu faktur | | |
 | KSR-16 | Hasil di luar jaringan | Matikan server saat klik Bayar (opsional) | Pesan gagal jelas, tidak ada faktur setengah jadi | | |
@@ -353,7 +353,7 @@ Login CS SBY kecuali disebut lain. Untuk tiap transaksi cek: total, rincian paja
 |---|---|
 | EXP-01 | "Sebagai CS yang sibuk": cepat-cepat buat 10 transaksi acak, ganti-ganti customer, hapus item, ganti metode bayar. Cari yang aneh |
 | EXP-02 | "Sebagai staf iseng": isi semua field dengan spasi, huruf aneh, angka negatif, teks sangat panjang, tanda kutip dan `<script>` |
-| EXP-03 | "Dua kasir sekaligus": 2 browser, CS SBY dan Admin pilih SBY, memakai kode voucher yang sama atau terapis yang sama di waktu yang sama |
+| EXP-03 | "Dua kasir sekaligus": 2 browser, 2 browser dengan akun CS SBY yang sama, memakai kode voucher yang sama atau terapis yang sama di waktu yang sama |
 | EXP-04 | "Akhir hari": settlement, void, koreksi komisi, lihat laporan. Apakah semua angka saling cocok (penjualan di Beranda, laporan harian, settlement, komisi)? |
 
 ---

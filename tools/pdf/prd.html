@@ -156,7 +156,7 @@ p > strong:only-child { display: block; margin-top: 5mm; page-break-after: avoid
 <tr>
 <td><strong>Admin</strong></td>
 <td>Semua cabang</td>
-<td>Operasional pusat: master data, akun staf, voucher, persetujuan. Boleh memakai Kasir (memilih cabang kerja)</td>
+<td>Operasional pusat: master data, akun staf, voucher, persetujuan. <strong>Tidak memakai Kasir dan Agenda</strong> (khusus CS, keputusan 27 Nov)</td>
 </tr>
 <tr>
 <td><strong>Owner</strong></td>
@@ -182,19 +182,19 @@ p > strong:only-child { display: block; margin-top: 5mm; page-break-after: avoid
 <tr>
 <td>Kasir (transaksi)</td>
 <td align="center">ya (cabangnya)</td>
-<td align="center">ya (pilih cabang kerja)</td>
+<td align="center">-</td>
 <td align="center">-</td>
 </tr>
 <tr>
 <td>Jual voucher (dapat kode)</td>
 <td align="center">ya</td>
-<td align="center">ya (lewat Kasir)</td>
+<td align="center">- (hanya terbit gratis di menu Voucher)</td>
 <td align="center">-</td>
 </tr>
 <tr>
 <td>Agenda</td>
 <td align="center">kelola (cabangnya)</td>
-<td align="center">lihat</td>
+<td align="center">-</td>
 <td align="center">-</td>
 </tr>
 <tr>
@@ -1046,7 +1046,7 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
         a14(["Sesuaikan poin, gabung customer duplikat"])
         a15(["Laporan semua cabang + settlement"])
         a16(["Migrasi data Zenwel"])
-        a17(["Transaksi kasir, pilih cabang kerja, ajukan void / refund"])
+        a17(["Ajukan void / refund dari detail faktur"])
     end
     AD --- a1 &amp; a2 &amp; a3 &amp; a4 &amp; a5 &amp; a6 &amp; a7 &amp; a8
     AD --- a9 &amp; a10 &amp; a11 &amp; a12 &amp; a13 &amp; a14 &amp; a15 &amp; a16 &amp; a17</pre></figure><p><strong>6.2c Owner (semua cabang, hanya memantau)</strong></p>
@@ -1072,9 +1072,9 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
         c3 ~~~ c4["Voucher: cek kode"] ~~~ c5["Produk: stok cabang"] ~~~ c6["Customer"] ~~~ c7["Analitik: Laporan, Settlement"]
     end
 
-    subgraph ADM["Menu Admin (12)"]
+    subgraph ADM["Menu Admin (10, tanpa Kasir dan Agenda)"]
         direction TB
-        d1["Beranda semua cabang"] ~~~ d2["Kasir: pilih cabang kerja"] ~~~ d3["Agenda"] ~~~ d4["Voucher"] ~~~ d5["Produk dan Stok"]
+        d1["Beranda semua cabang"] ~~~ d4["Voucher"] ~~~ d5["Produk dan Stok"]
         d5 ~~~ d5a["Layanan dan varian"] ~~~ d5b["Terapis dan jadwal"] ~~~ d6["Customer dan Member"] ~~~ d7["Analitik: Laporan, Settlement"]
         d7 ~~~ d8["Komisi"] ~~~ d8a["Void: persetujuan void dan refund"]
         d8a ~~~ d9["Pengaturan umum: cabang &amp; pajak, metode bayar, akun staf, membership &amp; poin, tipe diskon, alasan batal, template WA, migrasi Zenwel"]
@@ -1936,7 +1936,7 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <li>Loyalty point dipertahankan dengan aturan Zenwel (M14).</li>
 <li>Diskon: preset dari Admin + manual dengan alasan wajib.</li>
 <li>Fitur shift kas DIHAPUS (26 Nov): tanpa buka/tutup shift dan kas masuk/keluar.</li>
-<li>Admin boleh memakai Kasir dengan memilih cabang kerja; CS selalu cabangnya sendiri. Admin juga boleh mengajukan void/refund.</li>
+<li>Kasir dan Agenda khusus CS (keputusan 27 Nov, membalik keputusan 26 Nov yang membolehkan Admin memakai Kasir). Admin tetap boleh mengajukan void/refund dari detail faktur dan menyetujuinya.</li>
 <li>Online only, tanpa mode offline (internet cabang dianggap stabil).</li>
 <li>Layanan punya varian (durasi/harga) seperti Kimaya Reserve; harga per cabang di level varian.</li>
 <li>Voucher: treatment &amp; varian berlaku dicentang saat create (seperti Reserve); percent hanya dari layanan; upgrade ke varian tak dicentang ditolak; pajak tetap dari harga penuh; ada menu Cek Voucher; QR dicetak di struk.</li>

@@ -98,7 +98,7 @@ Tujuan: jalur utama harian.
 - [ ] 1. Login Putu (DPS): transaksi Traditional 60. Total sama dengan harga (inklusif) (KSR-10).
 - [ ] 2. Login Fajar (MLG): data SBY tidak terlihat di Agenda, Produk, Analitik (ROLE-09).
 - [ ] 3. Fajar buka URL detail agenda SBY: 404 (ROLE-10).
-- [ ] 4. Admin buka Kasir, pilih cabang MLG, transaksi (KSR-13).
+- [ ] 4. Login Fajar (MLG), transaksi: faktur memakai kode dan pajak MLG; Admin buka `/kasir` dan `/agenda`: 403 (KSR-13, ROLE-11).
 - [ ] 5. Login Owner: sidebar hanya Beranda dan Analitik; menu lain lewat URL 403; struk faktur bisa dibuka dari laporan (ROLE-03, ROLE-08, ROLE-08b).
 - [ ] 6. Login `yuni@kimaya.test` (nonaktif): ditolak (AUTH-04).
 
@@ -116,7 +116,7 @@ Tanda di kolom role: A = Admin, O = Owner, C = CS. Owner hanya punya Beranda dan
 - [ ] Top layanan dan top produk (panah naik/turun)
 - [ ] Filter rentang waktu dan cabang (A, O)
 
-### Kasir (A pilih cabang, C)
+### Kasir (hanya C)
 - [ ] Katalog: tab Layanan, Produk, Voucher, Magic Card, kategori, cari
 - [ ] Pilih customer atau tambah cepat
 - [ ] Varian dan pilihan produk (aroma)
@@ -127,7 +127,7 @@ Tanda di kolom role: A = Admin, O = Owner, C = CS. Owner hanya punya Beranda dan
 - [ ] Bayar nanti (masuk Agenda)
 - [ ] Faktur, struk 80mm, ajukan void/refund
 
-### Agenda (C, A ubah)
+### Agenda (hanya C)
 - [ ] Kalender per terapis
 - [ ] Buat agenda, tambah layanan di tengah sesi
 - [ ] Status maju satu langkah, batal dengan alasan, no-show

@@ -59,7 +59,7 @@ Member app / login customer, OTP WhatsApp, stamp, tier member, pembayaran online
 | Role | Cakupan cabang | Fungsi |
 |---|---|---|
 | **CS** | 1 cabang (ditetapkan di akun) | Operasional depan: kasir, agenda, customer, jual voucher |
-| **Admin** | Semua cabang | Operasional pusat: master data, akun staf, voucher, persetujuan. Boleh memakai Kasir (memilih cabang kerja) |
+| **Admin** | Semua cabang | Operasional pusat: master data, akun staf, voucher, persetujuan. **Tidak memakai Kasir dan Agenda** (khusus CS, keputusan 27 Nov) |
 | **Owner** | Semua cabang | **Hanya memantau**: Beranda dan Analitik (laporan, settlement). Tidak punya menu lain dan tidak mengubah data apa pun (keputusan 27 Nov) |
 
 ### 3.1 Matriks akses
@@ -67,9 +67,9 @@ Member app / login customer, OTP WhatsApp, stamp, tier member, pembayaran online
 | Fitur | CS | Admin | Owner |
 |---|:-:|:-:|:-:|
 | Beranda (isi Beranda Zenwel) | cabangnya | semua | semua |
-| Kasir (transaksi) | ya (cabangnya) | ya (pilih cabang kerja) | - |
-| Jual voucher (dapat kode) | ya | ya (lewat Kasir) | - |
-| Agenda | kelola (cabangnya) | lihat | - |
+| Kasir (transaksi) | ya (cabangnya) | - | - |
+| Jual voucher (dapat kode) | ya | - (hanya terbit gratis di menu Voucher) | - |
+| Agenda | kelola (cabangnya) | - | - |
 | Customer | lihat/tambah/ubah | penuh (termasuk hapus, gabung duplikat) | - |
 | Layanan & harga per cabang | lihat | penuh | - |
 | Produk & stok | lihat + restock cabangnya | penuh | - |
@@ -487,7 +487,7 @@ flowchart LR
         a14(["Sesuaikan poin, gabung customer duplikat"])
         a15(["Laporan semua cabang + settlement"])
         a16(["Migrasi data Zenwel"])
-        a17(["Transaksi kasir, pilih cabang kerja, ajukan void / refund"])
+        a17(["Ajukan void / refund dari detail faktur"])
     end
     AD --- a1 & a2 & a3 & a4 & a5 & a6 & a7 & a8
     AD --- a9 & a10 & a11 & a12 & a13 & a14 & a15 & a16 & a17
@@ -524,9 +524,9 @@ flowchart TB
         c3 ~~~ c4["Voucher: cek kode"] ~~~ c5["Produk: stok cabang"] ~~~ c6["Customer"] ~~~ c7["Analitik: Laporan, Settlement"]
     end
 
-    subgraph ADM["Menu Admin (12)"]
+    subgraph ADM["Menu Admin (10, tanpa Kasir dan Agenda)"]
         direction TB
-        d1["Beranda semua cabang"] ~~~ d2["Kasir: pilih cabang kerja"] ~~~ d3["Agenda"] ~~~ d4["Voucher"] ~~~ d5["Produk dan Stok"]
+        d1["Beranda semua cabang"] ~~~ d4["Voucher"] ~~~ d5["Produk dan Stok"]
         d5 ~~~ d5a["Layanan dan varian"] ~~~ d5b["Terapis dan jadwal"] ~~~ d6["Customer dan Member"] ~~~ d7["Analitik: Laporan, Settlement"]
         d7 ~~~ d8["Komisi"] ~~~ d8a["Void: persetujuan void dan refund"]
         d8a ~~~ d9["Pengaturan umum: cabang & pajak, metode bayar, akun staf, membership & poin, tipe diskon, alasan batal, template WA, migrasi Zenwel"]
@@ -1419,7 +1419,7 @@ erDiagram
 - Loyalty point dipertahankan dengan aturan Zenwel (M14).
 - Diskon: preset dari Admin + manual dengan alasan wajib.
 - Fitur shift kas DIHAPUS (26 Nov): tanpa buka/tutup shift dan kas masuk/keluar.
-- Admin boleh memakai Kasir dengan memilih cabang kerja; CS selalu cabangnya sendiri. Admin juga boleh mengajukan void/refund.
+- Kasir dan Agenda khusus CS (keputusan 27 Nov, membalik keputusan 26 Nov yang membolehkan Admin memakai Kasir). Admin tetap boleh mengajukan void/refund dari detail faktur dan menyetujuinya.
 - Online only, tanpa mode offline (internet cabang dianggap stabil).
 - Layanan punya varian (durasi/harga) seperti Kimaya Reserve; harga per cabang di level varian.
 - Voucher: treatment & varian berlaku dicentang saat create (seperti Reserve); percent hanya dari layanan; upgrade ke varian tak dicentang ditolak; pajak tetap dari harga penuh; ada menu Cek Voucher; QR dicetak di struk.
