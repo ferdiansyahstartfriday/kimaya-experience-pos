@@ -459,7 +459,7 @@ Semua diskon tercatat (siapa, berapa, alasan) di laporan diskon.</li>
 </tr>
 <tr>
 <td>Masa berlaku</td>
-<td>jumlah hari sejak kode diterbitkan, atau tanggal akhir tetap</td>
+<td>jumlah hari sejak kode diterbitkan, atau tanggal akhir tetap. <strong>Wajib diisi</strong> (tanggal expired harus ada; keputusan PIC 27 Nov)</td>
 </tr>
 <tr>
 <td>Cabang berlaku</td>
@@ -933,6 +933,51 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <li><strong>Pembayaran:</strong> transfer bank manual dengan nominal unik, dicocokkan otomatis lewat mutasi bank Moota (bukan payment gateway). Pesanan lunas langsung menerbitkan kode, tanpa menunggu CS.</li>
 <li><strong>Tanpa unggah bukti transfer.</strong> Dasar kebenaran adalah mutasi bank, bukan gambar dari customer (mudah dipalsukan dan tidak membuktikan uang masuk). Sistem tidak menyimpan gambar apa pun.</li>
 <li><strong>Konfirmasi WhatsApp = jalur pengecualian</strong>, bukan syarat: tombol &quot;Saya sudah transfer, hubungi CS&quot; di layar bayar membuka <code>wa.me</code> ke CS dengan pesan terisi (nomor pesanan, nominal, nama). Customer boleh melampirkan tangkapan layar di chat itu untuk memudahkan CS; foto itu bukan dasar keputusan.</li>
+</ul>
+<p><strong>Ketentuan produk etalase (dari PIC, 27 Nov; berlaku di dashboard Toko Online dan halaman etalase)</strong></p>
+<table>
+<thead>
+<tr>
+<th>Ketentuan</th>
+<th>Penerapan</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Nama produk</td>
+<td>dipertahankan</td>
+</tr>
+<tr>
+<td>Kode produk</td>
+<td><strong>tidak ada</strong> (tidak di form, tidak di etalase)</td>
+</tr>
+<tr>
+<td>Kategori</td>
+<td>dipertahankan</td>
+</tr>
+<tr>
+<td>Status</td>
+<td>dipertahankan: Aktif (tampil di etalase) atau Nonaktif</td>
+</tr>
+<tr>
+<td>Poin benefit</td>
+<td><strong>tidak ada</strong> (daftar benefit di halaman produk toko lama dihapus; isi voucher cukup di deskripsi)</td>
+</tr>
+<tr>
+<td>Varian</td>
+<td>langsung <strong>durasi</strong> (mis. 60 menit, 90 menit), bukan atribut bebas. Kosong untuk voucher nominal dan Magic Card</td>
+</tr>
+<tr>
+<td>Pilihan tanpa harga</td>
+<td><strong>dihapus</strong> (tidak ada pilihan aroma/oil di toko; popup pilihan di etalase hilang)</td>
+</tr>
+<tr>
+<td>Tanggal expired</td>
+<td><strong>wajib ada</strong>: ditampilkan di dashboard dan di etalase (&quot;Berlaku sampai ...&quot;). Nilainya dari <strong>Masa berlaku template voucher</strong> (jumlah hari sejak terbit atau tanggal tetap) dan wajib diisi di template; template tanpa masa berlaku tidak bisa dipilih untuk produk etalase</td>
+</tr>
+</tbody></table>
+<ul>
+<li>Magic Card tetap lifetime (M13); di kolom expired tertulis &quot;lifetime&quot;. Ini pengecualian yang perlu dikonfirmasi ke PIC.</li>
+<li>Pemilihan template di form produk mengisi harga dan tanggal expired otomatis; Admin boleh mengubah harga jual online, tetapi tidak tanggal expired (ikut template).</li>
 </ul>
 <p><strong>Diagram:</strong> alur beli 6.4l, jalur pengecualian pembayaran 6.4m, status pesanan 6.5d.</p>
 <p><strong>Alur customer:</strong> katalog -&gt; pilih voucher/varian -&gt; checkout (jumlah, kupon opsional, nama, HP) -&gt; layar bayar (rekening, nominal persis, batas waktu, tombol salin) -&gt; transfer -&gt; halaman status menyegarkan diri -&gt; setelah lunas tampil <strong>kode voucher, QR, masa berlaku, cabang berlaku</strong>, syarat, dan invoice. CS bisa menekan &quot;Kirim Kode&quot; (wa.me) sebagai salinan.</p>
@@ -2070,6 +2115,7 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <li><strong>Pembelian online tanpa login (27 Nov):</strong> tanpa akun, kata sandi, dan OTP. Nomor HP wajib di checkout untuk kontak CS. Poin ditanyakan ke CS, tanpa halaman cek poin mandiri.</li>
 <li>Pembayaran online lewat mutasi bank Moota dengan nominal unik (bukan payment gateway) pada fase pertama.</li>
 <li>Magic Card online diaktifkan manual oleh staf, Member ID dikirim lewat WhatsApp.</li>
+<li><strong>Ketentuan produk etalase dari PIC (27 Nov, lihat M15):</strong> tanpa kode produk dan poin benefit, tanpa pilihan tanpa harga, varian langsung durasi, tanggal expired wajib; nama, kategori, status dipertahankan.</li>
 </ul>
 <p><strong>Pertanyaan terbuka (tidak menghalangi desain, dijawab saat fase migrasi):</strong></p>
 <ul>

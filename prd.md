@@ -183,7 +183,7 @@ Member app / login customer, OTP WhatsApp, stamp, tier member, booking online, p
 | Maks potongan | khusus percent (opsional) |
 | Minimal transaksi | opsional |
 | Harga jual | diisi = bisa dijual di kasir; kosong = hanya bisa diterbitkan gratis oleh Admin |
-| Masa berlaku | jumlah hari sejak kode diterbitkan, atau tanggal akhir tetap |
+| Masa berlaku | jumlah hari sejak kode diterbitkan, atau tanggal akhir tetap. **Wajib diisi** (tanggal expired harus ada; keputusan PIC 27 Nov) |
 | Cabang berlaku | semua cabang atau cabang tertentu |
 | Status | aktif / nonaktif |
 
@@ -385,6 +385,21 @@ Etalase publik untuk membeli voucher dan Magic Card **tanpa login**, dilebur ke 
 - **Pembayaran:** transfer bank manual dengan nominal unik, dicocokkan otomatis lewat mutasi bank Moota (bukan payment gateway). Pesanan lunas langsung menerbitkan kode, tanpa menunggu CS.
 - **Tanpa unggah bukti transfer.** Dasar kebenaran adalah mutasi bank, bukan gambar dari customer (mudah dipalsukan dan tidak membuktikan uang masuk). Sistem tidak menyimpan gambar apa pun.
 - **Konfirmasi WhatsApp = jalur pengecualian**, bukan syarat: tombol "Saya sudah transfer, hubungi CS" di layar bayar membuka `wa.me` ke CS dengan pesan terisi (nomor pesanan, nominal, nama). Customer boleh melampirkan tangkapan layar di chat itu untuk memudahkan CS; foto itu bukan dasar keputusan.
+
+**Ketentuan produk etalase (dari PIC, 27 Nov; berlaku di dashboard Toko Online dan halaman etalase)**
+| Ketentuan | Penerapan |
+|---|---|
+| Nama produk | dipertahankan |
+| Kode produk | **tidak ada** (tidak di form, tidak di etalase) |
+| Kategori | dipertahankan |
+| Status | dipertahankan: Aktif (tampil di etalase) atau Nonaktif |
+| Poin benefit | **tidak ada** (daftar benefit di halaman produk toko lama dihapus; isi voucher cukup di deskripsi) |
+| Varian | langsung **durasi** (mis. 60 menit, 90 menit), bukan atribut bebas. Kosong untuk voucher nominal dan Magic Card |
+| Pilihan tanpa harga | **dihapus** (tidak ada pilihan aroma/oil di toko; popup pilihan di etalase hilang) |
+| Tanggal expired | **wajib ada**: ditampilkan di dashboard dan di etalase ("Berlaku sampai ..."). Nilainya dari **Masa berlaku template voucher** (jumlah hari sejak terbit atau tanggal tetap) dan wajib diisi di template; template tanpa masa berlaku tidak bisa dipilih untuk produk etalase |
+
+- Magic Card tetap lifetime (M13); di kolom expired tertulis "lifetime". Ini pengecualian yang perlu dikonfirmasi ke PIC.
+- Pemilihan template di form produk mengisi harga dan tanggal expired otomatis; Admin boleh mengubah harga jual online, tetapi tidak tanggal expired (ikut template).
 
 **Diagram:** alur beli 6.4l, jalur pengecualian pembayaran 6.4m, status pesanan 6.5d.
 
@@ -1542,6 +1557,7 @@ erDiagram
 - **Pembelian online tanpa login (27 Nov):** tanpa akun, kata sandi, dan OTP. Nomor HP wajib di checkout untuk kontak CS. Poin ditanyakan ke CS, tanpa halaman cek poin mandiri.
 - Pembayaran online lewat mutasi bank Moota dengan nominal unik (bukan payment gateway) pada fase pertama.
 - Magic Card online diaktifkan manual oleh staf, Member ID dikirim lewat WhatsApp.
+- **Ketentuan produk etalase dari PIC (27 Nov, lihat M15):** tanpa kode produk dan poin benefit, tanpa pilihan tanpa harga, varian langsung durasi, tanggal expired wajib; nama, kategori, status dipertahankan.
 
 **Pertanyaan terbuka (tidak menghalangi desain, dijawab saat fase migrasi):**
 - Q11. **Outstanding** Zenwel: itu piutang yang masih harus ditagih?
