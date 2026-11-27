@@ -109,6 +109,24 @@ class Voucher
         return $out;
     }
 
+    // Terbitkan kode dari satu baris pesanan online memakai salinan syarat saat dipesan ($terms), bukan template terkini.
+    // unit_no 1..qty + kunci unik (shop_order_item_id, unit_no) membuat kode tidak bisa terbit dobel untuk baris yang sama.
+    // $o: user_id, sale_id, name, phone.
+    public static function terbitOnline(object $item, array $terms, string $berlaku, array $o): void
+    {
+        $nama = $terms['name'];
+        $syarat = json_encode(array_intersect_key($terms, array_flip(['type', 'value', 'max_discount', 'min_transaction', 'branch_ids', 'services'])));
+        for ($n = 1; $n <= $item->qty; $n++) {
+            do {
+                $kode = 'KEV-'.self::acak(4).'-'.self::acak(4);
+            } while (DB::selectOne('SELECT 1 AS x FROM voucher_codes WHERE code = ?', [$kode]));
+            DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, expires_on, status, source, sale_id, shop_order_item_id, unit_no, recipient_name, recipient_phone, issued_by, issued_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, \'active\', \'sold\', ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
+                $item->voucher_template_id, $kode, $nama, $syarat, (int) $item->price, $berlaku, $o['sale_id'], $item->id, $n, $o['name'], $o['phone'], $o['user_id'], now()->toDateTimeString(),
+            ]);
+        }
+    }
+
     private static function acak(int $n): string
     {
         $s = '';

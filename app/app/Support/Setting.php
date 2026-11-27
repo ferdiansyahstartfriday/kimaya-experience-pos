@@ -12,6 +12,8 @@ class Setting
         'membership' => ['price' => 100000, 'discount_percent' => 15, 'birthday_variant_id' => null, 'birthday_months' => 1],
         // Loyalty point: dapat 1 poin per per_amount rupiah nilai layanan; tukar kelipatan redeem_step poin = redeem_value rupiah
         'poin' => ['enabled' => true, 'per_amount' => 1000, 'min_transaction' => 10000, 'redeem_step' => 250, 'redeem_value' => 5000, 'earn_on_redeem' => true],
+        // Toko Online: batas bayar (jam), rekening tujuan, nomor WA CS (untuk kode hilang / konfirmasi)
+        'toko' => ['expire_hours' => 2, 'bank' => '', 'account_no' => '', 'account_name' => '', 'wa_cs' => ''],
         // Template WhatsApp manual; updated_at (UTC) + updated_by untuk "Diubah terakhir"
         'wa' => [
             'konfirmasi' => "Halo {nama}, terima kasih sudah reservasi di {cabang}.
