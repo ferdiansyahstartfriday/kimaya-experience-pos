@@ -107,10 +107,10 @@ class MembershipTest extends TestCase
         $this->get('/pengaturan/membership')->assertInertia(fn (Assert $p) => $p->where('membership.birthday_variant_id', null));
     }
 
-    public function test_owner_melihat_tapi_tidak_bisa_mengubah_dan_cs_tidak_punya_akses(): void
+    public function test_owner_dan_cs_tidak_punya_akses(): void
     {
         $this->as('owner');
-        $this->get('/pengaturan/membership')->assertOk();
+        $this->get('/pengaturan/membership')->assertForbidden();
         $this->put('/pengaturan/membership', $this->payload())->assertForbidden();
         $this->as('cs');
         $this->get('/pengaturan/membership')->assertForbidden();

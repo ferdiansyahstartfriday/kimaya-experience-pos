@@ -171,15 +171,15 @@ class ProdukTest extends TestCase
         $this->get('/produk/9999')->assertNotFound();
     }
 
-    public function test_hak_akses_owner_hanya_lihat_cs_tanpa_kelola_produk(): void
+    public function test_hak_akses_owner_tanpa_produk_cs_tanpa_kelola_produk(): void
     {
         $this->as('admin');
         $p = $this->produk();
         $item = ['branch_id' => $this->a, 'tanggal' => '2026-11-20', 'items' => [['product_id' => $p, 'qty' => 1]]];
 
         $this->as('owner');
-        $this->get('/produk')->assertOk();
-        $this->get("/produk/$p")->assertOk();
+        $this->get('/produk')->assertForbidden();
+        $this->get("/produk/$p")->assertForbidden();
         $this->get('/produk/restock')->assertForbidden();
         $this->post('/produk/restock', $item)->assertForbidden();
         $this->post('/produk', ['sku' => 'Z'])->assertForbidden();

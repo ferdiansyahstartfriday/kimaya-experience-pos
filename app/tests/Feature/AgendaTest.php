@@ -340,12 +340,11 @@ class AgendaTest extends TestCase
         $this->assertSame(0, DB::table('therapist_leaves')->count());
     }
 
-    public function test_owner_hanya_melihat(): void
+    public function test_owner_tidak_punya_akses_agenda(): void
     {
         $id = $this->agenda('10:00');
         $this->as('owner');
-        $this->get('/agenda')->assertOk();
-        $this->get('/agenda')->assertInertia(fn (Assert $p) => $p->where('form', null));
+        $this->get('/agenda')->assertForbidden();
         $this->post('/agenda', $this->payload())->assertForbidden();
         $this->post("/agenda/$id/maju")->assertForbidden();
         $this->post('/agenda/libur', ['therapist_id' => $this->aya, 'date' => self::HARI, 'kind' => 'libur'])->assertForbidden();

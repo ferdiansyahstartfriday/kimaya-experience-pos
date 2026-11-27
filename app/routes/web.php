@@ -99,10 +99,11 @@ Route::middleware('auth')->group(function () {
     });
 
     // ---- Customer: lihat = CS + Admin + Owner; tambah/ubah = CS + Admin; hapus, gabung, poin manual = Admin
+    // Struk faktur dibuka dari Customer dan dari laporan Analitik (Owner hanya punya Analitik), jadi izinnya terpisah dari menu Customer
+    Route::get('customer/faktur/{id}', [FakturController::class, 'show'])->whereNumber('id')->middleware('akses:faktur_lihat');
     Route::middleware('akses:customer')->prefix('customer')->group(function () {
         Route::get('/', [CustomerController::class, 'index'])->name('customer');
         Route::get('cari', [CustomerController::class, 'cari']);
-        Route::get('faktur/{id}', [FakturController::class, 'show'])->whereNumber('id');
         Route::post('faktur/{id}/ajukan', [FakturController::class, 'ajukan'])->whereNumber('id')->middleware('akses:sale_ajukan');
         Route::put('faktur/{id}/komisi/{item}', [FakturController::class, 'koreksiKomisi'])->whereNumber(['id', 'item'])->middleware('akses:komisi_koreksi');
         Route::middleware('akses:customer_ubah')->group(function () {

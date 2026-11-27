@@ -119,14 +119,15 @@ class VoucherTest extends TestCase
         $this->get('/voucher/kode')->assertForbidden();
         $this->post('/voucher/terbitkan', [])->assertForbidden();
 
-        $this->actingAs(User::factory()->create(['role' => 'owner']));
-        $this->get('/voucher')->assertRedirect('/voucher/template');
-        $this->get('/voucher/template')->assertOk();
-        $this->get('/voucher/kode')->assertOk();
-        $this->get('/voucher/template/baru')->assertForbidden();   // Owner hanya lihat
+        $this->actingAs(User::factory()->create(['role' => 'owner']));   // Owner hanya memantau (Beranda dan Analitik)
+        foreach (['/voucher', '/voucher/cek', '/voucher/template', '/voucher/kode', '/voucher/template/baru'] as $u) {
+            $this->get($u)->assertForbidden();
+        }
         $this->post('/voucher/template', [])->assertForbidden();
 
         $this->actingAs($this->admin);
+        $this->get('/voucher')->assertRedirect('/voucher/template');
+        $this->get('/voucher/kode')->assertOk();
         $this->get('/voucher/template/baru')->assertOk();
     }
 

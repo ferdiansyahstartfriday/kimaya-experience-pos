@@ -67,7 +67,7 @@ Tujuan: jalur utama harian.
 ### Alur F. Void dan refund
 - [ ] 1. Pilih faktur yang memuat: produk, tukar poin, dan voucher. Catat dulu stok produk, saldo poin, dan status kode voucher.
 - [ ] 2. CS: ajukan void dengan alasan (VOID-01). Coba ajukan tanpa alasan (VOID-02).
-- [ ] 3. Login Owner (atau Admin): buka menu Void, lihat daftar dampak. Tolak dulu **tanpa** catatan: ditolak sistem (VOID-04).
+- [ ] 3. Login Admin: buka menu Void, lihat daftar dampak. Tolak dulu **tanpa** catatan: ditolak sistem (VOID-04).
 - [ ] 4. Setujui. Periksa semuanya (VOID-05): stok kembali, poin kembali, kode voucher aktif lagi, faktur Void, tidak masuk laporan penjualan dan komisi (VOID-11).
 - [ ] 5. Ajukan **refund** pada faktur lain, setujui, lalu "Tandai refund selesai" dengan metode (VOID-09).
 - [ ] 6. Void faktur Magic Card Andre: status member dicabut (VOID-07).
@@ -99,14 +99,14 @@ Tujuan: jalur utama harian.
 - [ ] 2. Login Fajar (MLG): data SBY tidak terlihat di Agenda, Produk, Analitik (ROLE-09).
 - [ ] 3. Fajar buka URL detail agenda SBY: 404 (ROLE-10).
 - [ ] 4. Admin buka Kasir, pilih cabang MLG, transaksi (KSR-13).
-- [ ] 5. Owner buka satu per satu menu: hanya lihat, tidak ada tombol ubah, tanpa Kasir (ROLE-03, ROLE-08).
+- [ ] 5. Login Owner: sidebar hanya Beranda dan Analitik; menu lain lewat URL 403; struk faktur bisa dibuka dari laporan (ROLE-03, ROLE-08, ROLE-08b).
 - [ ] 6. Login `yuni@kimaya.test` (nonaktif): ditolak (AUTH-04).
 
 ---
 
 ## Bagian 2. Peta fitur per menu
 
-Tanda di kolom role: A = Admin, O = Owner, C = CS. "lihat" = tanpa tombol ubah.
+Tanda di kolom role: A = Admin, O = Owner, C = CS. Owner hanya punya Beranda dan Analitik (hanya memantau).
 
 ### Beranda (A, O, C)
 - [ ] Kartu: total penjualan, nilai agenda, agenda akan datang, dibatalkan
@@ -127,7 +127,7 @@ Tanda di kolom role: A = Admin, O = Owner, C = CS. "lihat" = tanpa tombol ubah.
 - [ ] Bayar nanti (masuk Agenda)
 - [ ] Faktur, struk 80mm, ajukan void/refund
 
-### Agenda (C, A ubah, O lihat)
+### Agenda (C, A ubah)
 - [ ] Kalender per terapis
 - [ ] Buat agenda, tambah layanan di tengah sesi
 - [ ] Status maju satu langkah, batal dengan alasan, no-show
@@ -135,13 +135,13 @@ Tanda di kolom role: A = Admin, O = Owner, C = CS. "lihat" = tanpa tombol ubah.
 - [ ] Panel Belum dibayar dan Reservasi besok
 - [ ] Libur/cuti terapis dari header kolom
 
-### Voucher (A penuh, O lihat, C hanya Cek)
+### Voucher (A penuh, C hanya Cek)
 - [ ] Template voucher (3 tipe)
 - [ ] Terbit gratis banyak kode
 - [ ] Daftar kode, filter status, kirim WA kode
 - [ ] Cek voucher, batalkan kode (A)
 
-### Produk (A penuh, C restock cabangnya, O lihat)
+### Produk (A penuh, C restock cabangnya)
 - [ ] Daftar, filter jenis/status, cari
 - [ ] Detail stok per cabang
 - [ ] Restock
@@ -149,7 +149,7 @@ Tanda di kolom role: A = Admin, O = Owner, C = CS. "lihat" = tanpa tombol ubah.
 - [ ] Opname (A)
 - [ ] Tambah, ubah, nonaktifkan produk (A)
 
-### Customer (C, A penuh, O lihat)
+### Customer (C, A penuh)
 - [ ] Daftar, cari, profil, riwayat faktur dan poin
 - [ ] Tambah dan ubah, cek HP kembar
 - [ ] Hapus, gabung duplikat, poin manual (A)
@@ -158,25 +158,25 @@ Tanda di kolom role: A = Admin, O = Owner, C = CS. "lihat" = tanpa tombol ubah.
 - [ ] 25 laporan dengan filter dan ekspor CSV
 - [ ] Settlement harian (simpan oleh C)
 
-### Komisi (A kelola, O lihat)
+### Komisi (A kelola; Owner lewat Analitik)
 - [ ] Laporan per terapis dan rincian
 - [ ] Aturan komisi
 - [ ] Koreksi per faktur (C dan A, dari halaman faktur)
 
-### Layanan (A ubah, O lihat)
+### Layanan (A ubah)
 - [ ] Layanan dan varian, harga per cabang
 - [ ] Resep bahan, salin ke cabang
 - [ ] Pilihan produk (grup aroma)
 
-### Terapis (A ubah, O lihat)
+### Terapis (A ubah)
 - [ ] Daftar terapis per cabang, jadwal mingguan
 - [ ] Libur dan cuti per tanggal
 
-### Void (A dan O memutuskan)
+### Void (A memutuskan)
 - [ ] Antrean Menunggu, Disetujui, Ditolak
 - [ ] Detail dampak, setujui, tolak (catatan wajib), tandai refund selesai
 
-### Pengaturan umum (A ubah, O lihat)
+### Pengaturan umum (A ubah)
 - [ ] Cabang & pajak, Metode bayar, Akun staf (A saja)
 - [ ] Membership & poin, Tipe diskon, Alasan pembatalan, Template WhatsApp
 

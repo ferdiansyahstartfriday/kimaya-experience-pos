@@ -115,9 +115,10 @@ class LayananTest extends TestCase
         $this->get('/layanan?id=9999')->assertInertia(fn ($p) => $p->where('service.name', 'Layanan 1')); // id tak valid: kembali ke yang pertama
     }
 
-    public function test_tanpa_layanan_halaman_tetap_terbuka_owner_hanya_lihat_cs_ditolak(): void
+    public function test_tanpa_layanan_halaman_tetap_terbuka_owner_dan_cs_ditolak(): void
     {
-        $this->as('owner')->get('/layanan')->assertOk()->assertInertia(fn ($p) => $p->where('service', null));
+        $this->as('admin')->get('/layanan')->assertOk()->assertInertia(fn ($p) => $p->where('service', null));
+        $this->as('owner')->get('/layanan')->assertForbidden();
         $this->post('/layanan', ['name' => 'X', 'category' => 'Y'])->assertForbidden();
         $this->put('/varian/1', $this->varian())->assertForbidden();
         $this->delete('/varian/1')->assertForbidden();

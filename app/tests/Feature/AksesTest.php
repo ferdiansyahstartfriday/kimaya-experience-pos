@@ -47,9 +47,25 @@ class AksesTest extends TestCase
     public function test_matriks_menu_per_role(): void
     {
         // [role, path, status] sesuai PRD 3.1: CS tanpa Komisi/Pengaturan, Owner tanpa Kasir (Admin boleh Kasir, diputuskan user 26 Nov)
-        foreach ([['cs', '/kasir', 200], ['cs', '/komisi', 403], ['cs', '/pengaturan', 403], ['admin', '/komisi', 200], ['admin', '/kasir', 200], ['owner', '/kasir', 403], ['owner', '/pengaturan/cabang', 200], ['owner', '/pengaturan/akun', 403], ['admin', '/pengaturan/akun', 200], ['cs', '/layanan', 403], ['cs', '/terapis', 403], ['cs', '/void', 403], ['owner', '/layanan', 200], ['owner', '/terapis', 200], ['owner', '/void', 200], ['admin', '/void', 200], ['admin', '/pengaturan/layanan', 404], ['admin', '/pengaturan/void', 404]] as [$role, $path, $status]) {
+        foreach ([['cs', '/kasir', 200], ['cs', '/komisi', 403], ['cs', '/pengaturan', 403], ['admin', '/komisi', 200], ['admin', '/kasir', 200], ['owner', '/kasir', 403], ['owner', '/pengaturan/cabang', 403], ['owner', '/pengaturan/akun', 403], ['admin', '/pengaturan/akun', 200], ['cs', '/layanan', 403], ['cs', '/terapis', 403], ['cs', '/void', 403], ['owner', '/layanan', 403], ['owner', '/terapis', 403], ['owner', '/void', 403], ['admin', '/void', 200], ['admin', '/pengaturan/layanan', 404], ['admin', '/pengaturan/void', 404]] as [$role, $path, $status]) {
             $this->actingAs($this->user($role))->get($path)->assertStatus($status);
         }
+    }
+
+    // Keputusan user 27 Nov: Owner hanya memantau, yaitu Beranda dan Analitik. Menu lain 403, struk faktur tetap bisa dibuka dari laporan.
+    public function test_owner_hanya_beranda_dan_analitik(): void
+    {
+        $this->actingAs($this->user('owner'))->get('/')->assertInertia(
+            fn ($p) => $p->where('menu', fn ($m) => collect($m)->pluck('key')->all() === ['beranda', 'analitik'])
+        );
+        foreach (['/analitik', '/analitik/settlement', '/analitik/harian'] as $path) {
+            $this->get($path)->assertOk();
+        }
+        foreach (['/kasir', '/agenda', '/voucher', '/produk', '/layanan', '/terapis', '/customer', '/komisi', '/void', '/pengaturan', '/pengaturan/cabang'] as $path) {
+            $this->get($path)->assertForbidden();
+        }
+        $this->post('/void/1/putuskan', ['keputusan' => 'setuju'])->assertForbidden();
+        $this->get('/customer/faktur/999999')->assertNotFound();   // lolos izin (struk dibuka dari Analitik), faktur memang tidak ada
     }
 
     public function test_sidebar_hanya_berisi_menu_milik_role(): void

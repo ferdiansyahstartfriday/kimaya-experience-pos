@@ -94,10 +94,10 @@ class DiskonAlasanTest extends TestCase
         $this->put('/pengaturan/alasan/9999', ['name' => 'X'])->assertNotFound();
     }
 
-    public function test_owner_hanya_melihat_dan_cs_ditolak(): void
+    public function test_owner_dan_cs_ditolak(): void
     {
-        $this->as('owner')->get('/pengaturan/diskon')->assertOk();
-        $this->get('/pengaturan/alasan')->assertOk();
+        $this->as('owner')->get('/pengaturan/diskon')->assertForbidden();
+        $this->get('/pengaturan/alasan')->assertForbidden();
         $this->post('/pengaturan/diskon', $this->diskon())->assertForbidden();
         $this->post('/pengaturan/alasan', ['name' => 'X'])->assertForbidden();
         $this->as('cs')->get('/pengaturan/diskon')->assertForbidden();

@@ -105,7 +105,7 @@ p > strong:only-child { display: block; margin-top: 5mm; page-break-after: avoid
 <tr>
 <td>M8</td>
 <td>Void &amp; Refund</td>
-<td>CS/Admin ajukan, Admin/Owner setujui</td>
+<td>CS/Admin ajukan, Admin setujui</td>
 </tr>
 <tr>
 <td>M9</td>
@@ -161,7 +161,7 @@ p > strong:only-child { display: block; margin-top: 5mm; page-break-after: avoid
 <tr>
 <td><strong>Owner</strong></td>
 <td>Semua cabang</td>
-<td>Pantau bisnis: laporan, persetujuan. Tidak mengelola akun staf</td>
+<td><strong>Hanya memantau</strong>: Beranda dan Analitik (laporan, settlement). Tidak punya menu lain dan tidak mengubah data apa pun (keputusan 27 Nov)</td>
 </tr>
 </tbody></table>
 <h3 id="3-1-matriks-akses">3.1 Matriks akses</h3><table>
@@ -195,43 +195,43 @@ p > strong:only-child { display: block; margin-top: 5mm; page-break-after: avoid
 <td>Agenda</td>
 <td align="center">kelola (cabangnya)</td>
 <td align="center">lihat</td>
-<td align="center">lihat</td>
+<td align="center">-</td>
 </tr>
 <tr>
 <td>Customer</td>
 <td align="center">lihat/tambah/ubah</td>
 <td align="center">penuh (termasuk hapus, gabung duplikat)</td>
-<td align="center">lihat</td>
+<td align="center">-</td>
 </tr>
 <tr>
 <td>Layanan &amp; harga per cabang</td>
 <td align="center">lihat</td>
 <td align="center">penuh</td>
-<td align="center">lihat</td>
+<td align="center">-</td>
 </tr>
 <tr>
 <td>Produk &amp; stok</td>
 <td align="center">lihat + restock cabangnya</td>
 <td align="center">penuh</td>
-<td align="center">lihat</td>
+<td align="center">-</td>
 </tr>
 <tr>
 <td>Terapis &amp; jadwal</td>
 <td align="center">atur jadwal/libur cabangnya</td>
 <td align="center">penuh</td>
-<td align="center">lihat</td>
+<td align="center">-</td>
 </tr>
 <tr>
 <td>Template voucher &amp; voucher gratis</td>
 <td align="center">-</td>
 <td align="center">penuh</td>
-<td align="center">lihat</td>
+<td align="center">-</td>
 </tr>
 <tr>
 <td>Cek Voucher</td>
 <td align="center">ya</td>
 <td align="center">ya + batalkan kode</td>
-<td align="center">ya</td>
+<td align="center">-</td>
 </tr>
 <tr>
 <td>Ajukan void/refund</td>
@@ -243,13 +243,13 @@ p > strong:only-child { display: block; margin-top: 5mm; page-break-after: avoid
 <td>Setujui void/refund</td>
 <td align="center">-</td>
 <td align="center">ya</td>
-<td align="center">ya</td>
+<td align="center">-</td>
 </tr>
 <tr>
 <td>Aturan komisi</td>
 <td align="center">-</td>
 <td align="center">penuh</td>
-<td align="center">lihat</td>
+<td align="center">- (laporan komisi lewat Analitik)</td>
 </tr>
 <tr>
 <td>Analitik: Laporan</td>
@@ -279,7 +279,7 @@ p > strong:only-child { display: block; margin-top: 5mm; page-break-after: avoid
 <td>Pengaturan (metode bayar, pajak)</td>
 <td align="center">-</td>
 <td align="center">penuh</td>
-<td align="center">lihat</td>
+<td align="center">-</td>
 </tr>
 <tr>
 <td>Migrasi data</td>
@@ -287,7 +287,14 @@ p > strong:only-child { display: block; margin-top: 5mm; page-break-after: avoid
 <td align="center">ya</td>
 <td align="center">-</td>
 </tr>
+<tr>
+<td>Buka struk faktur (dari laporan Analitik)</td>
+<td align="center">cabangnya</td>
+<td align="center">ya</td>
+<td align="center">ya (hanya baca)</td>
+</tr>
 </tbody></table>
+<p><strong>Owner hanya memantau (27 Nov):</strong> menu Owner hanya Beranda dan Analitik. Menu lain dan semua aksi tulis, termasuk menyetujui void/refund, ditolak server (403). Owner tetap bisa membuka struk faktur dari laporan Analitik (hanya baca).</p>
 <p><strong>Implementasi:</strong> role disimpan di <code>users.role</code>, peta izin di satu file <code>config/permissions.php</code>. Menu sidebar dan middleware membaca peta yang sama, sehingga mengubah akses cukup di satu tempat. Tabel izin di database baru dibuat bila nanti perlu role kustom.</p>
 <hr>
 <h2 id="4-kebutuhan-fungsional">4. Kebutuhan Fungsional</h2><h3 id="m1-autentikasi-amp-akses">M1. Autentikasi &amp; Akses</h3><ul>
@@ -493,14 +500,14 @@ Semua diskon tercatat (siapa, berapa, alasan) di laporan diskon.</li>
 <li><strong>Satu transaksi hanya boleh memakai satu kode voucher.</strong></li>
 </ul>
 <p><strong>QR voucher:</strong> setiap kode punya QR (isi = kode). QR tercetak di struk penjualan voucher dan di cetakan voucher gratis. Pesan WA berisi kode teks.</p>
-<p><strong>Menu Cek Voucher (CS, Admin, Owner):</strong> ketik / scan kode tanpa membuka kasir. Menampilkan: nama voucher, tipe &amp; nilai, treatment/varian berlaku, cabang berlaku, status (aktif / terpakai / kedaluwarsa / dibatalkan), tanggal terbit &amp; kedaluwarsa, asal (dijual di invoice mana / gratis oleh siapa), dan detail pemakaian (tanggal, cabang, invoice). Admin bisa membatalkan kode dari sini dengan alasan.</p>
+<p><strong>Menu Cek Voucher (CS, Admin):</strong> ketik / scan kode tanpa membuka kasir. Menampilkan: nama voucher, tipe &amp; nilai, treatment/varian berlaku, cabang berlaku, status (aktif / terpakai / kedaluwarsa / dibatalkan), tanggal terbit &amp; kedaluwarsa, asal (dijual di invoice mana / gratis oleh siapa), dan detail pemakaian (tanggal, cabang, invoice). Admin bisa membatalkan kode dari sini dengan alasan.</p>
 <ul>
 <li>Bila transaksi di-void, kode yang dipakai kembali aktif (bila belum kedaluwarsa); kode yang dijual di transaksi tersebut ikut dibatalkan (bila belum dipakai).</li>
 </ul>
 <h3 id="m7-shift-kas-dihapus">M7. Shift Kas (dihapus)</h3><p>Keputusan 26 Nov: fitur shift dibuang total (tabel <code>shifts</code>, <code>cash_movements</code>, kolom <code>sales.shift_id</code>). Tidak ada buka/tutup shift, modal awal, atau kas masuk/keluar. Uang fisik dicocokkan lewat <strong>Settlement harian per cabang</strong> (lihat M11).</p>
 <h3 id="m8-void-amp-refund">M8. Void &amp; Refund</h3><ul>
 <li>CS atau Admin mengajukan dari detail transaksi dengan alasan.</li>
-<li>Admin atau Owner menyetujui / menolak.</li>
+<li>Admin menyetujui / menolak (Owner hanya memantau).</li>
 <li><strong>Void</strong> (setujui): transaksi berstatus void, stok produk dikembalikan, voucher dikembalikan, komisi batal, tidak dihitung di laporan penjualan.</li>
 <li><strong>Refund:</strong> sama seperti void + status pengembalian uang (<code>pending</code> → <code>refunded</code>) dicatat manual beserta metode pengembalian.</li>
 <li>Semua tindakan tercatat di audit log.</li>
@@ -544,7 +551,7 @@ Semua diskon tercatat (siapa, berapa, alasan) di laporan diskon.</li>
 <li><strong>Dasar hitung:</strong> nilai baris setelah diskon. Pembayaran pakai voucher <strong>tidak</strong> mengurangi dasar komisi.</li>
 <li><strong>Produk berkomisi</strong> (mis. produk dengan komisi nominal) wajib memilih terapis di baris kasir.</li>
 <li><strong>Snapshot:</strong> komisi dihitung saat transaksi disimpan dan disimpan per baris, jadi perubahan aturan tidak mengubah transaksi lama. Void membatalkan komisi.</li>
-<li><strong>Menu Komisi (Admin; Owner lihat):</strong> kelola aturan, laporan per terapis per periode + rincian per transaksi + ekspor.</li>
+<li><strong>Menu Komisi (Admin; Owner melihat laporan komisi lewat Analitik):</strong> kelola aturan, laporan per terapis per periode + rincian per transaksi + ekspor.</li>
 <li><strong>Koreksi komisi per faktur (CS cabangnya, Admin):</strong> ganti terapis atau nilai komisi per baris faktur bila salah input; tercatat di audit log (seperti Kimaya Reserve).</li>
 </ul>
 <h3 id="m11-beranda-dan-analitik-skema-sama-dengan-kimaya-reserve-tampilan-dibuat-ulang">M11. Beranda dan Analitik (skema sama dengan Kimaya Reserve, tampilan dibuat ulang)</h3><p>Dua menu terpisah:</p>
@@ -1042,7 +1049,7 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
         a17(["Transaksi kasir, pilih cabang kerja, ajukan void / refund"])
     end
     AD --- a1 &amp; a2 &amp; a3 &amp; a4 &amp; a5 &amp; a6 &amp; a7 &amp; a8
-    AD --- a9 &amp; a10 &amp; a11 &amp; a12 &amp; a13 &amp; a14 &amp; a15 &amp; a16 &amp; a17</pre></figure><p><strong>6.2c Owner (semua cabang, tanpa kelola akun staf)</strong></p>
+    AD --- a9 &amp; a10 &amp; a11 &amp; a12 &amp; a13 &amp; a14 &amp; a15 &amp; a16 &amp; a17</pre></figure><p><strong>6.2c Owner (semua cabang, hanya memantau)</strong></p>
 <figure class="diagram"><pre class="mermaid">flowchart LR
     OW(["Owner"])
     subgraph S["Kimaya Experience POS"]
@@ -1050,12 +1057,10 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
         o1(["Login"])
         o2(["Beranda semua cabang"])
         o3(["Laporan semua cabang"])
-        o4(["Setujui void / refund"])
         o5(["Pantau settlement"])
-        o6(["Cek voucher"])
-        o7(["Lihat master data dan pengaturan"])
+        o6(["Buka struk dari laporan (hanya baca)"])
     end
-    OW --- o1 &amp; o2 &amp; o3 &amp; o4 &amp; o5 &amp; o6 &amp; o7</pre></figure><h3 id="6-3-peta-menu-per-role">6.3 Peta Menu per Role</h3><figure class="diagram"><pre class="mermaid">flowchart TB
+    OW --- o1 &amp; o2 &amp; o3 &amp; o5 &amp; o6</pre></figure><h3 id="6-3-peta-menu-per-role">6.3 Peta Menu per Role</h3><figure class="diagram"><pre class="mermaid">flowchart TB
     L["Login"] --&gt; R{"Role akun"}
     R -- CS --&gt; CSM
     R -- Admin --&gt; ADM
@@ -1075,11 +1080,9 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
         d8a ~~~ d9["Pengaturan umum: cabang &amp; pajak, metode bayar, akun staf, membership &amp; poin, tipe diskon, alasan batal, template WA, migrasi Zenwel"]
     end
 
-    subgraph OWM["Menu Owner (11, tanpa Kasir)"]
+    subgraph OWM["Menu Owner (2, hanya memantau)"]
         direction TB
-        w1["Beranda semua cabang"] ~~~ w2["Agenda: lihat"] ~~~ w3["Voucher: cek"] ~~~ w4["Produk: lihat"]
-        w4 ~~~ w4a["Layanan: lihat"] ~~~ w4b["Terapis: lihat"] ~~~ w5["Customer: lihat"] ~~~ w6["Analitik: Laporan, Settlement"]
-        w6 ~~~ w7["Komisi: lihat"] ~~~ w7a["Void: setujui / tolak"] ~~~ w8["Pengaturan umum: lihat"]
+        w1["Beranda semua cabang"] ~~~ w6["Analitik: Laporan, Settlement"]
     end</pre></figure><p><strong>Urutan menu sidebar (semua role):</strong> Beranda, Kasir, Agenda, Voucher, Produk, Layanan, Terapis, Customer, Analitik, Komisi, Void, Pengaturan (keputusan 27 Nov: Layanan, Terapis, dan Void dipisah dari Pengaturan jadi menu utama). Menu yang tidak boleh diakses role tersebut disembunyikan, urutan sisanya tetap. Pengaturan hanya berisi pengaturan umum: cabang &amp; pajak, metode bayar, akun staf, membership &amp; poin, tipe diskon, alasan pembatalan, template WhatsApp, migrasi. Desain per layar ada di folder <code>design/</code> (desain lama masih menampilkan Layanan, Terapis, dan Persetujuan void sebagai sub-menu Pengaturan).</p>
 <h3 id="6-4-activity-diagram">6.4 Activity Diagram</h3><p><strong>6.4a Reservasi sampai Bayar</strong></p>
 <figure class="diagram"><pre class="mermaid">flowchart TD
@@ -1235,7 +1238,7 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
 <figure class="diagram"><pre class="mermaid">flowchart TD
     A(["CS buka detail transaksi"]) --&gt; B["Ajukan void / refund + alasan"]
     B --&gt; C["Status pengajuan: pending"]
-    C --&gt; D{"Admin / Owner putuskan"}
+    C --&gt; D{"Admin putuskan"}
     D -- Tolak --&gt; E["Status: rejected"] --&gt; Z(["Selesai"])
     D -- Setuju --&gt; F["Transaksi: void"]
     F --&gt; G["Kembalikan stok produk + bahan"]
@@ -1329,8 +1332,8 @@ Katalog laporan per kategori. Setiap laporan berisi kartu ringkasan, grafik bila
     end note</pre></figure><p><strong>6.5c Pengajuan Void / Refund</strong></p>
 <figure class="diagram"><pre class="mermaid">stateDiagram-v2
     [*] --&gt; pending: CS ajukan
-    pending --&gt; rejected: Admin / Owner tolak
-    pending --&gt; approved: Admin / Owner setuju
+    pending --&gt; rejected: Admin tolak
+    pending --&gt; approved: Admin setuju
     approved --&gt; void_selesai: tipe void
     approved --&gt; refund_pending: tipe refund
     refund_pending --&gt; refunded: uang dikembalikan

@@ -78,7 +78,8 @@ function Ajukan({ saleId, onClose }: { saleId: number; onClose: () => void }) {
 }
 
 export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers, terapisCabang }: Props) {
-    const { can } = usePage<SharedProps>().props;
+    const { can, auth } = usePage<SharedProps>().props;
+    const role = auth.user?.role;
     const [ajukan, setAjukan] = useState(false);
     const [koreksi, setKoreksi] = useState<Item | null>(null);
     const lunas = sale.status === 'completed';
@@ -93,7 +94,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
     return (
         <AppLayout
             title={`Faktur ${sale.invoice_no}`}
-            back={customer ? { href: `/customer?id=${customer.id}`, label: customer.name } : { href: '/kasir', label: 'Kasir' }}
+            back={role === 'owner' ? { href: '/analitik', label: 'Analitik' } : customer ? { href: `/customer?id=${customer.id}`, label: customer.name } : { href: '/kasir', label: 'Kasir' }}
             subtitle={<span className="flex items-center gap-2"><Badge tone={lunas ? 'green' : 'red'}>{lunas ? 'Lunas' : 'Void'}</Badge>{menunggu && <Badge tone="gold">Menunggu persetujuan {pengajuan!.type}</Badge>}{sale.refund_status === 'pending' && <Badge tone="gold">Refund menunggu uang kembali</Badge>}{sale.refund_status === 'refunded' && <Badge tone="green">Refund selesai</Badge>}{tgl(sale.sold_at)} &middot; {sale.branch} &middot; dibuat oleh {sale.cashier}</span>}
             action={<>{lunas && can.saleAjukan && !menunggu && <Btn tone="line" className="!border-0 !bg-[#FDE8E6] !text-[#E5483B]" onClick={() => setAjukan(true)}>Ajukan void</Btn>}<Btn onClick={() => window.print()}>Cetak struk</Btn></>}
         >

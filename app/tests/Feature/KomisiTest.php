@@ -88,11 +88,11 @@ class KomisiTest extends TestCase
         $this->get('/komisi/aturan')->assertForbidden();
         $this->get('/komisi/ekspor')->assertForbidden();
 
-        $this->actingAs($this->owner);
-        $this->get('/komisi')->assertOk();
-        $this->get('/komisi/aturan')->assertOk();
-        $this->get('/komisi/ekspor')->assertOk();
-        $this->post('/komisi/aturan', [])->assertForbidden();              // Owner hanya lihat
+        $this->actingAs($this->owner);                                      // Owner hanya memantau lewat Analitik (Laporan komisi), bukan menu Komisi
+        $this->get('/komisi')->assertForbidden();
+        $this->get('/komisi/aturan')->assertForbidden();
+        $this->get('/komisi/ekspor')->assertForbidden();
+        $this->post('/komisi/aturan', [])->assertForbidden();
         $this->delete('/komisi/aturan/1')->assertForbidden();
 
         $this->actingAs($this->admin);
@@ -196,7 +196,7 @@ class KomisiTest extends TestCase
         $lama = $this->jual($this->layanan($this->bimo), 200000);        // bulan lalu
         DB::table('sales')->where('id', $lama)->update(['sold_at' => '2026-10-15 03:00:00']);
 
-        $this->actingAs($this->owner);
+        $this->actingAs($this->admin);
         $this->get("/komisi?cabang={$this->a}&dari=2026-11-01&sampai=2026-11-26")->assertInertia(fn (Assert $p) => $p
             ->where('kpi', ['komisi' => 35000, 'omzet' => 700000, 'treatment' => 3, 'aktif' => 2])
             ->where('terapis.rows.0.name', 'Aya')->where('terapis.rows.0.komisi', 25000)->where('terapis.rows.0.treatment', 2)->where('terapis.rows.0.omzet', 500000)

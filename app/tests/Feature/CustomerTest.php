@@ -283,14 +283,16 @@ class CustomerTest extends TestCase
 
     // ---------- Akses
 
-    public function test_owner_hanya_melihat_dan_pencarian_ringkas_berfungsi(): void
+    public function test_owner_tidak_punya_akses_customer_dan_pencarian_ringkas_berfungsi(): void
     {
         $this->cust(['name' => 'Dewi Anggraini']);
         $this->as('owner');
-        $this->get('/customer')->assertOk();
+        $this->get('/customer')->assertForbidden();
         $this->post('/customer', $this->form())->assertForbidden();
+        $this->getJson('/customer/cari?q=dewi')->assertForbidden();
+        $this->getJson('/customer/cek-hp?phone=0812')->assertForbidden();
+        $this->as('admin');
         $this->getJson('/customer/cari?q=dewi')->assertJsonCount(1)->assertJsonPath('0.name', 'Dewi Anggraini');
         $this->getJson('/customer/cari?q=d')->assertExactJson([]);
-        $this->getJson('/customer/cek-hp?phone=0812')->assertForbidden();
     }
 }

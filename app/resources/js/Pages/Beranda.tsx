@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import type { CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
@@ -6,6 +6,7 @@ import { Badge, Icon } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp, rpRingkas, tglHari, tglLokal } from '@/lib/format';
 import { CabangPill, KpiCard, SelectPill, type Tone } from '@/Pages/Analitik/shared';
+import type { SharedProps } from '@/types';
 
 type Seri = { tgl: string; penjualan: number; agenda: number };
 type Akan = { tgl: string; ok: number; batal: number };
@@ -131,6 +132,7 @@ function Teratas({ judul, data }: { judul: string; data: Top[] }) {
 }
 
 export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, seri, akan, aktivitas, layanan, produk }: Props) {
+    const bisaAgenda = usePage<SharedProps>().props.menu.some((m) => m.key === 'agenda'); // Owner hanya punya Beranda dan Analitik
     const periode = `${tglLokal(dari)} - ${tglLokal(sampai, true)}`;
     const cards: [string, string, string, string, Tone][] = [
         ['Total penjualan', rp(kartu.penjualan), periode, 'cash', 'pri'],
@@ -171,7 +173,7 @@ export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, s
 
             <div className="mt-5 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-5">
                 <section className="rounded-3xl bg-white p-6">
-                    <div className="flex items-center justify-between"><div><h2 className="text-[18px] font-semibold">Aktivitas agenda</h2><p className="text-[12px] text-[#8C8C8C]">{hari} hari terakhir</p></div><Link href="/agenda" className="text-[13px] font-medium text-pri">Buka agenda &rarr;</Link></div>
+                    <div className="flex items-center justify-between"><div><h2 className="text-[18px] font-semibold">Aktivitas agenda</h2><p className="text-[12px] text-[#8C8C8C]">{hari} hari terakhir</p></div>{bisaAgenda && <Link href="/agenda" className="text-[13px] font-medium text-pri">Buka agenda &rarr;</Link>}</div>
                     <div className="mt-3 space-y-2">
                         {aktivitas.length === 0 && <div className="py-8 text-center text-[13px] text-[#8C8C8C]">Belum ada agenda di periode ini.</div>}
                         {aktivitas.map((a) => {

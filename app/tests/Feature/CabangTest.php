@@ -53,9 +53,9 @@ class CabangTest extends TestCase
         $this->assertSame(0, (int) $b->tax_enabled);
     }
 
-    public function test_owner_hanya_melihat_dan_cs_tidak_boleh_masuk(): void
+    public function test_owner_dan_cs_tidak_boleh_masuk(): void
     {
-        $this->as('owner')->get('/pengaturan/cabang')->assertOk()->assertInertia(fn ($p) => $p->where('can.pengaturanUbah', false));
+        $this->as('owner')->get('/pengaturan/cabang')->assertForbidden();
         $this->post('/pengaturan/cabang', $this->data())->assertForbidden();
         $this->as('cs')->get('/pengaturan/cabang')->assertForbidden();
         $this->assertSame(0, DB::table('branches')->count());

@@ -120,9 +120,9 @@ class TerapisTest extends TestCase
         $this->get('/terapis?cabang='.$this->b)->assertInertia(fn ($p) => $p->where('therapists.total', 1));
     }
 
-    public function test_owner_hanya_melihat_dan_cs_ditolak(): void
+    public function test_owner_dan_cs_ditolak(): void
     {
-        $this->as('owner')->get('/terapis')->assertOk();
+        $this->as('owner')->get('/terapis')->assertForbidden();
         $this->post('/terapis', $this->body())->assertForbidden();
         $this->put('/terapis/1', $this->body())->assertForbidden();
         $this->as('cs')->get('/terapis')->assertForbidden();

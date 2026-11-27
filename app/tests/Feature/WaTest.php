@@ -64,10 +64,10 @@ class WaTest extends TestCase
         $this->put('/pengaturan/wa', $this->payload(['voucher' => str_repeat('a', 1001)]))->assertSessionHasErrors('voucher');
     }
 
-    public function test_owner_lihat_saja_dan_cs_tidak_punya_akses(): void
+    public function test_owner_dan_cs_tidak_punya_akses(): void
     {
         $this->as('owner');
-        $this->get('/pengaturan/wa')->assertOk();
+        $this->get('/pengaturan/wa')->assertForbidden();
         $this->put('/pengaturan/wa', $this->payload())->assertForbidden();
         $this->as('cs');
         $this->get('/pengaturan/wa')->assertForbidden();

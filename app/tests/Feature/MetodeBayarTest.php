@@ -81,9 +81,9 @@ class MetodeBayarTest extends TestCase
         $this->assertSame([], $this->cabangBerlaku('QRIS Semua Bank'));
     }
 
-    public function test_owner_melihat_saja_dan_cs_ditolak(): void
+    public function test_owner_dan_cs_ditolak(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'owner']))->get('/pengaturan/metode')->assertOk();
+        $this->actingAs(User::factory()->create(['role' => 'owner']))->get('/pengaturan/metode')->assertForbidden();
         $this->post('/pengaturan/metode', ['name' => 'X', 'type' => 'edc', 'scope' => 'all'])->assertForbidden();
         $this->actingAs(User::factory()->create(['role' => 'cs']))->get('/pengaturan/metode')->assertForbidden();
     }

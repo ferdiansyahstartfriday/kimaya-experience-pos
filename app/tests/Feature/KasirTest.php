@@ -469,6 +469,8 @@ class KasirTest extends TestCase
         $sale = $this->fakturTunai();
         $req = $this->ajukan($sale);
         $this->actingAs(User::factory()->create(['role' => 'owner']));
+        $this->post("/void/$req/putuskan", ['keputusan' => 'tolak', 'catatan' => 'Coba'])->assertForbidden();   // Owner hanya memantau
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
 
         $this->post("/void/$req/putuskan", ['keputusan' => 'tolak'])->assertSessionHasErrors('catatan');
         $this->post("/void/$req/putuskan", ['keputusan' => 'tolak', 'catatan' => 'Tidak ada bukti'])->assertRedirect('/void?tab=ditolak');
@@ -556,7 +558,7 @@ class KasirTest extends TestCase
     {
         $sale = $this->fakturTunai($this->member);
         $this->ajukan($sale);
-        $this->actingAs(User::factory()->create(['role' => 'owner']));
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
 
         $this->get('/void')->assertOk()->assertInertia(fn ($p) => $p->component('Pengaturan/Persetujuan')->where('tab', 'menunggu')->where('jumlah.menunggu', 1)
             ->where('selected.invoice_no', 'KE-AAA-261126-0001')->where('selected.dampak.0', 'Faktur jadi Void, keluar dari laporan penjualan')

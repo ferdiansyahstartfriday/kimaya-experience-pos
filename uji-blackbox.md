@@ -76,21 +76,22 @@ Catatan: aturan bisnis inti (harga, diskon, pajak, poin, stok, komisi, void) sud
 | AUTH-09 | Belum login | Buka `/kasir` tanpa login | Diarahkan ke login | | |
 | ROLE-01 | Sidebar CS | Login CS | Menu: Beranda, Kasir, Agenda, Voucher, Produk, Customer, Analitik. **Tanpa** Layanan, Terapis, Komisi, Void, Pengaturan | | |
 | ROLE-02 | Sidebar Admin | Login Admin | 12 menu: Beranda, Kasir, Agenda, Voucher, Produk, Layanan, Terapis, Customer, Analitik, Komisi, Void, Pengaturan | | |
-| ROLE-03 | Sidebar Owner | Login Owner | 11 menu, tanpa Kasir. Layanan, Terapis, Komisi, Pengaturan hanya lihat; Void bisa memutuskan | | |
+| ROLE-03 | Sidebar Owner | Login Owner | Hanya 2 menu: Beranda dan Analitik (Owner hanya memantau) | | |
 | ROLE-04 | CS buka Pengaturan lewat URL | Login CS, buka `/pengaturan/akun` | 403 | | |
 | ROLE-04b | CS buka menu yang dipindah lewat URL | Login CS, buka `/layanan`, `/terapis`, `/void` | Semuanya 403 | | |
 | ROLE-04c | Alamat lama | Login Admin, buka `/pengaturan/layanan` dan `/pengaturan/void` | 404 (halaman sudah pindah) | | |
 | ROLE-05 | CS buka Komisi lewat URL | Login CS, buka `/komisi` | 403 | | |
 | ROLE-06 | Owner buka Kasir lewat URL | Login Owner, buka `/kasir` | 403 | | |
 | ROLE-07 | Owner buka Akun staf | Login Owner, buka `/pengaturan/akun` | 403 (Owner tidak boleh kelola akun) | | |
-| ROLE-08 | Owner ubah data | Login Owner, buka Pengaturan > Cabang | Hanya lihat, tombol tambah/ubah/hapus tidak ada | | |
+| ROLE-08 | Owner buka menu lain lewat URL | Login Owner, buka `/agenda`, `/voucher`, `/produk`, `/layanan`, `/terapis`, `/customer`, `/komisi`, `/void`, `/pengaturan/cabang` | Semuanya 403 | | |
+| ROLE-08b | Owner buka struk dari laporan | Login Owner, Analitik > Daftar faktur, klik nomor faktur | Struk terbuka, hanya baca; tombol Kembali ke Analitik; tidak ada tombol ajukan void | | |
 | ROLE-09 | CS kunci cabang | Login CS SBY, cek filter cabang di Agenda, Produk, Analitik | Hanya SBY, tidak ada pilihan cabang lain | | |
 | ROLE-10 | CS agenda cabang lain | CS SBY buka URL detail agenda milik cabang MLG | 404 | | |
 | ROLE-11 | Admin pilih cabang kerja | Login Admin, buka Kasir | Diminta memilih cabang kerja, pilihan bisa diganti | | |
 
 ---
 
-## 3. Pengaturan (Admin ubah, Owner lihat)
+## 3. Pengaturan (hanya Admin)
 
 | No | Skenario | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|---|
@@ -176,7 +177,7 @@ Catatan: aturan bisnis inti (harga, diskon, pajak, poin, stok, komisi, void) sud
 | AGD-14 | Pengingat H-1 | Panel "Reservasi besok", kirim pengingat | Pesan berisi data agenda, tercatat | | |
 | AGD-15 | Libur terapis dari agenda | Klik header kolom terapis, set libur tanggal tertentu | Tersimpan, bisa dihapus | | |
 | AGD-16 | Customer > Buat agenda | Dari profil customer klik Buat agenda | Form agenda terisi customer itu | | |
-| AGD-17 | Owner | Login Owner, buka Agenda | Hanya lihat, tidak ada tombol ubah | | |
+| AGD-17 | Owner | Login Owner, buka `/agenda` | 403, menu Agenda tidak ada di sidebar | | |
 | AGD-18 | Belum dibayar | Agenda Hadir/Dikerjakan | Muncul di panel Belum dibayar, tombol Bayar (hanya CS/Admin) membuka Kasir terisi | | |
 
 ---
@@ -286,7 +287,7 @@ Login CS SBY kecuali disebut lain. Untuk tiap transaksi cek: total, rincian paja
 | VOID-01 | Ajukan void | CS buka faktur, ajukan dengan alasan | Status faktur tetap Selesai sampai disetujui, permintaan masuk antrean Menunggu | | |
 | VOID-02 | Alasan wajib | Ajukan tanpa alasan | Ditolak | | |
 | VOID-03 | CS tidak bisa memutuskan | Login CS, buka `/void` | 403 | | |
-| VOID-04 | Tolak wajib catatan | Admin/Owner tolak tanpa catatan | Ditolak. Dengan catatan: status Ditolak | | |
+| VOID-04 | Tolak wajib catatan | Admin tolak tanpa catatan | Ditolak. Dengan catatan: status Ditolak | | |
 | VOID-05 | Setujui void | Setujui void faktur dengan produk + poin + voucher | Faktur Void, stok kembali, poin earn ditarik, poin yang dipakai kembali, kode voucher yang dipakai aktif lagi, komisi tidak dihitung | | |
 | VOID-06 | Void faktur jual voucher | Void faktur yang menjual voucher (belum dipakai) | Kode yang dijual dibatalkan. Jika sudah dipakai, kode tetap | | |
 | VOID-07 | Void faktur Magic Card | Void faktur penjualan Magic Card | Status member dicabut | | |
@@ -310,7 +311,7 @@ Login CS SBY kecuali disebut lain. Untuk tiap transaksi cek: total, rincian paja
 | KOM-07 | Koreksi | CS/Admin koreksi komisi satu baris faktur | Alasan wajib, badge Dikoreksi, tercatat audit | | |
 | KOM-08 | Void | Void faktur | Komisinya tidak masuk laporan | | |
 | KOM-09 | Ekspor CSV | Klik Ekspor | File terunduh, angka sama dengan layar | | |
-| KOM-10 | Hak | Owner dan CS | Owner hanya lihat, CS tidak punya menu | | |
+| KOM-10 | Hak | Owner dan CS | Owner dan CS tidak punya menu Komisi (403). Owner melihat laporan komisi lewat Analitik | | |
 
 ---
 

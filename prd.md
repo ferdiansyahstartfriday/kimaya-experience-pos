@@ -41,7 +41,7 @@ Sistem sebelumnya (Kimaya Reserve) terlalu banyak fitur dan akses terpecah (subd
 | M5 | Kasir | Transaksi layanan + produk + voucher, bayar gabungan, struk |
 | M6 | Voucher | Template voucher, jual di kasir, kode sekali pakai |
 | M7 | ~~Shift Kas~~ | **Dihapus 26 Nov.** Tanpa buka/tutup shift dan kas masuk/keluar; pencocokan uang ditangani Settlement harian (M11) |
-| M8 | Void & Refund | CS/Admin ajukan, Admin/Owner setujui |
+| M8 | Void & Refund | CS/Admin ajukan, Admin setujui |
 | M9 | Stok Produk | Stok per cabang, restock, opname |
 | M10 | Komisi Terapis | Dihitung otomatis per item, disimpan saat transaksi |
 | M11 | Beranda dan Analitik | Beranda (isi Beranda Zenwel); Analitik = katalog laporan + settlement harian (skema Kimaya Reserve) |
@@ -60,7 +60,7 @@ Member app / login customer, OTP WhatsApp, stamp, tier member, pembayaran online
 |---|---|---|
 | **CS** | 1 cabang (ditetapkan di akun) | Operasional depan: kasir, agenda, customer, jual voucher |
 | **Admin** | Semua cabang | Operasional pusat: master data, akun staf, voucher, persetujuan. Boleh memakai Kasir (memilih cabang kerja) |
-| **Owner** | Semua cabang | Pantau bisnis: laporan, persetujuan. Tidak mengelola akun staf |
+| **Owner** | Semua cabang | **Hanya memantau**: Beranda dan Analitik (laporan, settlement). Tidak punya menu lain dan tidak mengubah data apa pun (keputusan 27 Nov) |
 
 ### 3.1 Matriks akses
 
@@ -69,22 +69,25 @@ Member app / login customer, OTP WhatsApp, stamp, tier member, pembayaran online
 | Beranda (isi Beranda Zenwel) | cabangnya | semua | semua |
 | Kasir (transaksi) | ya (cabangnya) | ya (pilih cabang kerja) | - |
 | Jual voucher (dapat kode) | ya | ya (lewat Kasir) | - |
-| Agenda | kelola (cabangnya) | lihat | lihat |
-| Customer | lihat/tambah/ubah | penuh (termasuk hapus, gabung duplikat) | lihat |
-| Layanan & harga per cabang | lihat | penuh | lihat |
-| Produk & stok | lihat + restock cabangnya | penuh | lihat |
-| Terapis & jadwal | atur jadwal/libur cabangnya | penuh | lihat |
-| Template voucher & voucher gratis | - | penuh | lihat |
-| Cek Voucher | ya | ya + batalkan kode | ya |
+| Agenda | kelola (cabangnya) | lihat | - |
+| Customer | lihat/tambah/ubah | penuh (termasuk hapus, gabung duplikat) | - |
+| Layanan & harga per cabang | lihat | penuh | - |
+| Produk & stok | lihat + restock cabangnya | penuh | - |
+| Terapis & jadwal | atur jadwal/libur cabangnya | penuh | - |
+| Template voucher & voucher gratis | - | penuh | - |
+| Cek Voucher | ya | ya + batalkan kode | - |
 | Ajukan void/refund | ya | ya | - |
-| Setujui void/refund | - | ya | ya |
-| Aturan komisi | - | penuh | lihat |
+| Setujui void/refund | - | ya | - |
+| Aturan komisi | - | penuh | - (laporan komisi lewat Analitik) |
 | Analitik: Laporan | cabangnya (laporan tertentu Admin/Owner saja, lihat M11) | semua | semua |
 | Analitik: Settlement | simpan (cabangnya) | pantau | pantau |
 | Koreksi komisi per faktur | ya (cabangnya) | ya | - |
 | Akun staf | - | penuh | **tidak ada** |
-| Pengaturan (metode bayar, pajak) | - | penuh | lihat |
+| Pengaturan (metode bayar, pajak) | - | penuh | - |
 | Migrasi data | - | ya | - |
+| Buka struk faktur (dari laporan Analitik) | cabangnya | ya | ya (hanya baca) |
+
+**Owner hanya memantau (27 Nov):** menu Owner hanya Beranda dan Analitik. Menu lain dan semua aksi tulis, termasuk menyetujui void/refund, ditolak server (403). Owner tetap bisa membuka struk faktur dari laporan Analitik (hanya baca).
 
 **Implementasi:** role disimpan di `users.role`, peta izin di satu file `config/permissions.php`. Menu sidebar dan middleware membaca peta yang sama, sehingga mengubah akses cukup di satu tempat. Tabel izin di database baru dibuat bila nanti perlu role kustom.
 
@@ -202,7 +205,7 @@ Member app / login customer, OTP WhatsApp, stamp, tier member, pembayaran online
 
 **QR voucher:** setiap kode punya QR (isi = kode). QR tercetak di struk penjualan voucher dan di cetakan voucher gratis. Pesan WA berisi kode teks.
 
-**Menu Cek Voucher (CS, Admin, Owner):** ketik / scan kode tanpa membuka kasir. Menampilkan: nama voucher, tipe & nilai, treatment/varian berlaku, cabang berlaku, status (aktif / terpakai / kedaluwarsa / dibatalkan), tanggal terbit & kedaluwarsa, asal (dijual di invoice mana / gratis oleh siapa), dan detail pemakaian (tanggal, cabang, invoice). Admin bisa membatalkan kode dari sini dengan alasan.
+**Menu Cek Voucher (CS, Admin):** ketik / scan kode tanpa membuka kasir. Menampilkan: nama voucher, tipe & nilai, treatment/varian berlaku, cabang berlaku, status (aktif / terpakai / kedaluwarsa / dibatalkan), tanggal terbit & kedaluwarsa, asal (dijual di invoice mana / gratis oleh siapa), dan detail pemakaian (tanggal, cabang, invoice). Admin bisa membatalkan kode dari sini dengan alasan.
 - Bila transaksi di-void, kode yang dipakai kembali aktif (bila belum kedaluwarsa); kode yang dijual di transaksi tersebut ikut dibatalkan (bila belum dipakai).
 
 ### M7. Shift Kas (dihapus)
@@ -210,7 +213,7 @@ Keputusan 26 Nov: fitur shift dibuang total (tabel `shifts`, `cash_movements`, k
 
 ### M8. Void & Refund
 - CS atau Admin mengajukan dari detail transaksi dengan alasan.
-- Admin atau Owner menyetujui / menolak.
+- Admin menyetujui / menolak (Owner hanya memantau).
 - **Void** (setujui): transaksi berstatus void, stok produk dikembalikan, voucher dikembalikan, komisi batal, tidak dihitung di laporan penjualan.
 - **Refund:** sama seperti void + status pengembalian uang (`pending` → `refunded`) dicatat manual beserta metode pengembalian.
 - Semua tindakan tercatat di audit log.
@@ -239,7 +242,7 @@ Mengikuti aturan yang sudah berjalan di POS Kimaya Reserve:
 - **Dasar hitung:** nilai baris setelah diskon. Pembayaran pakai voucher **tidak** mengurangi dasar komisi.
 - **Produk berkomisi** (mis. produk dengan komisi nominal) wajib memilih terapis di baris kasir.
 - **Snapshot:** komisi dihitung saat transaksi disimpan dan disimpan per baris, jadi perubahan aturan tidak mengubah transaksi lama. Void membatalkan komisi.
-- **Menu Komisi (Admin; Owner lihat):** kelola aturan, laporan per terapis per periode + rincian per transaksi + ekspor.
+- **Menu Komisi (Admin; Owner melihat laporan komisi lewat Analitik):** kelola aturan, laporan per terapis per periode + rincian per transaksi + ekspor.
 - **Koreksi komisi per faktur (CS cabangnya, Admin):** ganti terapis atau nilai komisi per baris faktur bila salah input; tercatat di audit log (seperti Kimaya Reserve).
 
 ### M11. Beranda dan Analitik (skema sama dengan Kimaya Reserve, tampilan dibuat ulang)
@@ -490,7 +493,7 @@ flowchart LR
     AD --- a9 & a10 & a11 & a12 & a13 & a14 & a15 & a16 & a17
 ```
 
-**6.2c Owner (semua cabang, tanpa kelola akun staf)**
+**6.2c Owner (semua cabang, hanya memantau)**
 
 ```mermaid
 flowchart LR
@@ -500,12 +503,10 @@ flowchart LR
         o1(["Login"])
         o2(["Beranda semua cabang"])
         o3(["Laporan semua cabang"])
-        o4(["Setujui void / refund"])
         o5(["Pantau settlement"])
-        o6(["Cek voucher"])
-        o7(["Lihat master data dan pengaturan"])
+        o6(["Buka struk dari laporan (hanya baca)"])
     end
-    OW --- o1 & o2 & o3 & o4 & o5 & o6 & o7
+    OW --- o1 & o2 & o3 & o5 & o6
 ```
 
 ### 6.3 Peta Menu per Role
@@ -531,11 +532,9 @@ flowchart TB
         d8a ~~~ d9["Pengaturan umum: cabang & pajak, metode bayar, akun staf, membership & poin, tipe diskon, alasan batal, template WA, migrasi Zenwel"]
     end
 
-    subgraph OWM["Menu Owner (11, tanpa Kasir)"]
+    subgraph OWM["Menu Owner (2, hanya memantau)"]
         direction TB
-        w1["Beranda semua cabang"] ~~~ w2["Agenda: lihat"] ~~~ w3["Voucher: cek"] ~~~ w4["Produk: lihat"]
-        w4 ~~~ w4a["Layanan: lihat"] ~~~ w4b["Terapis: lihat"] ~~~ w5["Customer: lihat"] ~~~ w6["Analitik: Laporan, Settlement"]
-        w6 ~~~ w7["Komisi: lihat"] ~~~ w7a["Void: setujui / tolak"] ~~~ w8["Pengaturan umum: lihat"]
+        w1["Beranda semua cabang"] ~~~ w6["Analitik: Laporan, Settlement"]
     end
 ```
 
@@ -734,7 +733,7 @@ flowchart TD
 flowchart TD
     A(["CS buka detail transaksi"]) --> B["Ajukan void / refund + alasan"]
     B --> C["Status pengajuan: pending"]
-    C --> D{"Admin / Owner putuskan"}
+    C --> D{"Admin putuskan"}
     D -- Tolak --> E["Status: rejected"] --> Z(["Selesai"])
     D -- Setuju --> F["Transaksi: void"]
     F --> G["Kembalikan stok produk + bahan"]
@@ -860,8 +859,8 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> pending: CS ajukan
-    pending --> rejected: Admin / Owner tolak
-    pending --> approved: Admin / Owner setuju
+    pending --> rejected: Admin tolak
+    pending --> approved: Admin setuju
     approved --> void_selesai: tipe void
     approved --> refund_pending: tipe refund
     refund_pending --> refunded: uang dikembalikan
