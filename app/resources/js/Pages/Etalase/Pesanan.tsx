@@ -70,7 +70,10 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                         <section className="rounded-3xl border border-[#E9E9E9] bg-white p-5">
                             <h2 className="text-[16px] font-semibold">Rekening Bank Transfer</h2>
                             <div className="mt-3 flex items-center gap-3">
-                                <div className="grid h-10 w-16 shrink-0 place-items-center rounded-lg border border-[#E4E4E4] text-[13px] font-bold">{toko.bank || '-'}</div>
+                                <div className="grid h-10 w-20 shrink-0 place-items-center rounded-lg border border-[#E4E4E4] px-2 text-[13px] font-bold">
+                                    {/* logo bank bila ada di public/images/bank/<nama>.svg (baru BCA); selain itu tampil teks nama bank */}
+                                    {/^bca$/i.test(toko.bank.trim()) ? <img src="/images/bank/bca.svg" alt="BCA" className="max-h-6 w-full object-contain" /> : toko.bank || '-'}
+                                </div>
                                 <div className="min-w-0 flex-1">
                                     <div className="text-[17px] font-semibold tracking-wide">{toko.account_no || '-'}</div>
                                     <div className="truncate text-[12px] text-[#8C8C8C]">a/n {toko.account_name || '-'}</div>
