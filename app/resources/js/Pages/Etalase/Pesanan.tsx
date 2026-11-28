@@ -48,11 +48,11 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
         <EtalaseLayout>
             <Head title={`Pesanan ${o.order_no}`} />
             <div className="mx-auto max-w-[560px] space-y-4">
-                <div className="text-center"><div className="text-[12px] text-[#8C8C8C]">Pesanan {o.order_no}</div><h1 className="text-[22px] font-semibold">Halo {o.buyer_name}</h1></div>
+                <div className="text-center"><div className="text-[12px] text-[#8C8C8C]">Pesanan {o.order_no}</div><h1 className="font-display text-[28px] font-medium">Halo {o.buyer_name}</h1></div>
 
                 {o.status === 'unpaid' && (
                     <>
-                        <section className="rounded-3xl bg-white p-5">
+                        <section className="rounded-3xl border border-[#E9E9E9] bg-white p-5">
                             <h2 className="text-[16px] font-semibold">Detail Pembayaran</h2>
                             <div className="mt-3 divide-y divide-[#EEE] text-[14px]">
                                 <div className="flex items-start justify-between gap-3 py-3">
@@ -67,7 +67,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                             </div>
                         </section>
 
-                        <section className="rounded-3xl bg-white p-5">
+                        <section className="rounded-3xl border border-[#E9E9E9] bg-white p-5">
                             <h2 className="text-[16px] font-semibold">Rekening Bank Transfer</h2>
                             <div className="mt-3 flex items-center gap-3">
                                 <div className="grid h-10 w-16 shrink-0 place-items-center rounded-lg border border-[#E4E4E4] text-[13px] font-bold">{toko.bank || '-'}</div>
@@ -79,7 +79,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                             </div>
                         </section>
 
-                        <section className="rounded-3xl bg-white p-5">
+                        <section className="rounded-3xl border border-[#E9E9E9] bg-white p-5">
                             <h2 className="text-[16px] font-semibold">Jumlah Pembayaran</h2>
                             <div className="mt-2 flex items-end justify-between gap-3">
                                 <div>
@@ -115,7 +115,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                 {(o.status === 'cancelled' || o.status === 'refunded') && <Info nada="grey" judul={o.status === 'refunded' ? 'Pesanan di-refund' : 'Pesanan dibatalkan'} teks="Hubungi CS bila ada pertanyaan." />}
 
                 {o.status === 'completed' && (
-                    <section className="rounded-3xl bg-white p-5">
+                    <section className="rounded-3xl border border-[#E9E9E9] bg-white p-5">
                         <div className="text-center"><div className="text-[18px] font-semibold text-[#2EAE74]">Pembayaran berhasil</div></div>
                         {memberId && <div className="mt-3 rounded-2xl bg-pri-tint p-4 text-center"><div className="text-[12px] text-[#5F5F5F]">Member ID Magic Card Anda</div><div className="text-[22px] font-bold text-pri">{memberId}</div></div>}
                         {kode.length > 0 && <div className="mt-3 text-[13px] text-[#5F5F5F]">Tunjukkan kode ini ke kasir di cabang Kimaya. Satu kode untuk satu kali pakai.</div>}
@@ -133,7 +133,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                     </section>
                 )}
 
-                <section className="rounded-3xl bg-white p-5 text-[13px]">
+                <section className="rounded-3xl border border-[#E9E9E9] bg-white p-5 text-[13px]">
                     <b className="text-[14px]">Rincian pesanan</b>
                     <div className="mt-2 space-y-1">
                         {items.map((i, k) => <div key={k} className="flex justify-between gap-3"><span>{i.qty}x {i.item_name}</span><span className="whitespace-nowrap">{rp(i.price * i.qty)}</span></div>)}

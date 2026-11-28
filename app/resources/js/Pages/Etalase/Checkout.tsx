@@ -22,22 +22,22 @@ export default function Checkout({ items, adaMember, cabang, dibuang }: { items:
     };
 
     if (items.length === 0) {
-        return <EtalaseLayout back={{ href: '/etalase', label: 'Semua produk' }}><Head title="Checkout" /><div className="rounded-3xl bg-white p-10 text-center text-[#8C8C8C]">Keranjang kosong. Pilih produk dulu.</div></EtalaseLayout>;
+        return <EtalaseLayout back={{ href: '/etalase', label: 'Semua produk' }}><Head title="Checkout" /><div className="rounded-3xl border border-[#E9E9E9] bg-white p-10 text-center text-[#8C8C8C]">Keranjang kosong. Pilih produk dulu.</div></EtalaseLayout>;
     }
 
     return (
         <EtalaseLayout back={{ href: `/etalase?c=${cabang?.code ?? ''}`, label: 'Tambah produk' }}>
             <Head title="Checkout" />
             <form onSubmit={(e) => { e.preventDefault(); f.post('/etalase/pesan'); }} className="grid gap-5 md:grid-cols-[1fr_340px]">
-                <section className="space-y-4 rounded-3xl bg-white p-5">
-                    <h1 className="text-[18px] font-semibold">Data pembeli</h1>
+                <section className="space-y-4 rounded-3xl border border-[#E9E9E9] bg-white p-5">
+                    <h1 className="font-display text-[24px] font-medium">Data pembeli</h1>
                     <Field label="Nama" error={f.errors.name}><input className={inputCls} value={f.data.name} onChange={(e) => f.setData('name', e.target.value)} onBlur={simpanKeranjang} autoComplete="name" /></Field>
                     <Field label="Nomor HP (WhatsApp)" error={f.errors.phone} hint="Dipakai CS bila ada kendala, dan untuk mengirim Member ID."><input className={inputCls} inputMode="tel" value={f.data.phone} onChange={(e) => f.setData('phone', e.target.value)} onBlur={simpanKeranjang} autoComplete="tel" /></Field>
                     {adaMember && <Field label="Tanggal lahir" error={f.errors.birth_date} hint="Untuk bonus ulang tahun member."><input type="date" className={inputCls} value={f.data.birth_date} onChange={(e) => f.setData('birth_date', e.target.value)} /></Field>}
                     <Field label="Kode kupon (opsional)" error={f.errors.coupon}><input className={inputCls} value={f.data.coupon} onChange={(e) => f.setData('coupon', e.target.value.toUpperCase())} /></Field>
                     {err.items && <div className="rounded-xl bg-[#FDE8E6] px-4 py-2 text-[13px] text-[#E5483B]">{err.items}</div>}
                 </section>
-                <aside className="h-fit rounded-3xl bg-white p-5">
+                <aside className="h-fit rounded-3xl border border-[#E9E9E9] bg-white p-5">
                     <h2 className="text-[16px] font-semibold">Ringkasan</h2>
                     {cabang && <div className="text-[12px] text-[#8C8C8C]">Cabang {cabang.name}</div>}
                     {dibuang && <div className="mt-2 rounded-xl bg-[#FFF4D6] px-3 py-2 text-[12px] text-[#B7791F]">Produk dari cabang lain tidak ikut. Satu pesanan hanya untuk satu cabang.</div>}

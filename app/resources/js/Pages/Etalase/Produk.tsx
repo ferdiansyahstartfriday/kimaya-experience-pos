@@ -1,63 +1,122 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { rp } from '@/lib/format';
 import EtalaseLayout, { keranjang } from './Layout';
 
 type V = { id: number; kind: 'voucher' | 'membership'; duration_min: number | null; price: number; normal_price: number | null; masa: string; habis: boolean };
-type Props = { p: { id: number; name: string; description: string | null; terms: string | null; images: string | null; cabang_code: string; cabang_name: string }; variants: V[] };
+type Props = { p: { id: number; name: string; category: string | null; description: string | null; terms: string | null; images: string | null; cabang_code: string; cabang_name: string }; variants: V[] };
 
+const CENTANG = 'm4.5 10.5 3.5 3.5 7.5-8';
+const Centang = () => <svg aria-hidden viewBox="0 0 20 20" className="mt-0.5 size-4 shrink-0 text-pri"><path d={CENTANG} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+
+// Tampilan meniru halaman produk order.kimayaexperience.com: foto kiri, info dan pilihan kanan (menempel saat di-scroll), bar beli di bawah layar HP.
 export default function Produk({ p, variants }: Props) {
     const [qty, setQty] = useState<Record<number, number>>({});
+    const [masuk, setMasuk] = useState(false);
     const cover = p.images ? (JSON.parse(p.images) as string[])[0] : null;
     const total = variants.reduce((s, v) => s + (qty[v.id] ?? 0) * v.price, 0);
-    const ubah = (v: V, d: number) => setQty({ ...qty, [v.id]: v.kind === 'membership' ? Math.min(1, Math.max(0, (qty[v.id] ?? 0) + d)) : Math.min(20, Math.max(0, (qty[v.id] ?? 0) + d)) });
+    const jumlah = Object.values(qty).reduce((a, b) => a + b, 0);
+    const termurah = variants.reduce<V | null>((m, v) => (!m || v.price < m.price ? v : m), null);
+    const off = termurah?.normal_price && termurah.normal_price > termurah.price ? Math.floor(((termurah.normal_price - termurah.price) / termurah.normal_price) * 100) : 0;
+    const ubah = (v: V, d: number) => setQty({ ...qty, [v.id]: Math.min(v.kind === 'membership' ? 1 : 20, Math.max(0, (qty[v.id] ?? 0) + d)) });
+
     // keranjang di browser hanya menyimpan id dan jumlah; harga selalu dihitung ulang server di halaman checkout
-    const lanjut = () => {
+    const simpan = () => {
         const k = { ...keranjang.baca() };
         for (const v of variants) delete k[v.id];
         for (const [id, q] of Object.entries(qty)) if (q > 0) k[Number(id)] = q;
         keranjang.simpan(k);
-        router.visit(`/etalase/checkout?i=${keranjang.query(k)}`);
+        return k;
     };
+    const tambah = () => { simpan(); setMasuk(true); };
+    const beli = () => router.visit(`/etalase/checkout?i=${keranjang.query(simpan())}`);
 
     return (
-        <EtalaseLayout back={{ href: `/etalase?c=${p.cabang_code}`, label: 'Semua produk' }}>
+        <EtalaseLayout>
             <Head title={p.name} />
-            <div className="grid gap-6 md:grid-cols-[1fr_1fr]">
-                <div>
-                    {cover && <img src={cover} alt={p.name} className="w-full rounded-3xl object-cover" />}
-                    {p.description && <p className="mt-4 whitespace-pre-line text-[14px] leading-relaxed text-[#5F5F5F]">{p.description}</p>}
-                    {p.terms && <div className="mt-4 rounded-2xl bg-white p-4 text-[13px]"><b>Syarat dan ketentuan</b><p className="mt-1 whitespace-pre-line text-[#5F5F5F]">{p.terms}</p></div>}
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[14px] text-[#8C8C8C]">
+                <Link href={`/etalase?c=${p.cabang_code}#voucher`} className="hover:text-pri hover:underline">Voucher</Link>
+                <span>/</span>
+                <span className="truncate text-[#2B2320]">{p.name}</span>
+            </nav>
+
+            <div className="mt-6 grid gap-8 pb-24 md:grid-cols-2 md:gap-14 md:pb-0">
+                <div className="aspect-[4/5] overflow-hidden rounded-2xl bg-pri-tint">
+                    {cover ? <img src={cover} alt={p.name} className="size-full object-cover" /> : <div className="grid size-full place-items-center font-display text-[28px] text-pri">Kimaya</div>}
                 </div>
-                <div>
-                    <h1 className="text-[22px] font-semibold">{p.name}</h1>
-                    <div className="text-[13px] text-[#8C8C8C]">Cabang {p.cabang_name}</div>
-                    <div className="mt-4 space-y-3">
+
+                <div className="md:sticky md:top-24 md:self-start">
+                    {p.category && <p className="text-[14px] text-[#8C8C8C]">{p.category}</p>}
+                    <h1 className="mt-1 font-display text-[36px] font-medium leading-tight text-balance">{p.name}</h1>
+                    <p className="mt-1 text-[14px] text-[#8C8C8C]">Cabang {p.cabang_name}</p>
+                    {termurah && (
+                        <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                            {variants.length > 1 && <span className="text-[#8C8C8C]">Mulai</span>}
+                            <span className="text-[24px] font-semibold">{rp(termurah.price)}</span>
+                            {off > 0 && <><span className="text-[#ABABAB] line-through">{rp(termurah.normal_price!)}</span><span className="rounded-full bg-pri px-2.5 py-0.5 text-[12px] font-semibold text-white">Hemat {off}%</span></>}
+                        </div>
+                    )}
+
+                    <div className="mt-8 space-y-3 border-t border-[#E9E9E9] pt-6">
                         {variants.map((v) => (
-                            <div key={v.id} className={`rounded-2xl bg-white p-4 ${v.habis ? 'opacity-50' : ''}`}>
-                                <div className="flex items-start justify-between gap-3">
-                                    <div>
-                                        <div className="text-[15px] font-semibold">{v.kind === 'membership' ? 'Magic Card' : v.duration_min ? `${v.duration_min} menit` : 'Voucher'}</div>
-                                        <div className="text-[12px] text-[#8C8C8C]">{v.masa}</div>
-                                    </div>
-                                    <div className="text-right">
-                                        <div className="text-[16px] font-semibold text-pri">{rp(v.price)}</div>
-                                        {v.normal_price && <div className="text-[12px] text-[#8C8C8C] line-through">{rp(v.normal_price)}</div>}
-                                    </div>
+                            <div key={v.id} className={`flex items-center justify-between gap-3 rounded-2xl border border-[#E9E9E9] p-4 ${v.habis ? 'opacity-50' : ''}`}>
+                                <div className="min-w-0">
+                                    <div className="text-[15px] font-semibold">{v.kind === 'membership' ? 'Magic Card' : v.duration_min ? `${v.duration_min} menit` : 'Voucher'}</div>
+                                    <div className="text-[14px]"><b>{rp(v.price)}</b>{v.normal_price && v.normal_price > v.price && <span className="ms-2 text-[#ABABAB] line-through">{rp(v.normal_price)}</span>}</div>
+                                    <div className="text-[12px] text-[#8C8C8C]">{v.masa}</div>
                                 </div>
-                                <div className="mt-3 flex items-center justify-end gap-3">
-                                    {v.habis ? <span className="text-[13px] font-semibold text-[#E5483B]">Habis</span> : (
-                                        <>
-                                            <button onClick={() => ubah(v, -1)} aria-label="Kurangi" className="size-9 rounded-full border border-[#DADADA] text-[18px]">-</button>
-                                            <span className="w-6 text-center text-[15px] font-semibold">{qty[v.id] ?? 0}</span>
-                                            <button onClick={() => ubah(v, 1)} aria-label="Tambah" className="size-9 rounded-full bg-pri text-[18px] text-white">+</button>
-                                        </>
-                                    )}
-                                </div>
+                                {v.habis ? <span className="text-[13px] font-semibold text-[#E5483B]">Habis</span> : (
+                                    <div className="flex shrink-0 items-center gap-3">
+                                        <button onClick={() => ubah(v, -1)} aria-label="Kurangi" className="size-9 rounded-full border border-[#DADADA] text-[18px]">-</button>
+                                        <span className="w-5 text-center text-[15px] font-semibold">{qty[v.id] ?? 0}</span>
+                                        <button onClick={() => ubah(v, 1)} aria-label="Tambah" className="size-9 rounded-full bg-pri text-[18px] text-white">+</button>
+                                    </div>
+                                )}
                             </div>
                         ))}
                     </div>
-                    <button disabled={total === 0} onClick={lanjut} className="mt-5 h-12 w-full rounded-full bg-pri text-[15px] font-semibold text-white disabled:opacity-50">{total ? `Lanjut bayar ${rp(total)}` : 'Pilih jumlah dulu'}</button>
+
+                    {masuk && (
+                        <p role="status" className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-pri-tint px-4 py-3 text-[14px]">
+                            Ditambahkan ke keranjang.
+                            <Link href={`/etalase/checkout?i=${keranjang.query(keranjang.baca())}`} className="font-medium underline underline-offset-4">Lihat keranjang</Link>
+                        </p>
+                    )}
+
+                    <div className="mt-6 hidden gap-3 md:flex">
+                        <button disabled={jumlah === 0} onClick={tambah} className="flex-1 rounded-full border border-pri py-3.5 text-[14px] font-medium transition hover:bg-pri-tint disabled:border-[#E9E9E9] disabled:text-[#ABABAB]">Tambah ke keranjang</button>
+                        <button disabled={jumlah === 0} onClick={beli} className="flex-1 rounded-full bg-pri py-3.5 text-[14px] font-medium text-white transition hover:opacity-90 disabled:bg-[#D6D6D6]">{total ? `Beli sekarang ${rp(total)}` : 'Pilih jumlah dulu'}</button>
+                    </div>
+
+                    <ul className="mt-6 space-y-2.5 rounded-2xl bg-[#FBF7F1] p-4 text-[14px] text-[#5F5F5F]">
+                        <li className="flex gap-2.5"><Centang />Kode voucher langsung tampil di halaman pesanan setelah pembayaran masuk, dan bisa diunduh PDF.</li>
+                        <li className="flex gap-2.5"><Centang />Bayar lewat transfer bank, pembayaran dikenali otomatis.</li>
+                    </ul>
+
+                    {p.description && (
+                        <section className="mt-8 border-t border-[#E9E9E9] pt-6">
+                            <h2 className="font-semibold">Detail</h2>
+                            <div className="mt-3 whitespace-pre-line text-[14px] leading-relaxed text-[#5F5F5F]">{p.description}</div>
+                        </section>
+                    )}
+                    {p.terms && (
+                        <section className="mt-8 border-t border-[#E9E9E9] pt-6">
+                            <h2 className="font-semibold">Syarat dan ketentuan</h2>
+                            <div className="mt-3 whitespace-pre-line text-[14px] leading-relaxed text-[#5F5F5F]">{p.terms}</div>
+                        </section>
+                    )}
+                </div>
+            </div>
+
+            {/* bar beli menempel di bawah layar HP */}
+            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#E9E9E9] bg-white/95 px-4 py-3 backdrop-blur md:hidden">
+                <div className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                        <div className="text-[12px] text-[#8C8C8C]">{jumlah ? `Total ${jumlah} voucher` : 'Mulai'}</div>
+                        <div className="font-semibold">{rp(jumlah ? total : termurah?.price ?? 0)}</div>
+                    </div>
+                    <button disabled={jumlah === 0} onClick={tambah} className="rounded-full border border-pri px-4 py-3 text-[14px] font-medium disabled:border-[#E9E9E9] disabled:text-[#ABABAB]">+ Keranjang</button>
+                    <button disabled={jumlah === 0} onClick={beli} className="rounded-full bg-pri px-5 py-3 text-[14px] font-medium text-white disabled:bg-[#D6D6D6]">Beli</button>
                 </div>
             </div>
         </EtalaseLayout>

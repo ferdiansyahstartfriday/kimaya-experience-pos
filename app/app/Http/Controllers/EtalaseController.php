@@ -26,7 +26,9 @@ class EtalaseController extends Controller
 
         return Inertia::render('Etalase/Katalog', [
             'cabangs' => $cabangs, 'cabang' => $pilih,
-            'products' => $pilih ? DB::select("SELECT p.id, p.name, p.category, p.images, (SELECT MIN(v.price) FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS dari
+            'products' => $pilih ? DB::select("SELECT p.id, p.name, p.category, p.images, (SELECT MIN(v.price) FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS dari,
+                (SELECT v.normal_price FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1 ORDER BY v.price LIMIT 1) AS normal,
+                (SELECT COUNT(*) FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS varian
                 FROM shop_products p WHERE p.branch_id = ? AND p.is_active = 1 AND EXISTS (SELECT 1 FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) ORDER BY p.sort_order, p.id DESC", [$pilih->id]) : [],
         ]);
     }

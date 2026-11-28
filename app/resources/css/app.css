@@ -1,4 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+/* Font judul halaman publik, sama dengan order.kimayaexperience.com (file dari proyek KimayaVoucherShop) */
+@font-face { font-family: 'Aloevera Display'; src: url('../fonts/AloeveraDisplay-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Aloevera Display'; src: url('../fonts/AloeveraDisplay-Medium.woff2') format('woff2'); font-weight: 500 900; font-display: swap; }
 @import 'tailwindcss';
 
 @source '../../storage/framework/views/*.php';
@@ -7,6 +11,7 @@
     --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
     --color-pri: #2563EB;
     --color-pri-tint: #EAF1FE;
+    --font-display: 'Aloevera Display', ui-sans-serif, system-ui, sans-serif;
     --color-emas: #D9A55A;   /* aksen emas brand Kimaya (dipakai halaman publik) */
 }
 
@@ -15,6 +20,7 @@
 .tema-kimaya {
     --color-pri: #4A3B34;
     --color-pri-tint: #FBECDC;
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Semua dropdown yang bisa dipilih: panah sama (chevron abu 16px) 12px dari tepi kanan, teks tidak menimpa panah.
