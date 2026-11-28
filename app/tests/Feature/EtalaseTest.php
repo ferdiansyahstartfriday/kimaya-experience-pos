@@ -115,4 +115,15 @@ class EtalaseTest extends TestCase
         $this->post("/etalase/pesanan/{$p->token}/batal");
         $this->assertSame('completed', DB::table('shop_orders')->where('id', $p->id)->value('status'));
     }
+
+    public function test_halaman_statis_tampil_dan_kontak_memuat_cabang_aktif(): void
+    {
+        $this->outlet('KA');
+        DB::table('branches')->where('code', 'KA')->update(['address' => 'Jl. Contoh 1', 'phone' => '031123']);
+        foreach (['tentang-kami', 'syarat-ketentuan', 'kebijakan-privasi', 'kontak'] as $h) {
+            $this->get("/etalase/$h")->assertOk()->assertInertia(fn (Assert $p) => $p->component('Etalase/Halaman')->where('halaman', $h)->where('jamBayar', 2));
+        }
+        $this->get('/etalase/kontak')->assertInertia(fn (Assert $p) => $p->where('cabangs.0.address', 'Jl. Contoh 1'));
+        $this->get('/etalase/halaman-lain')->assertNotFound();
+    }
 }

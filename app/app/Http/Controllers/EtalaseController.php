@@ -94,6 +94,20 @@ class EtalaseController extends Controller
         return response()->noContent();
     }
 
+    // Halaman statis (Tentang Kami, Syarat & Ketentuan, Kebijakan Privasi, Kontak). Teksnya ada di Pages/Etalase/Halaman.tsx;
+    // data yang bisa berubah (cabang, WA CS, batas bayar) dikirim dari sini supaya tidak ditulis ganda.
+    public function halaman(string $halaman)
+    {
+        $toko = Toko::atur();
+
+        return Inertia::render('Etalase/Halaman', [
+            'halaman' => $halaman,
+            'cabangs' => DB::select("SELECT name, address, phone, opening_hours FROM branches WHERE kind = 'outlet' AND is_active = 1 ORDER BY name"),
+            'waCs' => Phone::normalize($toko['wa_cs']),
+            'jamBayar' => (int) $toko['expire_hours'],
+        ]);
+    }
+
     public function pesan(Request $request)
     {
         $d = $request->validate(['name' => 'required|string|max:100', 'phone' => 'required|string|max:20', 'birth_date' => 'nullable|date_format:Y-m-d', 'coupon' => 'nullable|string|max:32',

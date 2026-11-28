@@ -37,6 +37,7 @@ $etalase = function () {
     Route::get('/', [EtalaseController::class, 'katalog']);
     Route::get('produk/{id}', [EtalaseController::class, 'produk'])->whereNumber('id');
     Route::get('checkout', [EtalaseController::class, 'checkout']);
+    Route::get('{halaman}', [EtalaseController::class, 'halaman'])->whereIn('halaman', ['tentang-kami', 'syarat-ketentuan', 'kebijakan-privasi', 'kontak']);
     Route::post('keranjang', [EtalaseController::class, 'keranjang'])->middleware('throttle:30,1');
     Route::post('pesan', [EtalaseController::class, 'pesan'])->middleware('throttle:10,1');
     Route::get('pesanan/{token}', [EtalaseController::class, 'pesanan'])->where('token', '[A-Za-z0-9]{40}');

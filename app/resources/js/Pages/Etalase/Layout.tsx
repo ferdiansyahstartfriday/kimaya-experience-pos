@@ -48,9 +48,16 @@ export default function EtalaseLayout({ children, back, penuh }: { children: Rea
             </header>
             <main className="flex-1">{penuh ? children : <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</div>}</main>
             <footer className="border-t border-[#E9E9E9]">
-                <div className="mx-auto max-w-6xl px-4 py-10 text-[14px] text-[#6B6B6B] sm:px-6">
-                    <img src="/images/kimaya-logo.png" alt="Kimaya" className="h-14 w-auto" />
-                    <p className="mt-2">Voucher spa dan treatment Kimaya Experience</p>
+                <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-10 text-[14px] text-[#6B6B6B] sm:flex-row sm:items-end sm:justify-between sm:px-6">
+                    <div>
+                        <img src="/images/kimaya-logo.png" alt="Kimaya" className="h-14 w-auto" />
+                        <p className="mt-2">Voucher spa dan treatment Kimaya Experience</p>
+                    </div>
+                    <nav className="flex flex-wrap gap-x-5 gap-y-2">
+                        {[['Produk', base || '/'], ['Tentang Kami', `${base}/tentang-kami`], ['Syarat & Ketentuan', `${base}/syarat-ketentuan`], ['Kebijakan Privasi', `${base}/kebijakan-privasi`], ['Kontak', `${base}/kontak`]].map(([label, href]) => (
+                            <Link key={href} href={href} className="hover:text-pri">{label}</Link>
+                        ))}
+                    </nav>
                 </div>
             </footer>
         </div>
