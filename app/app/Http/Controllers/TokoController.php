@@ -30,6 +30,20 @@ class TokoController extends Controller
         return $baris;
     }
 
+    // Admin memilih cabang sekali di Toko Online: pilihan disimpan di sesi dan berlaku di semua tab (?cabang=0 = semua cabang).
+    // CS selalu cabangnya sendiri (Cabang::filter).
+    private function cab(Request $request): ?int
+    {
+        if ($request->user()->role !== 'cs') {
+            if ($request->has('cabang')) {
+                session(['toko_cabang' => (int) $request->query('cabang')]);
+            }
+            $request->query->set('cabang', session('toko_cabang'));
+        }
+
+        return Cabang::filter($request);
+    }
+
     // Pilihan cabang untuk dropdown: CS hanya cabangnya, Admin semua outlet
     private function cabangPilihan(Request $request): array
     {
@@ -45,7 +59,7 @@ class TokoController extends Controller
     public function pesanan(Request $request)
     {
         $admin = $request->user()->role === 'admin';
-        $cab = Cabang::filter($request);   // CS terkunci cabangnya, Admin ?cabang= atau semua
+        $cab = $this->cab($request);   // CS terkunci cabangnya, Admin ?cabang= atau semua
         $status = in_array($request->query('status'), self::STATUS, true) ? $request->query('status') : null;
         $q = trim((string) $request->query('q', ''));
         $where = ['1=1'];
@@ -147,7 +161,7 @@ class TokoController extends Controller
 
     public function produk(Request $request)
     {
-        $cab = Cabang::filter($request);
+        $cab = $this->cab($request);
         $q = trim((string) $request->query('q', ''));
 
         return Inertia::render('Toko/Produk', [
@@ -172,7 +186,7 @@ class TokoController extends Controller
         return Inertia::render('Toko/ProdukForm', [
             'p' => $p, 'variants' => $items, 'branches' => $pilihan,
             // produk baru: CS cabangnya, Admin cabang yang sedang dipilih di daftar (atau cabang pertama)
-            'cabangAwal' => $p ? (int) $p->branch_id : (Cabang::filter($request) ?? (int) ($pilihan[0]->id ?? 0)),
+            'cabangAwal' => $p ? (int) $p->branch_id : ($this->cab($request) ?? (int) ($pilihan[0]->id ?? 0)),
             // template beserta cabang berlakunya; browser menyaringnya mengikuti cabang yang dipilih, server memeriksa lagi saat simpan
             'templates' => array_map(fn ($t) => [...(array) $t, 'branch_ids' => $t->branch_ids ? array_map('intval', explode(',', $t->branch_ids)) : []],
                 DB::select("SELECT t.id, t.name, t.type, t.sell_price, t.validity_mode, t.validity_days, t.valid_until, t.all_branches, (SELECT GROUP_CONCAT(b.branch_id) FROM voucher_template_branches b WHERE b.template_id = t.id) AS branch_ids FROM voucher_templates t WHERE t.is_active = 1 ORDER BY t.name")),
@@ -291,7 +305,7 @@ class TokoController extends Controller
 
     public function belum(Request $request)
     {
-        $cab = Cabang::filter($request);
+        $cab = $this->cab($request);
 
         return Inertia::render('Toko/Belum', [
             'carts' => Page::of('c.id, c.name, c.phone, c.items, c.total, c.last_active_at, c.contacted_at, b.name AS branch', 'FROM shop_carts c JOIN branches b ON b.id = c.branch_id'.($cab ? ' WHERE c.branch_id = ?' : ''), $cab ? [$cab] : [], 'c.last_active_at DESC', (int) $request->query('page', 1)),

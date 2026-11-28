@@ -9,10 +9,9 @@ type Cart = { id: number; branch: string; name: string; phone: string; items: st
 // Pembeli yang mengisi nama dan HP lalu berhenti sebelum membuat pesanan. Hilang otomatis setelah 7 hari atau saat mereka checkout.
 export default function Belum({ carts, cabang, branches }: { carts: Paged<Cart>; cabang: number | null; branches: { id: number; name: string }[] }) {
     return (
-        <TokoLayout sub="Pembeli yang sudah mengisi nama dan HP tapi belum membuat pesanan. Hubungi lewat WhatsApp bila perlu.">
+        <TokoLayout tools={<CabangFilter branches={branches} value={cabang} />} sub="Pembeli yang sudah mengisi nama dan HP tapi belum membuat pesanan. Hubungi lewat WhatsApp bila perlu.">
             <Head title="Belum selesai" />
             <section className="rounded-3xl bg-white p-6">
-                {branches.length > 0 && <div className="flex justify-end"><CabangFilter branches={branches} value={cabang} /></div>}
                 <table className="w-full border-separate border-spacing-0 text-[13px]">
                     <thead><tr><Th className="w-12">No</Th><Th>Pembeli</Th>{branches.length > 0 && <Th>Cabang</Th>}<Th>Isi keranjang</Th><Th>Total</Th><Th>Terakhir aktif</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
                     <tbody>

@@ -87,6 +87,17 @@ class TokoAdminTest extends TestCase
     }
 
     // CS boleh Lunas manual untuk pesanan cabangnya, dan hanya dengan mutasi bernominal sama; faktur jatuh ke cabang pesanan
+    public function test_admin_pilih_cabang_sekali_berlaku_di_semua_tab_toko(): void
+    {
+        $a = $this->outlet('KA');
+        $this->actingAs($this->admin)->get("/toko/pesanan?cabang=$a")->assertInertia(fn (Assert $p) => $p->where('cabang', $a));
+        $this->get('/toko/produk')->assertInertia(fn (Assert $p) => $p->where('cabang', $a));
+        $this->get('/toko/belum-selesai')->assertInertia(fn (Assert $p) => $p->where('cabang', $a));
+        // 0 = kembali ke semua cabang, juga diingat
+        $this->get('/toko/produk?cabang=0')->assertInertia(fn (Assert $p) => $p->where('cabang', null));
+        $this->get('/toko/pesanan')->assertInertia(fn (Assert $p) => $p->where('cabang', null));
+    }
+
     public function test_cs_lunas_manual_pesanan_cabangnya_dengan_mutasi_nominal_sama(): void
     {
         $a = $this->outlet('KA');

@@ -17,7 +17,7 @@ export default function Pesanan({ orders, status, q, cabang, branches, counts, c
     const perluCek = cek.mutasi + cek.review + cek.tidakCocok;
 
     return (
-        <TokoLayout>
+        <TokoLayout tools={<><Cari initial={q} placeholder="Cari no. pesanan, nama, atau HP" className="min-w-0 flex-1 [&>span]:top-3 [&_input]:h-11 [&_input]:border [&_input]:border-[#E4E4E4] [&_input]:bg-white" /><CabangFilter branches={branches} value={cabang} /></>}>
             <Head title="Pesanan Toko Online" />
             {perluCek > 0 && (
                 <div className="mb-4 rounded-2xl bg-[#FFF4D6] px-5 py-3 text-[13px] text-[#B7791F]">
@@ -29,12 +29,11 @@ export default function Pesanan({ orders, status, q, cabang, branches, counts, c
             )}
 
             <section className="rounded-3xl bg-white p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                     <Tabs param="status" value={status} items={[
                         { key: null, label: 'Semua', n: n('all') }, { key: 'unpaid', label: 'Belum dibayar', n: n('unpaid') }, { key: 'paid', label: 'Menunggu aktivasi', n: n('paid') },
                         { key: 'completed', label: 'Selesai', n: n('completed') }, { key: 'review', label: 'Perlu dicek', n: n('review') }, { key: 'expired', label: 'Kedaluwarsa', n: n('expired') },
                     ]} />
-                    <div className="flex items-center gap-3"><CabangFilter branches={branches} value={cabang} /><Cari initial={q} placeholder="Cari no. pesanan, nama, atau HP" /></div>
                 </div>
 
                 <div className="-mx-6 mt-4 overflow-x-auto">

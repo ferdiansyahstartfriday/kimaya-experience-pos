@@ -9,28 +9,33 @@ import type { SharedProps } from '@/types';
 const TABS = [['/toko/pesanan', 'Pesanan'], ['/toko/produk', 'Produk'], ['/toko/kupon', 'Kupon'], ['/toko/belum-selesai', 'Belum selesai'], ['/toko/pengaturan', 'Pengaturan toko']];
 const TABS_ADMIN = ['/toko/kupon', '/toko/pengaturan'];   // CS tidak punya Kupon dan Pengaturan toko
 
-// Filter cabang untuk Admin (CS hanya punya satu cabang, jadi pilihannya tidak ditampilkan)
+// Filter cabang untuk Admin (CS hanya punya satu cabang, jadi pilihannya tidak ditampilkan).
+// Pilihan diingat server di sesi, jadi cukup sekali untuk semua tab Toko Online; 0 = semua cabang.
 export function CabangFilter({ branches, value }: { branches: { id: number; name: string }[]; value: number | null }) {
     if (branches.length === 0) return null;
     return (
-        <select className={`${inputCls} !w-[200px]`} value={value ?? ''} onChange={(e) => visit({ cabang: e.target.value || null })}>
+        <select className={`${inputCls} !w-[200px] shrink-0 !rounded-full`} value={value ?? ''} onChange={(e) => visit({ cabang: e.target.value || '0' })}>
             <option value="">Semua cabang</option>
             {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
     );
 }
 
-export function TokoLayout({ sub, action, children }: { sub?: ReactNode; action?: ReactNode; children: ReactNode }) {
+// tools = kotak cari (melebar mengisi sisa baris), dropdown cabang, tombol aksi; sebaris dengan tab
+export function TokoLayout({ sub, action, tools, children }: { sub?: ReactNode; action?: ReactNode; tools?: ReactNode; children: ReactNode }) {
     const page = usePage<SharedProps>();
     const path = page.url.split('?')[0];
     const admin = page.props.can.tokoAdmin;
 
     return (
         <AppLayout title="Toko Online" subtitle={sub ?? 'Kelola etalase dan lihat pesanan masuk. Laporan dan settlement ada di Analitik.'} action={action}>
-            <div className="mb-5 inline-flex rounded-full bg-white p-1">
-                {TABS.filter(([href]) => admin || !TABS_ADMIN.includes(href)).map(([href, label]) => (
-                    <Link key={href} href={href} className={`rounded-full px-6 py-2 text-[14px] ${path.startsWith(href) ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{label}</Link>
-                ))}
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex rounded-full bg-white p-1">
+                    {TABS.filter(([href]) => admin || !TABS_ADMIN.includes(href)).map(([href, label]) => (
+                        <Link key={href} href={href} className={`rounded-full px-6 py-2 text-[14px] ${path.startsWith(href) ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{label}</Link>
+                    ))}
+                </div>
+                {tools && <div className="flex min-w-[420px] flex-1 items-center gap-2">{tools}</div>}
             </div>
             {children}
         </AppLayout>

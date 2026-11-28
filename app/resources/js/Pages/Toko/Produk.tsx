@@ -9,11 +9,14 @@ type Produk = { id: number; branch: string; name: string; category: string | nul
 
 export default function ProdukToko({ products, q, cabang, branches }: { products: Paged<Produk>; q: string; cabang: number | null; branches: { id: number; name: string }[] }) {
     return (
-        <TokoLayout action={<Link href="/toko/produk/baru" className="grid h-12 place-items-center rounded-full bg-pri px-7 text-[14px] font-semibold text-white">Tambah produk</Link>}>
+        <TokoLayout tools={<>
+            <Cari initial={q} placeholder="Cari produk" className="min-w-0 flex-1 [&>span]:top-3 [&_input]:h-11 [&_input]:border [&_input]:border-[#E4E4E4] [&_input]:bg-white" />
+            <CabangFilter branches={branches} value={cabang} />
+            <Link href="/toko/produk/baru" className="grid h-11 shrink-0 place-items-center rounded-full border border-[#DADADA] bg-white px-6 text-[14px] font-semibold">Tambah produk</Link>
+        </>}>
             <Head title="Produk Toko Online" />
             <section className="rounded-3xl bg-white p-6">
-                <div className="flex items-center justify-end gap-3"><CabangFilter branches={branches} value={cabang} /><Cari initial={q} placeholder="Cari produk" /></div>
-                <table className="mt-4 w-full border-separate border-spacing-0 text-[13px]">
+                <table className="w-full border-separate border-spacing-0 text-[13px]">
                     <thead><tr><Th className="w-12">No</Th><Th>Produk</Th>{branches.length > 0 && <Th>Cabang</Th>}<Th>Kategori</Th><Th>Varian</Th><Th>Harga mulai</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
                     <tbody>
                         {products.rows.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada produk. Tambahkan produk pertama.</td></tr>}
