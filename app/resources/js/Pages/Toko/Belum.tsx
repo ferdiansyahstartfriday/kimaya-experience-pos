@@ -4,7 +4,7 @@ import { hpTampil, rp, tgl } from '@/lib/format';
 import type { Paged } from '@/types';
 import { CabangFilter, TokoLayout } from './shared';
 
-type Cart = { id: number; branch: string; name: string; phone: string; items: string; total: number; last_active_at: string; contacted_at: string | null };
+type Cart = { id: number; branch: string; name: string; phone: string; items: string; total: number; last_active_at: string; contacted_at: string | null; wa: string | null };
 
 // Pembeli yang mengisi nama dan HP lalu berhenti sebelum membuat pesanan. Hilang otomatis setelah 7 hari atau saat mereka checkout.
 export default function Belum({ carts, cabang, branches }: { carts: Paged<Cart>; cabang: number | null; branches: { id: number; name: string }[] }) {
@@ -18,7 +18,6 @@ export default function Belum({ carts, cabang, branches }: { carts: Paged<Cart>;
                         {carts.rows.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-[#8C8C8C]">Tidak ada yang tertinggal.</td></tr>}
                         {carts.rows.map((c, i) => {
                             const isi = (JSON.parse(c.items) as { name: string; qty: number }[]).map((x) => `${x.qty}x ${x.name}`).join(', ');
-                            const pesan = encodeURIComponent(`Halo ${c.name}, kami dari Kimaya Experience. Ada kendala saat memesan voucher tadi? Kami siap bantu.`);
                             return (
                                 <tr key={c.id} className={zebra(i)}>
                                     <td className="px-4 py-3 text-[#8C8C8C]">{(carts.page - 1) * carts.per + i + 1}</td>
@@ -30,7 +29,7 @@ export default function Belum({ carts, cabang, branches }: { carts: Paged<Cart>;
                                     <td className="px-4 py-3">{c.contacted_at ? <Badge tone="green">Sudah dihubungi</Badge> : <Badge tone="gold">Belum dihubungi</Badge>}</td>
                                     <td className="px-4 py-3">
                                         <div className="flex gap-2">
-                                            <a href={`https://wa.me/${c.phone}?text=${pesan}`} target="_blank" rel="noreferrer" className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">WhatsApp</a>
+                                            <a href={c.wa ?? '#'} target="_blank" rel="noreferrer" className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">WhatsApp</a>
                                             {!c.contacted_at && <Btn tone="line" className="!h-7 !px-3 !text-[12px]" onClick={() => router.post(`/toko/belum-selesai/${c.id}/dihubungi`, {}, { preserveScroll: true })}>Tandai dihubungi</Btn>}
                                         </div>
                                     </td>

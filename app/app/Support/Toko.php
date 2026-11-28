@@ -309,7 +309,9 @@ class Toko
                 }
             }
             if ($via === 'manual') {
-                Audit::catat($o['user_id'], 'toko.lunas_manual', 'shop_orders', $orderId, null, ['order' => $p->order_no, 'invoice' => $invoice, 'total' => (int) $p->payable_total, 'catatan' => $o['note']]);
+                $mAmt = ($o['mutation_id'] ?? null) ? (int) DB::table('moota_mutations')->where('id', $o['mutation_id'])->value('amount') : null;
+                Audit::catat($o['user_id'], 'toko.lunas_manual', 'shop_orders', $orderId, null, ['order' => $p->order_no, 'invoice' => $invoice, 'total' => (int) $p->payable_total, 'catatan' => $o['note'],
+                    'mutasi' => $mAmt, 'selisih' => $mAmt === null ? null : $mAmt - (int) $p->payable_total]);
             }
 
             return $sale;

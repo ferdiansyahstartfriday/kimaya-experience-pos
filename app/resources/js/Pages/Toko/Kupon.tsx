@@ -11,7 +11,7 @@ export default function KuponPage({ coupons }: { coupons: Paged<Kupon> }) {
     const [form, setForm] = useState<Kupon | 'baru' | null>(null);
 
     return (
-        <TokoLayout action={<Btn onClick={() => setForm('baru')} className="!h-12 !px-7">Tambah kupon</Btn>}>
+        <TokoLayout tools={<Btn onClick={() => setForm('baru')} className="!h-11 shrink-0 !px-6">Tambah kupon</Btn>}>
             <Head title="Kupon Toko Online" />
             <section className="rounded-3xl bg-white p-6">
                 <table className="w-full border-separate border-spacing-0 text-[13px]">

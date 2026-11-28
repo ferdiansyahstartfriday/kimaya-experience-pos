@@ -98,7 +98,7 @@ class TokoAdminTest extends TestCase
         $this->get('/toko/pesanan')->assertInertia(fn (Assert $p) => $p->where('cabang', null));
     }
 
-    public function test_cs_lunas_manual_pesanan_cabangnya_dengan_mutasi_nominal_sama(): void
+    public function test_cs_lunas_manual_boleh_nominal_beda_dengan_alasan_dan_selisih_diaudit(): void
     {
         $a = $this->outlet('KA');
         $csA = User::factory()->create(['role' => 'cs', 'branch_id' => $a]);
@@ -109,9 +109,13 @@ class TokoAdminTest extends TestCase
         $salah = $mut('S', $o->payable_total + 500);
         $pas = $mut('P', (int) $o->payable_total);
 
-        $this->actingAs($csA)->get("/toko/pesanan/{$o->id}")->assertInertia(fn (Assert $p) => $p->has('mutasiBebas', 1)->where('mutasiBebas.0.id', $pas));
-        $this->post("/toko/pesanan/{$o->id}/lunas", ['note' => 'salah nominal', 'mutation_id' => $salah])->assertSessionHasErrors('mutation_id');
-        $this->post("/toko/pesanan/{$o->id}/lunas", ['note' => 'BCA 27 Nov', 'mutation_id' => $pas])->assertSessionHasNoErrors();
+        // CS melihat semua mutasi bebas, yang nominalnya pas di atas; tombol WA follow-up berisi rincian + total + rekening
+        $this->actingAs($csA)->get("/toko/pesanan/{$o->id}")->assertInertia(fn (Assert $p) => $p->has('mutasiBebas', 2)->where('mutasiBebas.0.id', $pas)
+            ->where('waPembeli', fn ($u) => str_contains(rawurldecode($u), '1x Produk A') && str_contains(rawurldecode($u), 'Total bayar: Rp'.number_format($o->payable_total, 0, ',', '.')) && str_contains(rawurldecode($u), 'Mohon transfer')));
+        // nominal beda: alasan pendek ditolak, alasan jelas diterima dan selisihnya masuk audit
+        $this->post("/toko/pesanan/{$o->id}/lunas", ['note' => 'lebih', 'mutation_id' => $salah])->assertSessionHasErrors('note');
+        $this->post("/toko/pesanan/{$o->id}/lunas", ['note' => 'Pembeli konfirmasi WA, transfer dibulatkan', 'mutation_id' => $salah])->assertSessionHasNoErrors();
+        $this->assertSame(500, json_decode(DB::table('audit_logs')->where('action', 'toko.lunas_manual')->value('new_values'), true)['selisih']);
         $this->assertSame('completed', DB::table('shop_orders')->where('id', $o->id)->value('status'));
         $this->assertSame($a, (int) DB::table('sales')->where('id', DB::table('shop_orders')->where('id', $o->id)->value('sale_id'))->value('branch_id'));
     }

@@ -11,7 +11,7 @@ type Props = {
     kode: { code: string; expires_on: string; status: string; name: string; wa: string | null }[];
     mutasi: (Mutasi & { bank_id: string; moota_id: string }) | null;
     menungguAktivasi: boolean; customerCocok: { id: number; name: string; member_id: string | null } | null;
-    mutasiBebas: Mutasi[]; waMember: string | null;
+    mutasiBebas: Mutasi[]; waMember: string | null; waPembeli: string | null;
 };
 
 export default function PesananShow(p: Props) {
@@ -72,7 +72,8 @@ export default function PesananShow(p: Props) {
                             <div className="flex justify-between"><span className="text-[#5F5F5F]">HP</span><b>{hpTampil(o.buyer_phone)}</b></div>
                             {o.buyer_birth_date && <div className="flex justify-between"><span className="text-[#5F5F5F]">Tanggal lahir</span><b>{tglLokal(o.buyer_birth_date, true)}</b></div>}
                         </div>
-                        <a href={`https://wa.me/${o.buyer_phone}`} target="_blank" rel="noreferrer" className="mt-3 block rounded-full border border-[#DADADA] py-2 text-center font-semibold">Chat WhatsApp</a>
+                        {p.waPembeli && <a href={p.waPembeli} target="_blank" rel="noreferrer" className="mt-3 block rounded-full border border-[#DADADA] py-2 text-center font-semibold">Follow up WhatsApp</a>}
+                        <p className="mt-1 text-center text-[11px] text-[#8C8C8C]">Pesan sudah berisi rincian item, harga, total, dan langkah sesuai status.</p>
                     </section>
                     <section className="rounded-3xl bg-white p-6 text-[13px]">
                         <h2 className="text-[16px] font-semibold">Pembayaran</h2>
@@ -97,6 +98,9 @@ export default function PesananShow(p: Props) {
 // Hanya untuk uang yang sudah terbukti masuk rekening; wajib catatan, tercatat di audit.
 function Lunas({ p, onClose }: { p: Props; onClose: () => void }) {
     const f = useForm<{ note: string; mutation_id: string }>({ note: '', mutation_id: '' });
+    const m = p.mutasiBebas.find((x) => String(x.id) === f.data.mutation_id);
+    const selisih = m ? m.amount - p.o.payable_total : 0;
+    const minCatatan = selisih ? 10 : 3;
 
     return (
         <Modal title="Lunas manual" sub="Pastikan uangnya benar-benar sudah masuk rekening. Tindakan ini tercatat di audit." onClose={onClose}>
@@ -105,13 +109,18 @@ function Lunas({ p, onClose }: { p: Props; onClose: () => void }) {
                 <Field label="Mutasi dari Moota (opsional)" error={f.errors.mutation_id} hint="Pilih bila uangnya sudah muncul di daftar uang masuk.">
                     <select className={inputCls} value={f.data.mutation_id} onChange={(e) => f.setData('mutation_id', e.target.value)}>
                         <option value="">Tidak ada, saya cek manual di rekening</option>
-                        {p.mutasiBebas.map((m) => <option key={m.id} value={m.id}>{tgl(m.mutated_at)} - {rp(m.amount)} - {m.description ?? ''}</option>)}
+                        {p.mutasiBebas.map((x) => <option key={x.id} value={x.id}>{x.amount === p.o.payable_total ? 'COCOK - ' : ''}{tgl(x.mutated_at)} - {rp(x.amount)} - {x.description ?? ''}</option>)}
                     </select>
                 </Field>
+                {selisih !== 0 && (
+                    <div className="rounded-xl bg-[#FFF4D6] px-4 py-3 text-[13px] text-[#B7791F]">
+                        Nominal mutasi {selisih < 0 ? 'kurang' : 'lebih'} <b>{rp(Math.abs(selisih))}</b> dari total bayar. Pastikan uang ini memang dari pembeli pesanan ini, lalu tulis alasannya (mis. konfirmasi pembeli lewat WA). Selisih tercatat di audit.
+                    </div>
+                )}
                 <Field label="Referensi mutasi bank" error={f.errors.note} hint="Contoh: BCA 27 Nov 10.05, Rp 200.123 dari Budi.">
                     <input className={inputCls} value={f.data.note} onChange={(e) => f.setData('note', e.target.value)} />
                 </Field>
-                <div className="grid grid-cols-2 gap-3 pt-2"><Btn type="button" tone="line" onClick={onClose}>Batal</Btn><Btn disabled={f.processing || f.data.note.trim().length < 3}>Tandai lunas</Btn></div>
+                <div className="grid grid-cols-2 gap-3 pt-2"><Btn type="button" tone="line" onClick={onClose}>Batal</Btn><Btn disabled={f.processing || f.data.note.trim().length < minCatatan}>Tandai lunas</Btn></div>
             </form>
         </Modal>
     );

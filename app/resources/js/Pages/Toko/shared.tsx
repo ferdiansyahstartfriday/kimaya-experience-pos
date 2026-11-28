@@ -35,7 +35,7 @@ export function TokoLayout({ sub, action, tools, children }: { sub?: ReactNode; 
                         <Link key={href} href={href} className={`rounded-full px-6 py-2 text-[14px] ${path.startsWith(href) ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{label}</Link>
                     ))}
                 </div>
-                {tools && <div className="flex min-w-[420px] flex-1 items-center gap-2">{tools}</div>}
+                {tools && <div className="flex flex-1 items-center justify-end gap-2">{tools}</div>}
             </div>
             {children}
         </AppLayout>

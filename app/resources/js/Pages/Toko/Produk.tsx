@@ -12,7 +12,7 @@ export default function ProdukToko({ products, q, cabang, branches }: { products
         <TokoLayout tools={<>
             <Cari initial={q} placeholder="Cari produk" className="min-w-0 flex-1 [&>span]:top-3 [&_input]:h-11 [&_input]:border [&_input]:border-[#E4E4E4] [&_input]:bg-white" />
             <CabangFilter branches={branches} value={cabang} />
-            <Link href="/toko/produk/baru" className="grid h-11 shrink-0 place-items-center rounded-full border border-[#DADADA] bg-white px-6 text-[14px] font-semibold">Tambah produk</Link>
+            <Link href="/toko/produk/baru" className="grid h-11 shrink-0 place-items-center rounded-full bg-pri px-6 text-[14px] font-semibold text-white">Tambah produk</Link>
         </>}>
             <Head title="Produk Toko Online" />
             <section className="rounded-3xl bg-white p-6">
