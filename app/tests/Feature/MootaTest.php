@@ -93,4 +93,21 @@ class MootaTest extends TestCase
         $this->assertSame(0, DB::table('sales')->count());
         $this->assertSame(0, (int) DB::table('shop_variants')->where('id', $this->v)->value('stock'));   // tetap milik pembeli kedua
     }
+
+    // BCA hanya mengirim tanggal (jam 00:00 WIB): jam faktur tidak boleh 00.00
+    public function test_mutasi_bertanggal_saja_memakai_waktu_terima_bukan_tengah_malam(): void
+    {
+        $o = $this->pesan();
+        $this->kirim([$this->mutasi((int) $o->payable_total, 'B1', ['date' => '2026-11-27 00:00:00'])])->assertOk();
+        $this->assertSame('2026-11-27 03:00:00', DB::table('sales')->value('sold_at'));            // hari yang sama: waktu terima (10.00 WIB)
+        $this->assertSame('2026-11-27', DB::table('moota_mutations')->value('business_date'));     // tanggal settlement tetap tanggal mutasi
+    }
+
+    public function test_mutasi_bertanggal_saja_yang_terlambat_jatuh_di_ujung_hari_mutasi(): void
+    {
+        $o = $this->pesan();
+        Carbon::setTestNow('2026-11-28 03:00:00');   // webhook tiba keesokan harinya
+        $this->kirim([$this->mutasi((int) $o->payable_total, 'B2', ['date' => '2026-11-27 00:00:00'])])->assertOk();
+        $this->assertSame('2026-11-27 16:59:00', DB::table('sales')->value('sold_at'));            // 23.59 WIB tanggal mutasi
+    }
 }

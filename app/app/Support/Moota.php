@@ -43,7 +43,14 @@ class Moota
         $jumlah = (int) round((float) $m['amount']);
         $waktu = Carbon::parse((string) ($m['date'] ?? 'now'), Jadwal::TZ)->utc()->toDateTimeString();   // Moota mengirim waktu WIB
 
-        return DB::transaction(function () use ($m, $mootaId, $bankId, $jumlah, $waktu) {
+        // Bank yang hanya mengirim tanggal (BCA) datang berjam 00:00 WIB. Jam faktur jangan 00.00: pakai waktu terima bila masih di tanggal itu,
+        // kalau terlambat pakai ujung hari mutasi supaya tanggal settlement tetap sama dengan mutasi bank.
+        $bayar = $waktu;
+        if (Jadwal::wib($waktu)->format('H:i:s') === '00:00:00') {
+            $bayar = Jadwal::wib($waktu)->toDateString() === Jadwal::hariIni() ? now()->toDateTimeString() : Jadwal::wib($waktu)->setTime(23, 59)->utc()->toDateTimeString();
+        }
+
+        return DB::transaction(function () use ($m, $mootaId, $bankId, $jumlah, $waktu, $bayar) {
             $baru = DB::table('moota_mutations')->insertOrIgnore([
                 'bank_id' => $bankId, 'moota_id' => $mootaId, 'amount' => $jumlah, 'mutated_at' => $waktu, 'business_date' => Jadwal::wib($waktu)->toDateString(),
                 'description' => mb_substr((string) ($m['description'] ?? ''), 0, 255), 'raw_payload' => json_encode($m),
@@ -66,7 +73,7 @@ class Moota
                 return self::tandai($id, 'unmatched');
             }
             try {
-                Toko::lunas($p->id, ['via' => 'moota', 'mutation_id' => $id, 'reference' => 'MT-'.$mootaId, 'paid_at' => $waktu]);
+                Toko::lunas($p->id, ['via' => 'moota', 'mutation_id' => $id, 'reference' => 'MT-'.$mootaId, 'paid_at' => $bayar]);
 
                 return 'matched';
             } catch (ValidationException) {
