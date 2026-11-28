@@ -26,9 +26,9 @@ class TokoTest extends TestCase
         Carbon::setTestNow('2026-11-27 03:00:00');   // 10.00 WIB
         $this->admin = User::factory()->create(['role' => 'admin', 'is_active' => 1]);
         $tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Free Balinese', 'type' => 'free_treatment', 'sell_price' => 200000, 'validity_mode' => 'days', 'validity_days' => 90, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        $p = DB::table('shop_products')->insertGetId(['name' => 'Free Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $p = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Free Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
         $this->v60 = DB::table('shop_variants')->insertGetId(['product_id' => $p, 'kind' => 'voucher', 'voucher_template_id' => $tpl, 'duration_min' => 60, 'price' => 200000, 'stock' => 5, 'created_at' => now(), 'updated_at' => now()]);
-        $m = DB::table('shop_products')->insertGetId(['name' => 'Magic Card', 'created_at' => now(), 'updated_at' => now()]);
+        $m = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Magic Card', 'created_at' => now(), 'updated_at' => now()]);
         $this->vMember = DB::table('shop_variants')->insertGetId(['product_id' => $m, 'kind' => 'membership', 'price' => 100000, 'created_at' => now(), 'updated_at' => now()]);
     }
 
@@ -177,7 +177,7 @@ class TokoTest extends TestCase
         $this->assertSame('paid', DB::table('shop_orders')->where('id', $o->id)->value('status'));
 
         [$mid, $cid] = Toko::aktifkan($o->id, $this->admin->id, ['new_phone' => '081299990000']);
-        $this->assertStringStartsWith('MC-ONL', $mid);
+        $this->assertStringStartsWith('MC-KE1', $mid);   // kode cabang pemilik pesanan
         $this->assertSame('completed', DB::table('shop_orders')->where('id', $o->id)->value('status'));
         $this->assertSame($cid, (int) DB::table('sales')->where('id', $o->sale_id ?? DB::table('shop_orders')->where('id', $o->id)->value('sale_id'))->value('customer_id'));
 
@@ -201,7 +201,7 @@ class TokoTest extends TestCase
         $this->pesan();
     }
 
-    public function test_void_faktur_online_membatalkan_kode_menandai_refunded_dan_cabang_online_tidak_ada_di_pemilih(): void
+    public function test_void_faktur_online_membatalkan_kode_menandai_refunded_(): void
     {
         $o = $this->pesan();
         $sale = Toko::lunas($o->id, ['via' => 'moota']);
@@ -210,6 +210,5 @@ class TokoTest extends TestCase
         $this->assertSame('refunded', DB::table('shop_orders')->where('id', $o->id)->value('status'));
         $this->assertSame(['cancelled'], DB::table('voucher_codes')->where('sale_id', $sale)->pluck('status')->unique()->all());
         $this->assertSame('void', DB::table('sales')->where('id', $sale)->value('status'));
-        $this->actingAs($this->admin)->get('/pengaturan/cabang')->assertInertia(fn ($p) => $p->where('branches.total', 0));   // cabang Online bukan cabang operasional
     }
 }

@@ -1,18 +1,34 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import { Badge } from '@/Components/ui';
+import { visit } from '@/Components/Filter';
+import { Badge, inputCls } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
+import type { SharedProps } from '@/types';
 
 // Judul Toko Online + tab: Pesanan, Produk, Kupon, Belum selesai, Pengaturan toko. Laporan dan settlement ada di Analitik.
 const TABS = [['/toko/pesanan', 'Pesanan'], ['/toko/produk', 'Produk'], ['/toko/kupon', 'Kupon'], ['/toko/belum-selesai', 'Belum selesai'], ['/toko/pengaturan', 'Pengaturan toko']];
+const TABS_ADMIN = ['/toko/kupon', '/toko/pengaturan'];   // CS tidak punya Kupon dan Pengaturan toko
+
+// Filter cabang untuk Admin (CS hanya punya satu cabang, jadi pilihannya tidak ditampilkan)
+export function CabangFilter({ branches, value }: { branches: { id: number; name: string }[]; value: number | null }) {
+    if (branches.length === 0) return null;
+    return (
+        <select className={`${inputCls} !w-[200px]`} value={value ?? ''} onChange={(e) => visit({ cabang: e.target.value || null })}>
+            <option value="">Semua cabang</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+    );
+}
 
 export function TokoLayout({ sub, action, children }: { sub?: ReactNode; action?: ReactNode; children: ReactNode }) {
-    const path = usePage().url.split('?')[0];
+    const page = usePage<SharedProps>();
+    const path = page.url.split('?')[0];
+    const admin = page.props.can.tokoAdmin;
 
     return (
         <AppLayout title="Toko Online" subtitle={sub ?? 'Kelola etalase dan lihat pesanan masuk. Laporan dan settlement ada di Analitik.'} action={action}>
             <div className="mb-5 inline-flex rounded-full bg-white p-1">
-                {TABS.map(([href, label]) => (
+                {TABS.filter(([href]) => admin || !TABS_ADMIN.includes(href)).map(([href, label]) => (
                     <Link key={href} href={href} className={`rounded-full px-6 py-2 text-[14px] ${path.startsWith(href) ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{label}</Link>
                 ))}
             </div>

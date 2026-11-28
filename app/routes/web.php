@@ -198,7 +198,7 @@ Route::middleware('auth')->group(function () {
         });
     });
 
-    // ---- Toko Online (Admin): kelola etalase dan lihat pesanan masuk
+    // ---- Toko Online: CS mengelola pesanan dan produk cabangnya sendiri, Admin semua cabang. Kupon, pengaturan toko, dan mutasi bank hanya Admin (toko_admin)
     Route::middleware('akses:toko')->prefix('toko')->group(function () {
         Route::redirect('/', '/toko/pesanan');
         Route::get('pesanan', [TokoController::class, 'pesanan']);
@@ -206,19 +206,21 @@ Route::middleware('auth')->group(function () {
         Route::post('pesanan/{id}/lunas', [TokoController::class, 'lunas'])->whereNumber('id');
         Route::post('pesanan/{id}/aktifkan', [TokoController::class, 'aktifkan'])->whereNumber('id');
         Route::post('pesanan/{id}/batal', [TokoController::class, 'batal'])->whereNumber('id');
-        Route::post('mutasi/{id}/abaikan', [TokoController::class, 'abaikan'])->whereNumber('id');
+        Route::post('mutasi/{id}/abaikan', [TokoController::class, 'abaikan'])->whereNumber('id')->middleware('akses:toko_admin');
         Route::get('produk', [TokoController::class, 'produk']);
         Route::get('produk/baru', [TokoController::class, 'produkForm']);
         Route::get('produk/{id}', [TokoController::class, 'produkForm'])->whereNumber('id');
         Route::post('produk', [TokoController::class, 'produkSimpan']);
         Route::post('produk/{id}', [TokoController::class, 'produkSimpan'])->whereNumber('id');   // POST (bukan PUT) karena ada unggah gambar
-        Route::get('kupon', [TokoController::class, 'kupon']);
-        Route::post('kupon', [TokoController::class, 'kuponSimpan']);
-        Route::put('kupon/{id}', [TokoController::class, 'kuponSimpan'])->whereNumber('id');
+        Route::middleware('akses:toko_admin')->group(function () {
+            Route::get('kupon', [TokoController::class, 'kupon']);
+            Route::post('kupon', [TokoController::class, 'kuponSimpan']);
+            Route::put('kupon/{id}', [TokoController::class, 'kuponSimpan'])->whereNumber('id');
+            Route::get('pengaturan', [TokoController::class, 'pengaturan']);
+            Route::post('pengaturan', [TokoController::class, 'pengaturanSimpan']);
+        });
         Route::get('belum-selesai', [TokoController::class, 'belum']);
         Route::post('belum-selesai/{id}/dihubungi', [TokoController::class, 'dihubungi'])->whereNumber('id');
-        Route::get('pengaturan', [TokoController::class, 'pengaturan']);
-        Route::post('pengaturan', [TokoController::class, 'pengaturanSimpan']);
     });
 
     // ---- Analitik: katalog laporan dan settlement

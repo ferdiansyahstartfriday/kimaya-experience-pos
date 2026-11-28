@@ -78,7 +78,7 @@ class AksesTest extends TestCase
     public function test_sidebar_hanya_berisi_menu_milik_role(): void
     {
         $this->actingAs($this->user('cs'))->get('/')->assertInertia(
-            fn ($p) => $p->where('menu', fn ($m) => collect($m)->pluck('key')->all() === ['beranda', 'kasir', 'agenda', 'voucher', 'produk', 'customer', 'analitik'])
+            fn ($p) => $p->where('menu', fn ($m) => collect($m)->pluck('key')->all() === ['beranda', 'kasir', 'agenda', 'voucher', 'toko', 'produk', 'customer', 'analitik'])
         );
     }
 }

@@ -6,7 +6,7 @@ import EtalaseLayout from './Layout';
 type Item = { variant_id: number; name: string; price: number; qty: number; kind: string };
 
 // Pembeli tanpa akun: cukup nama dan HP. Tanggal lahir hanya diminta bila ada Magic Card.
-export default function Checkout({ items, adaMember }: { items: Item[]; adaMember: boolean }) {
+export default function Checkout({ items, adaMember, cabang, dibuang }: { items: Item[]; adaMember: boolean; cabang: { id: number; code: string; name: string } | null; dibuang: boolean }) {
     const f = useForm({ name: '', phone: '', birth_date: '', coupon: '', items: items.map((i) => ({ variant_id: i.variant_id, qty: i.qty })) });
     const err = f.errors as Record<string, string>;
     const total = items.reduce((s, i) => s + i.price * i.qty, 0);
@@ -17,7 +17,7 @@ export default function Checkout({ items, adaMember }: { items: Item[]; adaMembe
         const token = decodeURIComponent(document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.split('=')[1] ?? '');
         fetch('/etalase/keranjang', {
             method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': token },
-            body: JSON.stringify({ name: f.data.name, phone: f.data.phone, items: items.map((i) => ({ name: i.name, qty: i.qty, price: i.price })) }),
+            body: JSON.stringify({ name: f.data.name, phone: f.data.phone, branch_id: cabang?.id, items: items.map((i) => ({ name: i.name, qty: i.qty, price: i.price })) }),
         }).catch(() => undefined);
     };
 
@@ -26,7 +26,7 @@ export default function Checkout({ items, adaMember }: { items: Item[]; adaMembe
     }
 
     return (
-        <EtalaseLayout back={{ href: '/etalase', label: 'Tambah produk' }}>
+        <EtalaseLayout back={{ href: `/etalase?c=${cabang?.code ?? ''}`, label: 'Tambah produk' }}>
             <Head title="Checkout" />
             <form onSubmit={(e) => { e.preventDefault(); f.post('/etalase/pesan'); }} className="grid gap-5 md:grid-cols-[1fr_340px]">
                 <section className="space-y-4 rounded-3xl bg-white p-5">
@@ -39,6 +39,8 @@ export default function Checkout({ items, adaMember }: { items: Item[]; adaMembe
                 </section>
                 <aside className="h-fit rounded-3xl bg-white p-5">
                     <h2 className="text-[16px] font-semibold">Ringkasan</h2>
+                    {cabang && <div className="text-[12px] text-[#8C8C8C]">Cabang {cabang.name}</div>}
+                    {dibuang && <div className="mt-2 rounded-xl bg-[#FFF4D6] px-3 py-2 text-[12px] text-[#B7791F]">Produk dari cabang lain tidak ikut. Satu pesanan hanya untuk satu cabang.</div>}
                     <div className="mt-3 space-y-2 text-[13px]">
                         {items.map((i) => <div key={i.variant_id} className="flex justify-between gap-3"><span>{i.qty}x {i.name}</span><b className="whitespace-nowrap">{rp(i.price * i.qty)}</b></div>)}
                     </div>

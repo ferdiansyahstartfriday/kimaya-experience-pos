@@ -21,7 +21,7 @@ export default function Pengaturan({ s }: { s: S }) {
                     <Field label="Batas waktu bayar (jam)" error={f.errors.expire_hours} hint="Pesanan yang belum dibayar lewat batas ini kedaluwarsa dan stok kembali."><input className={inputCls} inputMode="numeric" value={f.data.expire_hours} onChange={(e) => f.setData('expire_hours', Number(e.target.value.replace(/\D/g, '')))} /></Field>
                     <Field label="WhatsApp CS" error={f.errors.wa_cs} hint="Dipakai tombol bantuan di halaman pembeli, mis. kode hilang."><input className={inputCls} placeholder="0812..." value={f.data.wa_cs} onChange={(e) => f.setData('wa_cs', e.target.value)} /></Field>
                 </div>
-                <Btn disabled={f.processing} className="w-48">Simpan pengaturan</Btn>
+                <Btn disabled={f.processing} className="!w-48">Simpan</Btn>
             </form>
         </TokoLayout>
     );

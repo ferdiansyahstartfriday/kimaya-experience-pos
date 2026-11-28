@@ -35,21 +35,83 @@ class TokoAdminTest extends TestCase
     protected function simpanProduk(array $o = [])
     {
         return $this->actingAs($this->admin)->post('/toko/produk', array_merge([
-            'name' => 'Free Balinese Massage', 'is_active' => true,
+            'name' => 'Free Balinese Massage', 'is_active' => true, 'branch_id' => $this->outlet(),
             'variants' => [['kind' => 'voucher', 'voucher_template_id' => $this->tpl, 'duration_min' => 60, 'price' => 200000, 'stock' => 3, 'is_active' => true]],
         ], $o));
     }
 
-    public function test_hanya_admin_boleh_masuk(): void
+    public function test_owner_ditolak_cs_hanya_pesanan_produk_belum_selesai_admin_semuanya(): void
     {
-        foreach (['cs', 'owner'] as $role) {
-            $this->actingAs(User::factory()->create(['role' => $role, 'branch_id' => DB::table('branches')->insertGetId(['code' => strtoupper(substr($role, 0, 3)), 'name' => $role, 'created_at' => now(), 'updated_at' => now()])]))->get('/toko/pesanan')->assertForbidden();
+        $cab = $this->outlet();
+        $this->actingAs(User::factory()->create(['role' => 'owner']))->get('/toko/pesanan')->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'cs', 'branch_id' => $cab]));
+        foreach (['/toko/pesanan', '/toko/produk', '/toko/belum-selesai'] as $u) {
+            $this->get($u)->assertOk();
         }
+        foreach (['/toko/kupon', '/toko/pengaturan'] as $u) {
+            $this->get($u)->assertForbidden();   // kupon dan rekening toko hanya Admin
+        }
+        $this->post('/toko/pengaturan', ['expire_hours' => 5, 'bank' => 'BCA', 'account_no' => '1', 'account_name' => 'X'])->assertForbidden();
+
         $this->actingAs($this->admin)->get('/toko/pesanan')->assertOk();
-        $this->get('/toko/produk')->assertOk();
-        $this->get('/toko/kupon')->assertOk();
-        $this->get('/toko/belum-selesai')->assertOk();
-        $this->get('/toko/pengaturan')->assertOk();
+        foreach (['/toko/produk', '/toko/kupon', '/toko/belum-selesai', '/toko/pengaturan'] as $u) {
+            $this->get($u)->assertOk();
+        }
+    }
+
+    // CS hanya melihat dan mengelola cabangnya; cabang lain 404, produk CS selalu masuk cabangnya sendiri
+    public function test_cs_hanya_menyentuh_cabangnya_sendiri(): void
+    {
+        $a = $this->outlet('KA');
+        $b = $this->outlet('KB');
+        $csA = User::factory()->create(['role' => 'cs', 'branch_id' => $a]);
+        $this->actingAs($this->admin)->post('/toko/produk', ['branch_id' => $b, 'name' => 'Produk B', 'variants' => [['kind' => 'voucher', 'voucher_template_id' => $this->tpl, 'duration_min' => 60, 'price' => 100000, 'is_active' => true]]])->assertRedirect('/toko/produk');
+        $pb = DB::table('shop_products')->first();
+        $this->assertSame($b, (int) $pb->branch_id);
+        $vb = (int) DB::table('shop_variants')->value('id');
+        $o = Toko::pesan(['name' => 'Budi', 'phone' => '081234567890', 'items' => [['variant_id' => $vb, 'qty' => 1]]]);
+        $this->assertSame($b, (int) $o->branch_id);
+
+        $this->actingAs($csA);
+        $this->get('/toko/pesanan')->assertInertia(fn (Assert $p) => $p->where('orders.total', 0)->where('cabang', $a)->where('branches', []));
+        $this->get("/toko/pesanan/{$o->id}")->assertNotFound();
+        $this->post("/toko/pesanan/{$o->id}/lunas", ['note' => 'coba'])->assertNotFound();
+        $this->post("/toko/pesanan/{$o->id}/batal")->assertNotFound();
+        $this->get("/toko/produk/{$pb->id}")->assertNotFound();
+        $this->post("/toko/produk/{$pb->id}", ['name' => 'Dibajak', 'variants' => [['kind' => 'voucher', 'voucher_template_id' => $this->tpl, 'price' => 1]]])->assertNotFound();
+        $this->get('/toko/produk')->assertInertia(fn (Assert $p) => $p->where('products.total', 0));
+
+        // produk baru CS masuk cabangnya, walau browser mengirim cabang lain
+        $this->post('/toko/produk', ['branch_id' => $b, 'name' => 'Produk A', 'variants' => [['kind' => 'voucher', 'voucher_template_id' => $this->tpl, 'duration_min' => 60, 'price' => 100000, 'is_active' => true]]])->assertRedirect('/toko/produk');
+        $this->assertSame($a, (int) DB::table('shop_products')->where('name', 'Produk A')->value('branch_id'));
+    }
+
+    // CS boleh Lunas manual untuk pesanan cabangnya, dan hanya dengan mutasi bernominal sama; faktur jatuh ke cabang pesanan
+    public function test_cs_lunas_manual_pesanan_cabangnya_dengan_mutasi_nominal_sama(): void
+    {
+        $a = $this->outlet('KA');
+        $csA = User::factory()->create(['role' => 'cs', 'branch_id' => $a]);
+        DB::table('shop_products')->insert(['branch_id' => $a, 'name' => 'Produk A', 'created_at' => now(), 'updated_at' => now()]);
+        $v = DB::table('shop_variants')->insertGetId(['product_id' => DB::table('shop_products')->value('id'), 'kind' => 'voucher', 'voucher_template_id' => $this->tpl, 'duration_min' => 60, 'price' => 200000, 'created_at' => now(), 'updated_at' => now()]);
+        $o = Toko::pesan(['name' => 'Budi', 'phone' => '081234567890', 'items' => [['variant_id' => $v, 'qty' => 1]]]);
+        $mut = fn (string $id, int $jml) => DB::table('moota_mutations')->insertGetId(['bank_id' => 'B', 'moota_id' => $id, 'amount' => $jml, 'mutated_at' => now(), 'business_date' => '2026-11-27', 'raw_payload' => '{}', 'status' => 'unmatched', 'created_at' => now(), 'updated_at' => now()]);
+        $salah = $mut('S', $o->payable_total + 500);
+        $pas = $mut('P', (int) $o->payable_total);
+
+        $this->actingAs($csA)->get("/toko/pesanan/{$o->id}")->assertInertia(fn (Assert $p) => $p->has('mutasiBebas', 1)->where('mutasiBebas.0.id', $pas));
+        $this->post("/toko/pesanan/{$o->id}/lunas", ['note' => 'salah nominal', 'mutation_id' => $salah])->assertSessionHasErrors('mutation_id');
+        $this->post("/toko/pesanan/{$o->id}/lunas", ['note' => 'BCA 27 Nov', 'mutation_id' => $pas])->assertSessionHasNoErrors();
+        $this->assertSame('completed', DB::table('shop_orders')->where('id', $o->id)->value('status'));
+        $this->assertSame($a, (int) DB::table('sales')->where('id', DB::table('shop_orders')->where('id', $o->id)->value('sale_id'))->value('branch_id'));
+    }
+
+    public function test_satu_pesanan_satu_cabang(): void
+    {
+        $this->simpanProduk(['branch_id' => $this->outlet('KA')]);
+        $this->simpanProduk(['name' => 'Lain', 'branch_id' => $this->outlet('KB')]);
+        [$x, $y] = array_map('intval', DB::table('shop_variants')->orderBy('id')->pluck('id')->all());
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        Toko::pesan(['name' => 'Budi', 'phone' => '081234567890', 'items' => [['variant_id' => $x, 'qty' => 1], ['variant_id' => $y, 'qty' => 1]]]);
     }
 
     public function test_produk_tersimpan_dengan_varian_dan_varian_terjual_hanya_dinonaktifkan(): void

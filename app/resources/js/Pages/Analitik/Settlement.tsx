@@ -14,11 +14,11 @@ type Rekap = {
     ringkasan: { faktur: number; subtotal: number; diskon: number; pajak_sc: number; kode_unik: number; total: number };
 };
 type Props = {
-    branches: CabangOpt[]; cabang: number; tgl: string | null; rekap: Rekap | null; bisaSimpan: boolean; online: boolean; moota: number | null;
+    branches: CabangOpt[]; cabang: number; tgl: string | null; rekap: Rekap | null; bisaSimpan: boolean; moota: number | null;
     belum: { tgl: string; faktur: number; total: number }[]; sudah: { id: number; business_date: string }[];
 };
 
-export default function Settlement({ branches, cabang, tgl, rekap, belum, sudah, bisaSimpan, online, moota }: Props) {
+export default function Settlement({ branches, cabang, tgl, rekap, belum, sudah, bisaSimpan, moota }: Props) {
     const { errors } = usePage<SharedProps>().props;
 
     return (
@@ -35,7 +35,7 @@ export default function Settlement({ branches, cabang, tgl, rekap, belum, sudah,
                         {belum.map((b) => (
                             <button key={b.tgl} onClick={() => visit({ tgl: b.tgl })} className={`block w-full rounded-2xl border px-4 py-3 text-left ${b.tgl === tgl ? 'border-pri bg-pri-tint' : 'border-transparent hover:bg-[#F7F7F7]'}`}>
                                 <div className="text-[14px] font-semibold">{tglHari(b.tgl)}</div>
-                                <div className="flex justify-between text-[12px] text-[#8C8C8C]"><span>{num(b.faktur)} {online ? 'pesanan' : 'faktur'}</span><b className={b.tgl === tgl ? 'text-pri' : 'text-[#2B2B2B]'}>{rp(b.total)}</b></div>
+                                <div className="flex justify-between text-[12px] text-[#8C8C8C]"><span>{num(b.faktur)} faktur</span><b className={b.tgl === tgl ? 'text-pri' : 'text-[#2B2B2B]'}>{rp(b.total)}</b></div>
                             </button>
                         ))}
                     </div>
@@ -52,14 +52,14 @@ export default function Settlement({ branches, cabang, tgl, rekap, belum, sudah,
                 </aside>
 
                 <section className="rounded-3xl bg-white p-6">
-                    {!tgl || !rekap ? <div className="grid h-64 place-items-center text-[14px] text-[#8C8C8C]">Tidak ada tanggal yang perlu di-settle.</div> : <Form key={`${cabang}-${tgl}`} tgl={tgl} rekap={rekap} simpan={bisaSimpan} online={online} moota={moota} errors={errors} />}
+                    {!tgl || !rekap ? <div className="grid h-64 place-items-center text-[14px] text-[#8C8C8C]">Tidak ada tanggal yang perlu di-settle.</div> : <Form key={`${cabang}-${tgl}`} tgl={tgl} rekap={rekap} simpan={bisaSimpan} moota={moota} errors={errors} />}
                 </section>
             </div>
         </AnalitikLayout>
     );
 }
 
-function Form({ tgl, rekap, simpan, online, moota, errors }: { tgl: string; rekap: Rekap; simpan: boolean; online: boolean; moota: number | null; errors: Record<string, string> }) {
+function Form({ tgl, rekap, simpan, moota, errors }: { tgl: string; rekap: Rekap; simpan: boolean; moota: number | null; errors: Record<string, string> }) {
     const [aktual, setAktual] = useState<Record<number, string>>(Object.fromEntries(rekap.uang.map((m) => [m.id, String(m.total)])));
     const [catatan, setCatatan] = useState<Record<number, string>>({});
     const [buka, setBuka] = useState<number | null>(null);
@@ -89,9 +89,7 @@ function Form({ tgl, rekap, simpan, online, moota, errors }: { tgl: string; reka
                     <p className="text-[12px] text-[#8C8C8C]">
                         {!simpan
                             ? 'Hanya CS cabang yang menyimpan settlement. Anda memantau.'
-                            : online
-                              ? `Isi total aktual dari mutasi rekening${moota !== null ? ` (acuan Moota hari ini: ${rp(moota)})` : ''}. Klik nama metode untuk melihat rinciannya.`
-                              : 'Isi total aktual dari laporan mesin EDC, dashboard QRIS, mutasi rekening, dan uang di laci. Klik nama metode untuk melihat rinciannya.'}
+                            : `Isi total aktual dari laporan mesin EDC, dashboard QRIS, mutasi rekening, dan uang di laci.${moota !== null ? ` Transfer Moota (pesanan online cabang ini hari itu): ${rp(moota)}.` : ''} Klik nama metode untuk melihat rinciannya.`}
                     </p>
                 </div>
                 <Badge tone="gold">Belum settle</Badge>

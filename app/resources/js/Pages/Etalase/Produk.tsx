@@ -4,7 +4,7 @@ import { rp } from '@/lib/format';
 import EtalaseLayout, { keranjang } from './Layout';
 
 type V = { id: number; kind: 'voucher' | 'membership'; duration_min: number | null; price: number; normal_price: number | null; masa: string; habis: boolean };
-type Props = { p: { id: number; name: string; description: string | null; terms: string | null; images: string | null }; variants: V[] };
+type Props = { p: { id: number; name: string; description: string | null; terms: string | null; images: string | null; cabang_code: string; cabang_name: string }; variants: V[] };
 
 export default function Produk({ p, variants }: Props) {
     const [qty, setQty] = useState<Record<number, number>>({});
@@ -21,7 +21,7 @@ export default function Produk({ p, variants }: Props) {
     };
 
     return (
-        <EtalaseLayout back={{ href: '/etalase', label: 'Semua produk' }}>
+        <EtalaseLayout back={{ href: `/etalase?c=${p.cabang_code}`, label: 'Semua produk' }}>
             <Head title={p.name} />
             <div className="grid gap-6 md:grid-cols-[1fr_1fr]">
                 <div>
@@ -31,6 +31,7 @@ export default function Produk({ p, variants }: Props) {
                 </div>
                 <div>
                     <h1 className="text-[22px] font-semibold">{p.name}</h1>
+                    <div className="text-[13px] text-[#8C8C8C]">Cabang {p.cabang_name}</div>
                     <div className="mt-4 space-y-3">
                         {variants.map((v) => (
                             <div key={v.id} className={`rounded-2xl bg-white p-4 ${v.habis ? 'opacity-50' : ''}`}>

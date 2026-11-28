@@ -10,7 +10,7 @@ return [
         'kasir'      => ['label' => 'Kasir',      'path' => '/kasir',      'roles' => ['cs']],
         'agenda'     => ['label' => 'Agenda',     'path' => '/agenda',     'roles' => ['cs']],
         'voucher'    => ['label' => 'Voucher',    'path' => '/voucher',    'roles' => ['cs', 'admin']],
-        'toko'       => ['label' => 'Toko Online', 'path' => '/toko',      'roles' => ['admin']],
+        'toko'       => ['label' => 'Toko Online', 'path' => '/toko',      'roles' => ['cs', 'admin']],   // CS hanya cabangnya, Admin semua cabang
         'produk'     => ['label' => 'Produk',     'path' => '/produk',     'roles' => ['cs', 'admin']],
         'layanan'    => ['label' => 'Layanan',    'path' => '/layanan',    'roles' => ['admin']],
         'terapis'    => ['label' => 'Terapis',    'path' => '/terapis',    'roles' => ['admin']],
@@ -46,7 +46,8 @@ return [
         'sale_putuskan' => ['admin'],          // setujui/tolak void & refund, tandai refund selesai (Owner hanya memantau, 27 Nov)
         'voucher_lihat' => ['admin'],           // tab Template dan Kode voucher; CS hanya Cek Voucher
         'voucher_kelola' => ['admin'],          // template, terbit gratis, batalkan kode
-        'settlement_simpan' => ['cs', 'admin'], // CS menyimpan settlement cabangnya; Admin hanya untuk cabang Online (tanpa kasir); Owner memantau
+        'settlement_simpan' => ['cs'],          // CS menyimpan settlement cabangnya (termasuk pesanan online cabang itu); Admin dan Owner memantau
+        'toko_admin' => ['admin'],              // Toko Online: kupon, pengaturan toko (rekening), dan mutasi bank yang belum cocok; CS tidak punya
         'faktur_lihat' => ['cs', 'admin', 'owner'], // buka struk faktur (dari Customer dan dari laporan Analitik); hanya baca
         'komisi_kelola' => ['admin'],           // tambah/ubah/hapus aturan komisi
         'komisi_koreksi' => ['admin'],          // ganti terapis / nilai komisi per baris faktur. CS tidak boleh melihat nilai/persen komisi (keputusan user 27 Nov)

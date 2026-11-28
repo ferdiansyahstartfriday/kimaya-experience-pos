@@ -93,14 +93,20 @@ class Toko
         }
         ksort($items);   // urutan kunci tetap: dua pembeli bersamaan tidak saling deadlock
 
-        return DB::transaction(function () use ($in, $nama, $hp, $items) {
+        return DB::transaction(function () use ($in, $nama, $hp, $items) {   // $cabang diisi di dalam transaksi dari produk yang dipesan
             $baris = [];
             $adaMember = false;
+            $cabang = null;
             foreach ($items as $vid => $qty) {
-                $v = DB::selectOne('SELECT v.*, p.name AS pname FROM shop_variants v JOIN shop_products p ON p.id = v.product_id
+                $v = DB::selectOne('SELECT v.*, p.name AS pname, p.branch_id AS cab FROM shop_variants v JOIN shop_products p ON p.id = v.product_id
                     WHERE v.id = ? AND v.is_active = 1 AND p.is_active = 1 FOR UPDATE', [$vid]);
                 if (! $v) {
                     throw ValidationException::withMessages(['items' => 'Ada produk yang sudah tidak dijual. Muat ulang keranjang.']);
+                }
+                // satu pesanan = satu cabang: pendapatan, stok, dan settlement-nya ikut cabang produk
+                $cabang ??= (int) $v->cab;
+                if ((int) $v->cab !== $cabang) {
+                    throw ValidationException::withMessages(['items' => 'Satu pesanan hanya untuk satu cabang. Pisahkan pesanan per cabang.']);
                 }
                 $nm = $v->pname.($v->duration_min ? " {$v->duration_min} menit" : '');
                 $terms = null;
@@ -126,6 +132,10 @@ class Toko
                 $baris[] = ['variant_id' => $vid, 'kind' => $v->kind, 'tpl' => $tplId, 'name' => $nm, 'duration' => $v->duration_min, 'price' => (int) $v->price, 'qty' => $qty, 'discount' => 0, 'terms' => $terms];
             }
 
+            if (! DB::selectOne("SELECT 1 AS x FROM branches WHERE id = ? AND kind = 'outlet' AND is_active = 1", [$cabang])) {
+                throw ValidationException::withMessages(['items' => 'Cabang produk ini sedang tidak melayani pesanan online.']);
+            }
+
             $birth = null;
             if ($adaMember) {
                 $birth = $in['birth_date'] ?? null;
@@ -148,7 +158,7 @@ class Toko
             $now = now()->toDateTimeString();
             $orderNo = Nomor::buat('KO-'.now(Jadwal::TZ)->format('ymd'));
             $token = Str::random(40);
-            $id = self::sisipPesanan($orderNo, $token, $nama, $hp, $birth, $couponId, $subtotal, $diskon, $dasar, now()->addHours($jam)->toDateTimeString(), $now);
+            $id = self::sisipPesanan($orderNo, $token, $cabang, $nama, $hp, $birth, $couponId, $subtotal, $diskon, $dasar, now()->addHours($jam)->toDateTimeString(), $now);
 
             foreach ($baris as $b) {
                 DB::insert('INSERT INTO shop_order_items (order_id, variant_id, kind, voucher_template_id, item_name, duration_min, price, qty, discount, terms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -199,7 +209,7 @@ class Toko
     }
 
     // Cari kode unik 1-999 yang membuat total bayar belum dipakai pesanan terbuka lain. Indeks unik open_payable adalah pengaman terakhir.
-    private static function sisipPesanan(string $no, string $token, string $nama, string $hp, ?string $birth, ?int $coupon, int $subtotal, int $diskon, int $dasar, string $expires, string $now): int
+    private static function sisipPesanan(string $no, string $token, int $cabang, string $nama, string $hp, ?string $birth, ?int $coupon, int $subtotal, int $diskon, int $dasar, string $expires, string $now): int
     {
         for ($coba = 0; $coba < 8; $coba++) {
             $dipakai = array_map('intval', array_column(DB::select('SELECT open_payable FROM shop_orders WHERE open_payable BETWEEN ? AND ?', [$dasar + 1, $dasar + 999]), 'open_payable'));
@@ -209,8 +219,8 @@ class Toko
             }
             $kode = $bebas[array_rand($bebas)];
             try {
-                DB::insert('INSERT INTO shop_orders (order_no, token, buyer_name, buyer_phone, buyer_birth_date, coupon_id, subtotal, discount_total, unique_code, payable_total, status, expires_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'unpaid\', ?, ?, ?)', [$no, $token, $nama, $hp, $birth, $coupon, $subtotal, $diskon, $kode, $dasar + $kode, $expires, $now, $now]);
+                DB::insert('INSERT INTO shop_orders (order_no, token, branch_id, buyer_name, buyer_phone, buyer_birth_date, coupon_id, subtotal, discount_total, unique_code, payable_total, status, expires_at, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'unpaid\', ?, ?, ?)', [$no, $token, $cabang, $nama, $hp, $birth, $coupon, $subtotal, $diskon, $kode, $dasar + $kode, $expires, $now, $now]);
 
                 return (int) DB::getPdo()->lastInsertId();
             } catch (QueryException $e) {
@@ -257,7 +267,7 @@ class Toko
             $paidAt = $o['paid_at'] ?? now()->toDateTimeString();
             $via = $o['via'] ?? 'moota';
             // Pembayaran jatuh ke tanggal yang sudah di-settle? Pakai waktu pelunasan supaya tidak ada pembayaran di tanggal terkunci (aturan 15)
-            $cab = self::cabang();
+            $cab = DB::selectOne('SELECT * FROM branches WHERE id = ?', [$p->branch_id]);   // faktur online jatuh ke cabang pemilik pesanan
             $tglWib = Jadwal::wib($paidAt)->toDateString();
             $soldAt = DB::selectOne('SELECT 1 AS x FROM settlements WHERE branch_id = ? AND business_date = ?', [$cab->id, $tglWib]) ? now()->toDateTimeString() : $paidAt;
 
@@ -394,7 +404,7 @@ class Toko
                 DB::update('UPDATE customers SET birth_date = ? WHERE id = ?', [$p->buyer_birth_date, $c->id]);
             }
 
-            $kode = self::cabang()->code;
+            $kode = DB::table('branches')->where('id', $p->branch_id)->value('code');   // Member ID memakai kode cabang pemilik pesanan
             do {
                 $mid = Nomor::buat('MC-'.$kode, 5);
             } while (DB::selectOne('SELECT 1 AS x FROM customers WHERE member_id = ?', [$mid]));

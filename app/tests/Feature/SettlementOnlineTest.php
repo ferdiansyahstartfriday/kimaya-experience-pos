@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
-// Settlement cabang Online: disimpan Admin (bukan CS), kode unik ikut total, rincian transaksi per metode, dan pembayaran terlambat tidak mengisi tanggal yang sudah terkunci.
+// Pesanan Toko Online masuk settlement cabang pemiliknya, disimpan CS cabang itu: kode unik ikut total, rincian per metode, dan pembayaran terlambat tidak mengisi tanggal yang sudah terkunci.
 class SettlementOnlineTest extends TestCase
 {
     use RefreshDatabase;
@@ -20,6 +20,7 @@ class SettlementOnlineTest extends TestCase
     protected int $v;
     protected int $online;
     protected User $admin;
+    protected User $cs;
 
     protected function setUp(): void
     {
@@ -27,9 +28,10 @@ class SettlementOnlineTest extends TestCase
         Carbon::setTestNow('2026-11-27 03:00:00');   // 10.00 WIB
         $this->admin = User::factory()->create(['role' => 'admin']);
         $tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Free Balinese', 'type' => 'free_treatment', 'sell_price' => 200000, 'validity_mode' => 'days', 'validity_days' => 90, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        $p = DB::table('shop_products')->insertGetId(['name' => 'Free Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $p = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Free Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
         $this->v = DB::table('shop_variants')->insertGetId(['product_id' => $p, 'kind' => 'voucher', 'voucher_template_id' => $tpl, 'duration_min' => 60, 'price' => 200000, 'created_at' => now(), 'updated_at' => now()]);
-        $this->online = (int) Toko::cabang()->id;
+        $this->online = $this->outlet();   // cabang pemilik produk, jadi pemilik pesanan dan fakturnya
+        $this->cs = User::factory()->create(['role' => 'cs', 'branch_id' => $this->online]);
     }
 
     protected function tearDown(): void
@@ -62,11 +64,14 @@ class SettlementOnlineTest extends TestCase
         $this->assertSame('10.00', $r['rincian']->{$transfer['id']}[0]['jam']);
     }
 
-    public function test_admin_menyimpan_settlement_online_lalu_pembayaran_terlambat_tidak_masuk_tanggal_terkunci(): void
+    public function test_cs_menyimpan_settlement_cabang_lalu_pembayaran_terlambat_tidak_masuk_tanggal_terkunci(): void
     {
         $total = $this->bayar('081200000001');
         $m = (int) DB::table('payment_methods')->where('name', 'Transfer (Moota)')->value('id');
-        $this->actingAs($this->admin)->post('/analitik/settlement', ['tgl' => '2026-11-27', 'lines' => [$m => ['actual' => $total - 1000, 'note' => 'ada biaya admin bank']]])->assertSessionHasNoErrors();
+        // di cabang outlet, metode lain (Tunai, QRIS, ...) juga ikut diisi; yang kosong cukup 0
+        $lines = collect(Settlement::rekap($this->online, '2026-11-27')['uang'])->mapWithKeys(fn ($u) => [$u['id'] => ['actual' => 0]])->all();
+        $lines[$m] = ['actual' => $total - 1000, 'note' => 'ada biaya admin bank'];
+        $this->actingAs($this->cs)->post('/analitik/settlement', ['tgl' => '2026-11-27', 'lines' => $lines])->assertSessionHasNoErrors();
         $this->assertSame(1, DB::table('settlements')->where('branch_id', $this->online)->count());
         $this->assertSame(0, DB::table('sale_payments')->whereNull('settlement_id')->count());
 
@@ -79,14 +84,21 @@ class SettlementOnlineTest extends TestCase
         $this->assertSame(['2026-11-28'], array_column($belum, 'tgl'));
     }
 
-    public function test_admin_tidak_menyimpan_untuk_cabang_biasa_dan_cs_tidak_menyentuh_online(): void
+    public function test_admin_hanya_memantau_cs_cabang_lain_tidak_melihat_dan_cabang_online_tidak_ada_di_pemilih(): void
     {
-        $this->bayar('081200000001');
-        $outlet = DB::table('branches')->insertGetId(['code' => 'SBY', 'name' => 'Kimaya SBY', 'created_at' => now(), 'updated_at' => now()]);
-        $this->actingAs($this->admin)->get("/analitik/settlement?cabang={$outlet}")->assertInertia(fn (Assert $p) => $p->where('bisaSimpan', false)->where('online', false));
-        $this->get("/analitik/settlement?cabang={$this->online}")->assertInertia(fn (Assert $p) => $p->where('bisaSimpan', true)->where('online', true));
+        $total = $this->bayar('081200000001');
+        $m = (int) DB::table('payment_methods')->where('name', 'Transfer (Moota)')->value('id');
+        $o = DB::table('shop_orders')->first();
+        DB::table('moota_mutations')->insert(['bank_id' => 'BCA1', 'moota_id' => 'X1', 'amount' => $total, 'mutated_at' => now(), 'business_date' => '2026-11-27', 'raw_payload' => '{}', 'status' => 'matched', 'order_id' => $o->id, 'created_at' => now(), 'updated_at' => now()]);
 
-        $cs = User::factory()->create(['role' => 'cs', 'branch_id' => $outlet]);
-        $this->actingAs($cs)->get("/analitik/settlement?cabang={$this->online}")->assertInertia(fn (Assert $p) => $p->where('cabang', $outlet));   // CS terkunci ke cabangnya
+        // Admin memantau (tidak bisa menyimpan), dan cabang Online (teknis) tidak muncul di pemilih
+        $this->actingAs($this->admin)->get("/analitik/settlement?cabang={$this->online}")->assertInertia(fn (Assert $p) => $p->where('bisaSimpan', false)->where('moota', $total)->has('branches', 1));
+        $this->post('/analitik/settlement', ['tgl' => '2026-11-27', 'lines' => [$m => ['actual' => $total]]])->assertForbidden();
+
+        // CS cabang yang sama menyimpan; CS cabang lain terkunci ke cabangnya dan tidak melihat uang masuk cabang ini
+        $this->actingAs($this->cs)->get('/analitik/settlement')->assertInertia(fn (Assert $p) => $p->where('bisaSimpan', true)->where('cabang', $this->online));
+        $lain = $this->outlet('KE2');
+        $csLain = User::factory()->create(['role' => 'cs', 'branch_id' => $lain]);
+        $this->actingAs($csLain)->get("/analitik/settlement?cabang={$this->online}")->assertInertia(fn (Assert $p) => $p->where('cabang', $lain)->where('moota', null)->where('belum', []));
     }
 }

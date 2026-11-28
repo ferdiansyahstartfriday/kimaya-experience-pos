@@ -21,7 +21,7 @@ class EtalaseTest extends TestCase
         parent::setUp();
         Carbon::setTestNow('2026-11-27 03:00:00');
         $tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Free Balinese', 'type' => 'free_treatment', 'sell_price' => 200000, 'validity_mode' => 'days', 'validity_days' => 90, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        $p = DB::table('shop_products')->insertGetId(['name' => 'Free Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $p = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Free Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
         $this->v = DB::table('shop_variants')->insertGetId(['product_id' => $p, 'kind' => 'voucher', 'voucher_template_id' => $tpl, 'duration_min' => 60, 'price' => 200000, 'stock' => 2, 'created_at' => now(), 'updated_at' => now()]);
     }
 
@@ -57,13 +57,30 @@ class EtalaseTest extends TestCase
         $this->assertSame(0, DB::table('shop_orders')->count());
 
         $item = ['name' => 'Free Balinese Massage 60 menit', 'qty' => 1, 'price' => 200000];
-        $this->postJson('/etalase/keranjang', ['name' => 'Budi', 'phone' => '081234567890', 'items' => [$item]])->assertNoContent();
-        $this->postJson('/etalase/keranjang', ['name' => 'Budi', 'phone' => '0812-3456-7890', 'items' => [[...$item, 'qty' => 2]]])->assertNoContent();
+        $this->postJson('/etalase/keranjang', ['name' => 'Budi', 'phone' => '081234567890', 'branch_id' => $this->outlet(), 'items' => [$item]])->assertNoContent();
+        $this->postJson('/etalase/keranjang', ['name' => 'Budi', 'phone' => '0812-3456-7890', 'branch_id' => $this->outlet(), 'items' => [[...$item, 'qty' => 2]]])->assertNoContent();
         $this->assertSame(1, DB::table('shop_carts')->count());
         $this->assertSame(400000, (int) DB::table('shop_carts')->value('total'));
 
         // checkout berhasil menghapus keranjang tertinggal nomor itu
         $this->post('/etalase/pesan', ['name' => 'Budi', 'phone' => '081234567890', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);
         $this->assertSame(0, DB::table('shop_carts')->count());
+    }
+
+    // Pembeli memilih cabang dulu: satu cabang langsung dipakai, dua cabang menunggu pilihan, dan keranjang lintas cabang dipangkas
+    public function test_katalog_per_cabang_dan_checkout_satu_cabang(): void
+    {
+        $this->get('/etalase')->assertInertia(fn (Assert $p) => $p->has('cabangs', 1)->where('cabang.code', 'KE1')->has('products', 1));
+
+        $b = $this->outlet('KB');
+        $pb = DB::table('shop_products')->insertGetId(['branch_id' => $b, 'name' => 'Produk B', 'created_at' => now(), 'updated_at' => now()]);
+        $vb = DB::table('shop_variants')->insertGetId(['product_id' => $pb, 'kind' => 'voucher', 'voucher_template_id' => DB::table('voucher_templates')->value('id'), 'duration_min' => 30, 'price' => 100000, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->get('/etalase')->assertInertia(fn (Assert $p) => $p->has('cabangs', 2)->where('cabang', null)->has('products', 0));
+        $this->get('/etalase?c=KB')->assertInertia(fn (Assert $p) => $p->where('cabang.code', 'KB')->has('products', 1)->where('products.0.name', 'Produk B'));
+        $this->get("/etalase/checkout?i={$this->v}:1,{$vb}:1")->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('cabang.code', 'KE1')->where('dibuang', true));
+
+        $this->post('/etalase/pesan', ['name' => 'Budi', 'phone' => '081234567890', 'items' => [['variant_id' => $this->v, 'qty' => 1], ['variant_id' => $vb, 'qty' => 1]]])->assertSessionHasErrors('items');
+        $this->assertSame(0, DB::table('shop_orders')->count());
     }
 }

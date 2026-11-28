@@ -9,18 +9,17 @@ type Props = {
     lines: { id: number; name: string; type: string; tx_count: number; system_total: number; actual_total: number | null; note: string | null }[];
     ringkasan: { faktur: number; subtotal: number; diskon: number; pajak_sc: number; kode_unik: number; total: number };
     susulan: { n: number; total: number };
-    online: boolean;
     cetak: string; // waktu cetak WIB 'Y-m-d H:i:s'
 };
 
 // Detail settlement yang sudah disimpan. Layar: tabel rincian. Cetak: struk thermal 80mm (isi sama dengan Kimaya Reserve).
-export default function SettlementShow({ s, lines, ringkasan: r, susulan, online, cetak }: Props) {
+export default function SettlementShow({ s, lines, ringkasan: r, susulan, cetak }: Props) {
     const uang = lines.filter((l) => l.actual_total !== null);
     const info = lines.filter((l) => l.actual_total === null);
     const harap = uang.reduce((t, l) => t + l.system_total, 0);
     const aktual = uang.reduce((t, l) => t + l.actual_total!, 0);
     const totalSelisih = aktual - harap;
-    const penyimpan = online ? 'Admin' : 'CS';
+    const penyimpan = 'CS';
     const dicetak = `${tglLokal(cetak.slice(0, 10), true)}, ${cetak.slice(11, 16).replace(':', '.')}`;
     const tglTrx = tglLokal(s.business_date, true);
     const Baris = ({ l, v, tebal }: { l: string; v: string; tebal?: boolean }) => <div className={`flex justify-between ${tebal ? 'font-bold' : ''}`}><span>{l}</span><span>{v}</span></div>;

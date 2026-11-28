@@ -7,23 +7,32 @@ use App\Support\Toko;
 use App\Support\Voucher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 // Halaman publik pembeli (tanpa login): katalog, produk, checkout, halaman bayar dan status pesanan.
 // Satu-satunya "kunci" pembeli adalah token acak di alamat halaman status, jadi pesanan orang lain tidak bisa ditebak.
 class EtalaseController extends Controller
 {
-    public function katalog()
+    // Pembeli memilih cabang dulu (?c=KODE); produk, stok, dan pesanan mengikuti cabang itu. Bila hanya satu cabang yang berjualan, langsung dipakai.
+    public function katalog(Request $request)
     {
+        $cabangs = DB::select("SELECT b.id, b.code, b.name FROM branches b WHERE b.kind = 'outlet' AND b.is_active = 1
+            AND EXISTS (SELECT 1 FROM shop_products p WHERE p.branch_id = b.id AND p.is_active = 1 AND EXISTS (SELECT 1 FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1)) ORDER BY b.name");
+        $kode = strtoupper(trim((string) $request->query('c', '')));
+        $pilih = collect($cabangs)->firstWhere('code', $kode) ?? (count($cabangs) === 1 ? $cabangs[0] : null);
+
         return Inertia::render('Etalase/Katalog', [
-            'products' => DB::select("SELECT p.id, p.name, p.category, p.images, (SELECT MIN(v.price) FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS dari
-                FROM shop_products p WHERE p.is_active = 1 AND EXISTS (SELECT 1 FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) ORDER BY p.sort_order, p.id DESC"),
+            'cabangs' => $cabangs, 'cabang' => $pilih,
+            'products' => $pilih ? DB::select("SELECT p.id, p.name, p.category, p.images, (SELECT MIN(v.price) FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS dari
+                FROM shop_products p WHERE p.branch_id = ? AND p.is_active = 1 AND EXISTS (SELECT 1 FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) ORDER BY p.sort_order, p.id DESC", [$pilih->id]) : [],
         ]);
     }
 
     public function produk(int $id)
     {
-        $p = DB::selectOne('SELECT id, name, category, description, terms, images FROM shop_products WHERE id = ? AND is_active = 1', [$id]);
+        $p = DB::selectOne("SELECT p.id, p.name, p.category, p.description, p.terms, p.images, b.code AS cabang_code, b.name AS cabang_name FROM shop_products p JOIN branches b ON b.id = p.branch_id
+            WHERE p.id = ? AND p.is_active = 1 AND b.kind = 'outlet' AND b.is_active = 1", [$id]);
         abort_unless($p, 404);
         $v = DB::select('SELECT v.id, v.kind, v.duration_min, v.price, v.normal_price, v.stock, t.validity_mode, t.validity_days, t.valid_until FROM shop_variants v
             LEFT JOIN voucher_templates t ON t.id = v.voucher_template_id WHERE v.product_id = ? AND v.is_active = 1 ORDER BY v.duration_min, v.price', [$id]);
@@ -41,30 +50,40 @@ class EtalaseController extends Controller
         return $v->validity_mode === 'date' ? 'Berlaku sampai '.Voucher::tgl($v->valid_until) : "Berlaku {$v->validity_days} hari sejak dibayar";
     }
 
-    // ?i=12:2,15:1 -> rincian keranjang dari harga di database (harga dari browser tidak pernah dipercaya)
+    // ?i=12:2,15:1 -> rincian keranjang dari harga di database (harga dari browser tidak pernah dipercaya).
+    // Satu pesanan hanya untuk satu cabang: cabang barang pertama dipakai, barang cabang lain dibuang dan pembeli diberi tahu.
     public function checkout(Request $request)
     {
         $baris = [];
+        $cabang = null;
+        $dibuang = false;
         foreach (explode(',', (string) $request->query('i', '')) as $pasang) {
             [$id, $qty] = array_pad(explode(':', $pasang), 2, 0);
-            $v = DB::selectOne('SELECT v.id, v.kind, v.duration_min, v.price, p.name FROM shop_variants v JOIN shop_products p ON p.id = v.product_id WHERE v.id = ? AND v.is_active = 1 AND p.is_active = 1', [(int) $id]);
-            if ($v && (int) $qty > 0) {
-                $baris[] = ['variant_id' => (int) $v->id, 'name' => $v->name.($v->duration_min ? " {$v->duration_min} menit" : ''), 'price' => (int) $v->price, 'qty' => min((int) $qty, 20), 'kind' => $v->kind];
+            $v = DB::selectOne("SELECT v.id, v.kind, v.duration_min, v.price, p.name, b.id AS cab_id, b.code AS cab_code, b.name AS cab_name FROM shop_variants v JOIN shop_products p ON p.id = v.product_id JOIN branches b ON b.id = p.branch_id
+                WHERE v.id = ? AND v.is_active = 1 AND p.is_active = 1 AND b.kind = 'outlet' AND b.is_active = 1", [(int) $id]);
+            if (! $v || (int) $qty < 1) {
+                continue;
             }
+            $cabang ??= ['id' => (int) $v->cab_id, 'code' => $v->cab_code, 'name' => $v->cab_name];
+            if ((int) $v->cab_id !== $cabang['id']) {
+                $dibuang = true;
+                continue;
+            }
+            $baris[] = ['variant_id' => (int) $v->id, 'name' => $v->name.($v->duration_min ? " {$v->duration_min} menit" : ''), 'price' => (int) $v->price, 'qty' => min((int) $qty, 20), 'kind' => $v->kind];
         }
 
-        return Inertia::render('Etalase/Checkout', ['items' => $baris, 'adaMember' => (bool) array_filter($baris, fn ($b) => $b['kind'] === 'membership')]);
+        return Inertia::render('Etalase/Checkout', ['items' => $baris, 'cabang' => $cabang, 'dibuang' => $dibuang, 'adaMember' => (bool) array_filter($baris, fn ($b) => $b['kind'] === 'membership')]);
     }
 
     // Dipanggil dari halaman checkout saat nama dan HP sudah terisi: keranjang tertinggal untuk tab "Belum selesai"
     public function keranjang(Request $request)
     {
-        $d = $request->validate(['name' => 'required|string|max:100', 'phone' => 'required|string|max:20', 'items' => 'required|array|min:1|max:20', 'items.*.name' => 'required|string|max:200', 'items.*.qty' => 'required|integer|min:1|max:20', 'items.*.price' => 'required|integer|min:0']);
+        $d = $request->validate(['name' => 'required|string|max:100', 'phone' => 'required|string|max:20', 'items' => 'required|array|min:1|max:20', 'items.*.name' => 'required|string|max:200', 'items.*.qty' => 'required|integer|min:1|max:20', 'items.*.price' => 'required|integer|min:0', 'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('kind', 'outlet')]]);
         $hp = Phone::normalize($d['phone']);
         if ($hp) {
             $total = array_sum(array_map(fn ($i) => $i['price'] * $i['qty'], $d['items']));
-            DB::statement('INSERT INTO shop_carts (phone, name, items, total, last_active_at) VALUES (?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE name = VALUES(name), items = VALUES(items), total = VALUES(total), last_active_at = NOW(), contacted_at = NULL, contacted_by = NULL',
-                [$hp, trim($d['name']), json_encode($d['items']), $total]);
+            DB::statement('INSERT INTO shop_carts (phone, branch_id, name, items, total, last_active_at) VALUES (?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE branch_id = VALUES(branch_id), name = VALUES(name), items = VALUES(items), total = VALUES(total), last_active_at = NOW(), contacted_at = NULL, contacted_by = NULL',
+                [$hp, $d['branch_id'], trim($d['name']), json_encode($d['items']), $total]);
         }
 
         return response()->noContent();

@@ -3,25 +3,27 @@ import { Btn, Field, inputCls, Toggle } from '@/Components/ui';
 import { tglLokal } from '@/lib/format';
 import { TokoLayout } from './shared';
 
-type Tpl = { id: number; name: string; type: string; sell_price: number | null; validity_mode: 'days' | 'date'; validity_days: number | null; valid_until: string | null };
+type Tpl = { id: number; name: string; type: string; sell_price: number | null; validity_mode: 'days' | 'date'; validity_days: number | null; valid_until: string | null; all_branches: number; branch_ids: number[] };
 type Varian = { id?: number; kind: 'voucher' | 'membership'; voucher_template_id: number | null; duration_min: number | null; price: number | ''; normal_price: number | null; stock: number | null; is_active: boolean; terjual?: number };
 type Props = {
     p: { id: number; name: string; category: string | null; description: string | null; terms: string | null; is_active: number; images: string | null } | null;
-    variants: (Omit<Varian, 'is_active'> & { is_active: number })[]; templates: Tpl[];
+    variants: (Omit<Varian, 'is_active'> & { is_active: number })[]; templates: Tpl[]; branches: { id: number; name: string }[]; cabangAwal: number;
 };
 
 const masa = (t: Tpl) => (t.validity_mode === 'date' ? `sampai ${tglLokal(t.valid_until!, true)}` : `${t.validity_days} hari sejak dibayar`);
 const kosong = (): Varian => ({ kind: 'voucher', voucher_template_id: null, duration_min: null, price: '', normal_price: null, stock: null, is_active: true });
 
 // Satu produk = banyak varian. Varian = durasi (voucher) atau Magic Card. Tanggal expired ikut template voucher, bukan diisi di sini.
-export default function ProdukForm({ p, variants, templates }: Props) {
-    const f = useForm<{ name: string; category: string; description: string; terms: string; is_active: boolean; image: File | null; variants: Varian[] }>({
-        name: p?.name ?? '', category: p?.category ?? '', description: p?.description ?? '', terms: p?.terms ?? '', is_active: p ? !!p.is_active : true, image: null,
+export default function ProdukForm({ p, variants, templates: semuaTemplate, branches, cabangAwal }: Props) {
+    const f = useForm<{ branch_id: number; name: string; category: string; description: string; terms: string; is_active: boolean; image: File | null; variants: Varian[] }>({
+        branch_id: cabangAwal, name: p?.name ?? '', category: p?.category ?? '', description: p?.description ?? '', terms: p?.terms ?? '', is_active: p ? !!p.is_active : true, image: null,
         variants: variants.length ? variants.map((v) => ({ ...v, is_active: !!v.is_active })) : [kosong()],
     });
     const ubah = (i: number, patch: Partial<Varian>) => f.setData('variants', f.data.variants.map((v, k) => (k === i ? { ...v, ...patch } : v)));
     const err = (k: string) => (f.errors as Record<string, string>)[k];
     const cover = p?.images ? (JSON.parse(p.images) as string[])[0] : null;
+    // voucher yang dijual di suatu cabang harus berlaku di cabang itu
+    const templates = semuaTemplate.filter((t) => t.all_branches || t.branch_ids.includes(f.data.branch_id));
     const num = (s: string) => (s === '' ? null : Number(s));
 
     return (
@@ -70,6 +72,11 @@ export default function ProdukForm({ p, variants, templates }: Props) {
                 </section>
 
                 <aside className="space-y-4 rounded-3xl bg-white p-6">
+                    <Field label="Cabang" error={f.errors.branch_id} hint="Pembeli memilih cabang ini di etalase. Pesanan dan settlement masuk ke cabang ini.">
+                        <select className={inputCls} value={f.data.branch_id} disabled={branches.length === 1} onChange={(e) => f.setData('branch_id', Number(e.target.value))}>
+                            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                        </select>
+                    </Field>
                     <Field label="Nama produk" error={f.errors.name}><input className={inputCls} value={f.data.name} onChange={(e) => f.setData('name', e.target.value)} /></Field>
                     <Field label="Kategori" error={f.errors.category}><input className={inputCls} value={f.data.category} onChange={(e) => f.setData('category', e.target.value)} /></Field>
                     <Field label="Deskripsi" error={f.errors.description}><textarea className={`${inputCls} h-24 py-2`} value={f.data.description} onChange={(e) => f.setData('description', e.target.value)} /></Field>

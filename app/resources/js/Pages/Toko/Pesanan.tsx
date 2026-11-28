@@ -3,16 +3,16 @@ import { Cari, Tabs } from '@/Components/Filter';
 import { Btn, Pager, Th, zebra } from '@/Components/ui';
 import { hpTampil, num, rp, tgl } from '@/lib/format';
 import type { Paged } from '@/types';
-import { StatusBadge, TokoLayout } from './shared';
+import { CabangFilter, StatusBadge, TokoLayout } from './shared';
 
-type Order = { id: number; order_no: string; buyer_name: string; buyer_phone: string; payable_total: number; status: string; created_at: string; items: string };
+type Order = { id: number; branch: string; order_no: string; buyer_name: string; buyer_phone: string; payable_total: number; status: string; created_at: string; items: string };
 type Props = {
-    orders: Paged<Order>; status: string | null; q: string; counts: Record<string, number>;
+    orders: Paged<Order>; status: string | null; q: string; cabang: number | null; branches: { id: number; name: string }[]; counts: Record<string, number>;
     cek: { mutasi: number; review: number; tidakCocok: number };
     mutasi: { id: number; amount: number; mutated_at: string; description: string | null }[];
 };
 
-export default function Pesanan({ orders, status, q, counts, cek, mutasi }: Props) {
+export default function Pesanan({ orders, status, q, cabang, branches, counts, cek, mutasi }: Props) {
     const n = (k: string) => counts[k] ?? 0;
     const perluCek = cek.mutasi + cek.review + cek.tidakCocok;
 
@@ -34,18 +34,19 @@ export default function Pesanan({ orders, status, q, counts, cek, mutasi }: Prop
                         { key: null, label: 'Semua', n: n('all') }, { key: 'unpaid', label: 'Belum dibayar', n: n('unpaid') }, { key: 'paid', label: 'Menunggu aktivasi', n: n('paid') },
                         { key: 'completed', label: 'Selesai', n: n('completed') }, { key: 'review', label: 'Perlu dicek', n: n('review') }, { key: 'expired', label: 'Kedaluwarsa', n: n('expired') },
                     ]} />
-                    <Cari initial={q} placeholder="Cari no. pesanan, nama, atau HP" />
+                    <div className="flex items-center gap-3"><CabangFilter branches={branches} value={cabang} /><Cari initial={q} placeholder="Cari no. pesanan, nama, atau HP" /></div>
                 </div>
 
                 <div className="-mx-6 mt-4 overflow-x-auto">
                     <table className="w-full border-separate border-spacing-0 text-[13px] [&_td:first-child]:pl-6 [&_td:last-child]:pr-6 [&_th]:!rounded-none [&_th:first-child]:pl-6 [&_th:last-child]:pr-6">
-                        <thead><tr><Th className="w-12">No</Th><Th>No. pesanan</Th><Th>Pembeli</Th><Th>Item</Th><Th>Total bayar</Th><Th>Status</Th><Th>Dibuat</Th><Th>Aksi</Th></tr></thead>
+                        <thead><tr><Th className="w-12">No</Th><Th>No. pesanan</Th>{branches.length > 0 && <Th>Cabang</Th>}<Th>Pembeli</Th><Th>Item</Th><Th>Total bayar</Th><Th>Status</Th><Th>Dibuat</Th><Th>Aksi</Th></tr></thead>
                         <tbody>
-                            {orders.rows.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada pesanan.</td></tr>}
+                            {orders.rows.length === 0 && <tr><td colSpan={9} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada pesanan.</td></tr>}
                             {orders.rows.map((o, i) => (
                                 <tr key={o.id} className={zebra(i)}>
                                     <td className="px-4 py-3 text-[#8C8C8C]">{(orders.page - 1) * orders.per + i + 1}</td>
                                     <td className="px-4 py-3 font-semibold">{o.order_no}</td>
+                                    {branches.length > 0 && <td className="px-4 py-3">{o.branch}</td>}
                                     <td className="px-4 py-3">{o.buyer_name}<div className="text-[12px] text-[#8C8C8C]">{hpTampil(o.buyer_phone)}</div></td>
                                     <td className="max-w-[260px] px-4 py-3 text-[#5F5F5F]">{o.items}</td>
                                     <td className="whitespace-nowrap px-4 py-3 font-semibold">{rp(o.payable_total)}</td>

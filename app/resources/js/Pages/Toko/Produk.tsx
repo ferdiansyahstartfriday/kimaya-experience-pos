@@ -3,24 +3,25 @@ import { Cari } from '@/Components/Filter';
 import { Badge, Pager, Th, zebra } from '@/Components/ui';
 import { num, rp } from '@/lib/format';
 import type { Paged } from '@/types';
-import { TokoLayout } from './shared';
+import { CabangFilter, TokoLayout } from './shared';
 
-type Produk = { id: number; name: string; category: string | null; is_active: number; variants: number; dari: number | null };
+type Produk = { id: number; branch: string; name: string; category: string | null; is_active: number; variants: number; dari: number | null };
 
-export default function ProdukToko({ products, q }: { products: Paged<Produk>; q: string }) {
+export default function ProdukToko({ products, q, cabang, branches }: { products: Paged<Produk>; q: string; cabang: number | null; branches: { id: number; name: string }[] }) {
     return (
         <TokoLayout action={<Link href="/toko/produk/baru" className="grid h-12 place-items-center rounded-full bg-pri px-7 text-[14px] font-semibold text-white">Tambah produk</Link>}>
             <Head title="Produk Toko Online" />
             <section className="rounded-3xl bg-white p-6">
-                <div className="flex justify-end"><Cari initial={q} placeholder="Cari produk" /></div>
+                <div className="flex items-center justify-end gap-3"><CabangFilter branches={branches} value={cabang} /><Cari initial={q} placeholder="Cari produk" /></div>
                 <table className="mt-4 w-full border-separate border-spacing-0 text-[13px]">
-                    <thead><tr><Th className="w-12">No</Th><Th>Produk</Th><Th>Kategori</Th><Th>Varian</Th><Th>Harga mulai</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
+                    <thead><tr><Th className="w-12">No</Th><Th>Produk</Th>{branches.length > 0 && <Th>Cabang</Th>}<Th>Kategori</Th><Th>Varian</Th><Th>Harga mulai</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
                     <tbody>
-                        {products.rows.length === 0 && <tr><td colSpan={7} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada produk. Tambahkan produk pertama.</td></tr>}
+                        {products.rows.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada produk. Tambahkan produk pertama.</td></tr>}
                         {products.rows.map((p, i) => (
                             <tr key={p.id} className={zebra(i)}>
                                 <td className="px-4 py-3 text-[#8C8C8C]">{(products.page - 1) * products.per + i + 1}</td>
                                 <td className="px-4 py-3 font-semibold">{p.name}</td>
+                                {branches.length > 0 && <td className="px-4 py-3">{p.branch}</td>}
                                 <td className="px-4 py-3">{p.category ?? '-'}</td>
                                 <td className="px-4 py-3">{num(p.variants)}</td>
                                 <td className="whitespace-nowrap px-4 py-3">{p.dari === null ? '-' : rp(p.dari)}</td>

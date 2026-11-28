@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Audit;
+use App\Support\Cabang;
 use App\Support\Page;
 use App\Support\Setting;
 use App\Support\Toko;
@@ -14,19 +15,45 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
-// Menu Toko Online (hanya Admin): kelola etalase dan lihat pesanan masuk. Settlement dan laporan ada di Analitik, bukan di sini.
+// Menu Toko Online per cabang: CS mengelola pesanan dan produk cabangnya sendiri, Admin semua cabang.
+// Kupon, pengaturan toko (rekening), dan mutasi bank yang belum cocok hanya Admin. Settlement dan laporan ada di Analitik, bukan di sini.
 class TokoController extends Controller
 {
     private const STATUS = ['unpaid', 'paid', 'completed', 'expired', 'review', 'cancelled', 'refunded'];
+
+    // CS hanya boleh menyentuh data cabangnya sendiri; data cabang lain dijawab 404 supaya tidak bisa ditebak.
+    private function jaga(Request $request, ?object $baris): object
+    {
+        $u = $request->user();
+        abort_unless($baris && ($u->role !== 'cs' || (int) $baris->branch_id === (int) $u->branch_id), 404);
+
+        return $baris;
+    }
+
+    // Pilihan cabang untuk dropdown: CS hanya cabangnya, Admin semua outlet
+    private function cabangPilihan(Request $request): array
+    {
+        $u = $request->user();
+
+        return $u->role === 'cs'
+            ? DB::select('SELECT id, name FROM branches WHERE id = ?', [$u->branch_id])
+            : DB::select("SELECT id, name FROM branches WHERE kind = 'outlet' ORDER BY name");
+    }
 
     // ---------------------------------------------------------------- pesanan
 
     public function pesanan(Request $request)
     {
+        $admin = $request->user()->role === 'admin';
+        $cab = Cabang::filter($request);   // CS terkunci cabangnya, Admin ?cabang= atau semua
         $status = in_array($request->query('status'), self::STATUS, true) ? $request->query('status') : null;
         $q = trim((string) $request->query('q', ''));
         $where = ['1=1'];
         $bind = [];
+        if ($cab) {
+            $where[] = 'o.branch_id = ?';
+            $bind[] = $cab;
+        }
         if ($status) {
             $where[] = 'o.status = ?';
             $bind[] = $status;
@@ -35,29 +62,30 @@ class TokoController extends Controller
             $where[] = '(o.order_no LIKE ? OR o.buyer_name LIKE ? OR o.buyer_phone LIKE ?)';
             array_push($bind, "%$q%", "%$q%", '%'.preg_replace('/\D/', '', $q).'%');
         }
-        $hitung = collect(DB::select('SELECT status, COUNT(*) AS n FROM shop_orders GROUP BY status'))->pluck('n', 'status');
+        $hitung = collect(DB::select('SELECT status, COUNT(*) AS n FROM shop_orders'.($cab ? ' WHERE branch_id = ?' : '').' GROUP BY status', $cab ? [$cab] : []))->pluck('n', 'status');
 
         return Inertia::render('Toko/Pesanan', [
             'orders' => Page::of(
-                "o.id, o.order_no, o.buyer_name, o.buyer_phone, o.payable_total, o.status, o.created_at, (SELECT GROUP_CONCAT(CONCAT(i.qty, 'x ', i.item_name) SEPARATOR ', ') FROM shop_order_items i WHERE i.order_id = o.id) AS items",
-                'FROM shop_orders o WHERE '.implode(' AND ', $where), $bind, 'o.id DESC', (int) $request->query('page', 1),
+                "o.id, o.order_no, o.buyer_name, o.buyer_phone, o.payable_total, o.status, o.created_at, b.name AS branch, (SELECT GROUP_CONCAT(CONCAT(i.qty, 'x ', i.item_name) SEPARATOR ', ') FROM shop_order_items i WHERE i.order_id = o.id) AS items",
+                'FROM shop_orders o JOIN branches b ON b.id = o.branch_id WHERE '.implode(' AND ', $where), $bind, 'o.id DESC', (int) $request->query('page', 1),
             ),
-            'status' => $status, 'q' => $q,
+            'status' => $status, 'q' => $q, 'cabang' => $cab, 'branches' => $request->user()->role === 'cs' ? [] : $this->cabangPilihan($request),
             'counts' => array_merge(['all' => $hitung->sum()], $hitung->all()),
-            // perlu dicek: uang masuk tanpa pesanan, pesanan review, dan pesanan lunas yang tidak punya pembayaran Transfer Moota (harusnya tidak pernah terjadi)
+            // perlu dicek: pesanan review (semua role, cabangnya sendiri); uang masuk tanpa pesanan dan pesanan lunas tanpa pembayaran Transfer Moota
+            // hanya Admin, karena mutasi yang belum cocok belum punya cabang.
             'cek' => [
-                'mutasi' => (int) DB::table('moota_mutations')->where('status', 'unmatched')->count(),
+                'mutasi' => $admin ? (int) DB::table('moota_mutations')->where('status', 'unmatched')->count() : 0,
                 'review' => (int) ($hitung['review'] ?? 0),
-                'tidakCocok' => (int) DB::selectOne("SELECT COUNT(*) AS n FROM shop_orders o WHERE o.sale_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sale_payments p WHERE p.sale_id = o.sale_id AND p.payment_method_id = ?)", [Toko::metode()])->n,
+                'tidakCocok' => $admin ? (int) DB::selectOne("SELECT COUNT(*) AS n FROM shop_orders o WHERE o.sale_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sale_payments p WHERE p.sale_id = o.sale_id AND p.payment_method_id = ?)", [Toko::metode()])->n : 0,
             ],
-            'mutasi' => DB::select("SELECT id, amount, mutated_at, description FROM moota_mutations WHERE status = 'unmatched' ORDER BY id DESC LIMIT 20"),
+            'mutasi' => $admin ? DB::select("SELECT id, amount, mutated_at, description FROM moota_mutations WHERE status = 'unmatched' ORDER BY id DESC LIMIT 20") : [],
         ]);
     }
 
-    public function pesananShow(int $id)
+    public function pesananShow(Request $request, int $id)
     {
-        $o = DB::selectOne('SELECT o.*, c.code AS coupon_code FROM shop_orders o LEFT JOIN shop_coupons c ON c.id = o.coupon_id WHERE o.id = ?', [$id]);
-        abort_unless($o, 404);
+        $o = $this->jaga($request, DB::selectOne('SELECT o.*, c.code AS coupon_code, b.name AS branch FROM shop_orders o LEFT JOIN shop_coupons c ON c.id = o.coupon_id JOIN branches b ON b.id = o.branch_id WHERE o.id = ?', [$id]));
+        $admin = $request->user()->role === 'admin';
         $kode = $o->sale_id ? DB::select('SELECT code, expires_on, status, name FROM voucher_codes WHERE sale_id = ? ORDER BY id', [$o->sale_id]) : [];
         $punyaMember = (bool) DB::selectOne("SELECT 1 AS x FROM shop_order_items WHERE order_id = ? AND kind = 'membership'", [$id]);
         $cocok = $o->buyer_phone ? DB::selectOne('SELECT id, name, member_id FROM customers WHERE phone = ?', [$o->buyer_phone]) : null;
@@ -70,7 +98,8 @@ class TokoController extends Controller
             'mutasi' => DB::selectOne('SELECT bank_id, moota_id, amount, mutated_at, description FROM moota_mutations WHERE order_id = ?', [$id]),
             'menungguAktivasi' => $punyaMember && $o->status === 'paid',
             'customerCocok' => $cocok,
-            'mutasiBebas' => DB::select("SELECT id, amount, mutated_at, description FROM moota_mutations WHERE status = 'unmatched' ORDER BY id DESC LIMIT 20"),
+            // mutasi yang bisa dipasangkan lewat Lunas manual: Admin semua yang belum cocok, CS hanya yang nominalnya sama dengan total bayar pesanan ini
+            'mutasiBebas' => DB::select("SELECT id, amount, mutated_at, description FROM moota_mutations WHERE status = 'unmatched'".($admin ? '' : ' AND amount = ?').' ORDER BY id DESC LIMIT 20', $admin ? [] : [$o->payable_total]),
             'waMember' => $o->status === 'completed' && $punyaMember && $o->customer_id
                 ? Wa::url($o->buyer_phone, 'Halo '.$o->buyer_name.', Magic Card Kimaya Experience Anda sudah aktif. Member ID: '.DB::table('customers')->where('id', $o->customer_id)->value('member_id').'. Terima kasih.') : null,
         ]);
@@ -78,7 +107,12 @@ class TokoController extends Controller
 
     public function lunas(Request $request, int $id)
     {
+        $o = $this->jaga($request, DB::selectOne('SELECT id, branch_id, payable_total FROM shop_orders WHERE id = ?', [$id]));
         $d = $request->validate(['note' => 'required|string|min:3|max:255', 'mutation_id' => 'nullable|integer']);
+        // CS hanya boleh memasangkan mutasi yang nominalnya sama dengan total bayar; kelonggaran lain (nominal beda) hanya Admin
+        if ($request->user()->role === 'cs' && ! empty($d['mutation_id']) && ! DB::selectOne('SELECT 1 AS x FROM moota_mutations WHERE id = ? AND amount = ?', [$d['mutation_id'], $o->payable_total])) {
+            throw ValidationException::withMessages(['mutation_id' => 'Nominal mutasi harus sama dengan total bayar pesanan.']);
+        }
         Toko::lunas($id, ['via' => 'manual', 'user_id' => $request->user()->id, 'note' => $d['note'], 'mutation_id' => $d['mutation_id'] ?? null, 'reference' => 'Lunas manual: '.$d['note']]);
 
         return back();
@@ -86,6 +120,7 @@ class TokoController extends Controller
 
     public function aktifkan(Request $request, int $id)
     {
+        $this->jaga($request, DB::selectOne('SELECT id, branch_id FROM shop_orders WHERE id = ?', [$id]));
         $d = $request->validate(['customer_id' => 'nullable|integer', 'new_phone' => 'nullable|string|max:20']);
         Toko::aktifkan($id, $request->user()->id, $d);
 
@@ -94,12 +129,13 @@ class TokoController extends Controller
 
     public function batal(Request $request, int $id)
     {
+        $this->jaga($request, DB::selectOne('SELECT id, branch_id FROM shop_orders WHERE id = ?', [$id]));
         Toko::batal($id, $request->user()->id);
 
         return back();
     }
 
-    // Mutasi yang memang bukan pembayaran pesanan (mis. setoran lain): ditandai diabaikan supaya tidak terus muncul
+    // Mutasi yang memang bukan pembayaran pesanan (mis. setoran lain): ditandai diabaikan supaya tidak terus muncul. Hanya Admin (rute toko_admin).
     public function abaikan(Request $request, int $id)
     {
         DB::update("UPDATE moota_mutations SET status = 'ignored', decided_by = ?, decision_note = 'Bukan pembayaran pesanan', updated_at = NOW() WHERE id = ? AND status = 'unmatched'", [$request->user()->id, $id]);
@@ -111,34 +147,46 @@ class TokoController extends Controller
 
     public function produk(Request $request)
     {
+        $cab = Cabang::filter($request);
         $q = trim((string) $request->query('q', ''));
 
         return Inertia::render('Toko/Produk', [
             'products' => Page::of(
-                "p.id, p.name, p.category, p.is_active, (SELECT COUNT(*) FROM shop_variants v WHERE v.product_id = p.id) AS variants, (SELECT MIN(v.price) FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS dari",
-                'FROM shop_products p WHERE p.name LIKE ?', ["%$q%"], 'p.sort_order, p.id DESC', (int) $request->query('page', 1),
+                "p.id, p.name, p.category, p.is_active, b.name AS branch, (SELECT COUNT(*) FROM shop_variants v WHERE v.product_id = p.id) AS variants, (SELECT MIN(v.price) FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS dari",
+                'FROM shop_products p JOIN branches b ON b.id = p.branch_id WHERE p.name LIKE ?'.($cab ? ' AND p.branch_id = ?' : ''), $cab ? ["%$q%", $cab] : ["%$q%"], 'p.sort_order, p.id DESC', (int) $request->query('page', 1),
             ),
-            'q' => $q,
+            'q' => $q, 'cabang' => $cab, 'branches' => $request->user()->role === 'cs' ? [] : $this->cabangPilihan($request),
         ]);
     }
 
-    public function produkForm(?int $id = null)
+    public function produkForm(Request $request, ?int $id = null)
     {
         $p = $id ? DB::selectOne('SELECT * FROM shop_products WHERE id = ?', [$id]) : null;
         abort_if($id && ! $p, 404);
+        if ($p) {
+            $this->jaga($request, $p);
+        }
         $items = $id ? DB::select('SELECT v.*, (SELECT COUNT(*) FROM shop_order_items i WHERE i.variant_id = v.id) AS terjual FROM shop_variants v WHERE v.product_id = ? ORDER BY v.id', [$id]) : [];
+        $pilihan = $this->cabangPilihan($request);
 
         return Inertia::render('Toko/ProdukForm', [
-            'p' => $p, 'variants' => $items,
-            'templates' => DB::select("SELECT id, name, type, sell_price, validity_mode, validity_days, valid_until FROM voucher_templates WHERE is_active = 1 ORDER BY name"),
+            'p' => $p, 'variants' => $items, 'branches' => $pilihan,
+            // produk baru: CS cabangnya, Admin cabang yang sedang dipilih di daftar (atau cabang pertama)
+            'cabangAwal' => $p ? (int) $p->branch_id : (Cabang::filter($request) ?? (int) ($pilihan[0]->id ?? 0)),
+            // template beserta cabang berlakunya; browser menyaringnya mengikuti cabang yang dipilih, server memeriksa lagi saat simpan
+            'templates' => array_map(fn ($t) => [...(array) $t, 'branch_ids' => $t->branch_ids ? array_map('intval', explode(',', $t->branch_ids)) : []],
+                DB::select("SELECT t.id, t.name, t.type, t.sell_price, t.validity_mode, t.validity_days, t.valid_until, t.all_branches, (SELECT GROUP_CONCAT(b.branch_id) FROM voucher_template_branches b WHERE b.template_id = t.id) AS branch_ids FROM voucher_templates t WHERE t.is_active = 1 ORDER BY t.name")),
         ]);
     }
 
     public function produkSimpan(Request $request, ?int $id = null)
     {
+        $u = $request->user();
+        $lama = $id ? $this->jaga($request, DB::selectOne('SELECT id, branch_id FROM shop_products WHERE id = ?', [$id])) : null;
         $d = $request->validate([
             'name' => 'required|string|max:255', 'category' => 'nullable|string|max:60', 'description' => 'nullable|string|max:5000', 'terms' => 'nullable|string|max:5000',
             'is_active' => 'boolean', 'image' => 'nullable|image|max:3072',
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('kind', 'outlet')],
             'variants' => 'required|array|min:1|max:20',
             'variants.*.id' => 'nullable|integer',
             'variants.*.kind' => ['required', Rule::in(['voucher', 'membership'])],
@@ -149,27 +197,39 @@ class TokoController extends Controller
             'variants.*.stock' => 'nullable|integer|min:0|max:100000',
             'variants.*.is_active' => 'boolean',
         ]);
+        // cabang produk: CS selalu cabangnya (isian browser diabaikan), Admin memilih
+        $cabang = $u->role === 'cs' ? (int) $u->branch_id : (int) ($d['branch_id'] ?? $lama->branch_id ?? 0);
+        if (! $cabang) {
+            throw ValidationException::withMessages(['branch_id' => 'Pilih cabang produk ini.']);
+        }
         foreach ($d['variants'] as $i => $v) {
             if ($v['kind'] === 'voucher' && empty($v['voucher_template_id'])) {
                 throw ValidationException::withMessages(["variants.$i.voucher_template_id" => 'Pilih template voucher.']);
             }
-            if ($v['kind'] === 'voucher' && ! DB::selectOne("SELECT 1 AS x FROM voucher_templates WHERE id = ? AND is_active = 1", [$v['voucher_template_id']])) {
-                throw ValidationException::withMessages(["variants.$i.voucher_template_id" => 'Template voucher tidak aktif.']);
+            if ($v['kind'] === 'voucher') {
+                $t = DB::selectOne('SELECT all_branches FROM voucher_templates WHERE id = ? AND is_active = 1', [$v['voucher_template_id']]);
+                if (! $t) {
+                    throw ValidationException::withMessages(["variants.$i.voucher_template_id" => 'Template voucher tidak aktif.']);
+                }
+                // voucher yang dijual di cabang ini harus bisa dipakai di cabang ini
+                if (! $t->all_branches && ! DB::selectOne('SELECT 1 AS x FROM voucher_template_branches WHERE template_id = ? AND branch_id = ?', [$v['voucher_template_id'], $cabang])) {
+                    throw ValidationException::withMessages(["variants.$i.voucher_template_id" => 'Template ini tidak berlaku di cabang produk.']);
+                }
             }
         }
 
-        DB::transaction(function () use ($request, $d, &$id) {
+        DB::transaction(function () use ($request, $d, $cabang, &$id) {
             $gambar = $id ? DB::table('shop_products')->where('id', $id)->value('images') : null;
             if ($f = $request->file('image')) {
                 $nama = uniqid('p').'.'.$f->extension();
                 $f->move(public_path('uploads/toko'), $nama);
                 $gambar = json_encode(["/uploads/toko/$nama"]);
             }
-            $kolom = [$d['name'], $d['category'] ?? null, $d['description'] ?? null, $d['terms'] ?? null, $gambar, (int) ($d['is_active'] ?? 1)];
+            $kolom = [$cabang, $d['name'], $d['category'] ?? null, $d['description'] ?? null, $d['terms'] ?? null, $gambar, (int) ($d['is_active'] ?? 1)];
             if ($id) {
-                DB::update('UPDATE shop_products SET name = ?, category = ?, description = ?, terms = ?, images = ?, is_active = ?, updated_at = NOW() WHERE id = ?', [...$kolom, $id]);
+                DB::update('UPDATE shop_products SET branch_id = ?, name = ?, category = ?, description = ?, terms = ?, images = ?, is_active = ?, updated_at = NOW() WHERE id = ?', [...$kolom, $id]);
             } else {
-                DB::insert('INSERT INTO shop_products (name, category, description, terms, images, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())', $kolom);
+                DB::insert('INSERT INTO shop_products (branch_id, name, category, description, terms, images, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', $kolom);
                 $id = (int) DB::getPdo()->lastInsertId();
             }
 
@@ -231,14 +291,17 @@ class TokoController extends Controller
 
     public function belum(Request $request)
     {
+        $cab = Cabang::filter($request);
+
         return Inertia::render('Toko/Belum', [
-            'carts' => Page::of('c.id, c.name, c.phone, c.items, c.total, c.last_active_at, c.contacted_at', 'FROM shop_carts c', [], 'c.last_active_at DESC', (int) $request->query('page', 1)),
-            'wa' => Setting::get('toko')['wa_cs'],
+            'carts' => Page::of('c.id, c.name, c.phone, c.items, c.total, c.last_active_at, c.contacted_at, b.name AS branch', 'FROM shop_carts c JOIN branches b ON b.id = c.branch_id'.($cab ? ' WHERE c.branch_id = ?' : ''), $cab ? [$cab] : [], 'c.last_active_at DESC', (int) $request->query('page', 1)),
+            'wa' => Setting::get('toko')['wa_cs'], 'cabang' => $cab, 'branches' => $request->user()->role === 'cs' ? [] : $this->cabangPilihan($request),
         ]);
     }
 
     public function dihubungi(Request $request, int $id)
     {
+        $this->jaga($request, DB::selectOne('SELECT id, branch_id FROM shop_carts WHERE id = ?', [$id]));
         DB::update('UPDATE shop_carts SET contacted_at = NOW(), contacted_by = ? WHERE id = ?', [$request->user()->id, $id]);
 
         return back();
