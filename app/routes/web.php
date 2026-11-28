@@ -248,7 +248,7 @@ Route::middleware('auth')->group(function () {
 
     // ---- Menu utama yang belum dibangun: halaman 'Segera'
     foreach (config('permissions.menus') as $key => $menu) {
-        if (! in_array($key, ['pengaturan', 'produk', 'layanan', 'terapis', 'void', 'customer', 'agenda', 'kasir', 'voucher', 'komisi', 'analitik', 'beranda'], true)) {
+        if (! in_array($key, ['pengaturan', 'produk', 'layanan', 'terapis', 'void', 'customer', 'agenda', 'kasir', 'voucher', 'komisi', 'analitik', 'beranda', 'toko'], true)) {
             Route::get($menu['path'], fn () => Inertia::render('Segera', ['title' => $menu['label']]))
                 ->middleware("akses:$key")->name($key);
         }

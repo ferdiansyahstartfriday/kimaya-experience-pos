@@ -98,4 +98,22 @@ class TokoAdminTest extends TestCase
         $this->actingAs($this->admin)->post('/toko/pengaturan', ['expire_hours' => 5, 'bank' => 'BCA', 'account_no' => '123', 'account_name' => 'PT Kimaya'])->assertSessionHasNoErrors();
         $this->assertSame(5, Toko::atur()['expire_hours']);
     }
+
+    // Penjaga: tiap menu utama di sidebar Admin harus membuka halaman sungguhan, bukan placeholder 'Segera'
+    // (dulu /toko tertimpa rute placeholder karena lupa masuk daftar pengecualian di routes/web.php).
+    public function test_menu_sidebar_admin_bukan_halaman_segera(): void
+    {
+        $this->actingAs($this->admin);
+        foreach (config('permissions.menus') as $key => $menu) {
+            if (! in_array('admin', $menu['roles'], true)) {
+                continue;
+            }
+            $r = $this->get($menu['path']);
+            if ($r->isRedirect()) {
+                $r = $this->get($r->headers->get('Location'));
+            }
+            $r->assertOk();
+            $this->assertNotSame('Segera', $r->viewData('page')['component'], "menu $key masih placeholder");
+        }
+    }
 }
