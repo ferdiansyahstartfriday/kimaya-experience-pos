@@ -92,7 +92,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                                 </div>
                                 <button onClick={() => salinTeks('total', String(o.payable_total))} className="text-[14px] font-semibold text-pri">{salin === 'total' ? 'Tersalin' : 'Salin'}</button>
                             </div>
-                            <div className="mt-4 rounded-xl border-l-4 border-[#E0A526] bg-[#FDF6E7] px-4 py-3">
+                            <div className="mt-4 rounded-xl border border-[#F0DDB0] bg-[#FDF6E7] px-4 py-3">
                                 <div className="text-[14px] font-semibold">Transfer tepat hingga 3 digit terakhir</div>
                                 <div className="text-[13px] text-[#5F5F5F]">Perbedaan nominal menghambat proses verifikasi. Pembayaran dikenali otomatis dalam beberapa menit.</div>
                             </div>
