@@ -11,7 +11,8 @@ const Centang = () => <svg aria-hidden viewBox="0 0 20 20" className="mt-0.5 siz
 
 // Tampilan meniru halaman produk order.kimayaexperience.com: foto kiri, info dan pilihan kanan (menempel saat di-scroll), bar beli di bawah layar HP.
 export default function Produk({ p, variants }: Props) {
-    const [qty, setQty] = useState<Record<number, number>>({});
+    // jumlah awal = isi keranjang untuk produk ini, jadi pembeli melihat yang sudah dipilih sebelumnya
+    const [qty, setQty] = useState<Record<number, number>>(() => { const k = keranjang.baca(); return Object.fromEntries(variants.filter((v) => k[v.id]).map((v) => [v.id, k[v.id]])); });
     const [masuk, setMasuk] = useState(false);
     const cover = p.images ? (JSON.parse(p.images) as string[])[0] : null;
     const total = variants.reduce((s, v) => s + (qty[v.id] ?? 0) * v.price, 0);

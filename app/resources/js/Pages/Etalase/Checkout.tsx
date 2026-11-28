@@ -1,13 +1,25 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { Field, inputCls } from '@/Components/ui';
 import { rp } from '@/lib/format';
-import EtalaseLayout from './Layout';
+import EtalaseLayout, { keranjang } from './Layout';
 
 type Item = { variant_id: number; name: string; price: number; qty: number; kind: string };
 
 // Pembeli tanpa akun: cukup nama dan HP. Tanggal lahir hanya diminta bila ada Magic Card.
 export default function Checkout({ items, adaMember, cabang, dibuang }: { items: Item[]; adaMember: boolean; cabang: { id: number; code: string; name: string } | null; dibuang: boolean }) {
-    const f = useForm({ name: '', phone: '', birth_date: '', coupon: '', items: items.map((i) => ({ variant_id: i.variant_id, qty: i.qty })) });
+    const f = useForm({ name: '', phone: '', birth_date: '', coupon: '' });
+    // isi pesanan selalu diambil dari daftar terbaru (bukan disimpan di form), karena jumlah bisa diubah di halaman ini
+    f.transform((d) => ({ ...d, items: items.map((i) => ({ variant_id: i.variant_id, qty: i.qty })) }));
+    // ubah jumlah atau hapus (q = 0): simpan ke keranjang browser lalu muat ulang rincian dari server; isian pembeli tetap
+    const ubahJumlah = (i: Item, q: number) => {
+        const k = { ...keranjang.baca() };
+        for (const x of items) k[x.variant_id] = x.qty;
+        if (q > 0) k[i.variant_id] = Math.min(q, i.kind === 'membership' ? 1 : 20); else delete k[i.variant_id];
+        keranjang.simpan(k);
+        router.get('/etalase/checkout', { i: keranjang.query(k) }, { preserveState: true, preserveScroll: true, replace: true });
+    };
+    // pesanan berhasil dibuat: barang yang dipesan keluar dari keranjang
+    const pesan = () => f.post('/etalase/pesan', { onSuccess: () => { const k = { ...keranjang.baca() }; for (const x of items) delete k[x.variant_id]; keranjang.simpan(k); } });
     const err = f.errors as Record<string, string>;
     const total = items.reduce((s, i) => s + i.price * i.qty, 0);
 
@@ -28,7 +40,7 @@ export default function Checkout({ items, adaMember, cabang, dibuang }: { items:
     return (
         <EtalaseLayout back={{ href: `/etalase?c=${cabang?.code ?? ''}`, label: 'Tambah produk' }}>
             <Head title="Checkout" />
-            <form onSubmit={(e) => { e.preventDefault(); f.post('/etalase/pesan'); }} className="grid gap-5 md:grid-cols-[1fr_340px]">
+            <form onSubmit={(e) => { e.preventDefault(); pesan(); }} className="grid gap-5 md:grid-cols-[1fr_340px]">
                 <section className="space-y-4 rounded-3xl border border-[#E9E9E9] bg-white p-5">
                     <h1 className="font-display text-[24px] font-medium">Data pembeli</h1>
                     <Field label="Nama" error={f.errors.name}><input className={inputCls} value={f.data.name} onChange={(e) => f.setData('name', e.target.value)} onBlur={simpanKeranjang} autoComplete="name" /></Field>
@@ -42,7 +54,19 @@ export default function Checkout({ items, adaMember, cabang, dibuang }: { items:
                     {cabang && <div className="text-[12px] text-[#8C8C8C]">Cabang {cabang.name}</div>}
                     {dibuang && <div className="mt-2 rounded-xl bg-[#FFF4D6] px-3 py-2 text-[12px] text-[#B7791F]">Produk dari cabang lain tidak ikut. Satu pesanan hanya untuk satu cabang.</div>}
                     <div className="mt-3 space-y-2 text-[13px]">
-                        {items.map((i) => <div key={i.variant_id} className="flex justify-between gap-3"><span>{i.qty}x {i.name}</span><b className="whitespace-nowrap">{rp(i.price * i.qty)}</b></div>)}
+                        {items.map((i) => (
+                            <div key={i.variant_id} className="border-b border-[#F0F0F0] pb-2 last:border-0">
+                                <div className="flex justify-between gap-3"><span>{i.name}</span><b className="whitespace-nowrap">{rp(i.price * i.qty)}</b></div>
+                                <div className="mt-1.5 flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <button type="button" onClick={() => ubahJumlah(i, i.qty - 1)} aria-label="Kurangi" className="size-7 rounded-full border border-[#DADADA]">-</button>
+                                        <span className="w-5 text-center font-semibold">{i.qty}</span>
+                                        <button type="button" onClick={() => ubahJumlah(i, i.qty + 1)} aria-label="Tambah" disabled={i.qty >= (i.kind === 'membership' ? 1 : 20)} className="size-7 rounded-full border border-[#DADADA] disabled:opacity-40">+</button>
+                                    </div>
+                                    <button type="button" onClick={() => ubahJumlah(i, 0)} className="text-[12px] text-[#B3261E]">Hapus</button>
+                                </div>
+                            </div>
+                        ))}
                     </div>
                     <div className="mt-3 flex justify-between border-t border-[#EEE] pt-3 text-[15px]"><b>Total</b><b>{rp(total)}</b></div>
                     <p className="mt-1 text-[11px] text-[#8C8C8C]">Kode unik 1-999 ditambahkan agar transfer Anda dikenali otomatis. Diskon kupon dihitung saat pesanan dibuat.</p>

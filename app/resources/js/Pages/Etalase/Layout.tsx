@@ -4,7 +4,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 // Isi keranjang di browser: { [variant_id]: jumlah }
 export const keranjang = {
     baca: (): Record<number, number> => { try { return JSON.parse(localStorage.getItem('keranjang') ?? '{}'); } catch { return {}; } },
-    simpan: (k: Record<number, number>) => localStorage.setItem('keranjang', JSON.stringify(k)),
+    // simpan juga memberi tahu header supaya angka keranjang langsung berubah
+    simpan: (k: Record<number, number>) => { localStorage.setItem('keranjang', JSON.stringify(k)); window.dispatchEvent(new Event('keranjang')); },
     query: (k: Record<number, number>) => Object.entries(k).filter(([, q]) => q > 0).map(([id, q]) => `${id}:${q}`).join(','),
 };
 
@@ -19,7 +20,13 @@ export const IkonKeranjang = ({ className = 'size-6' }: { className?: string }) 
 // penuh = halaman mengatur lebar sendiri (katalog dengan hero); selain itu isi dibungkus wadah standar.
 export default function EtalaseLayout({ children, back, penuh }: { children: ReactNode; back?: { href: string; label: string }; penuh?: boolean }) {
     const [isi, setIsi] = useState(0);
-    useEffect(() => setIsi(Object.values(keranjang.baca()).reduce((a, b) => a + b, 0)), []);
+    useEffect(() => {
+        const hitung = () => setIsi(Object.values(keranjang.baca()).reduce((a, b) => a + b, 0));
+        hitung();
+        window.addEventListener('keranjang', hitung);
+        window.addEventListener('storage', hitung);   // tab lain mengubah keranjang
+        return () => { window.removeEventListener('keranjang', hitung); window.removeEventListener('storage', hitung); };
+    }, []);
 
     return (
         <div className="tema-kimaya flex min-h-screen flex-col bg-white text-[#111111]">
