@@ -3,6 +3,7 @@ export type MenuItem = { key: string; label: string; path: string };
 export type SubMenuItem = MenuItem & { icon: string };
 export type SharedProps = {
     auth: { user: { name: string; role: Role; branch: string | null } | null };
+    etalaseBase: string;
     menu: MenuItem[];
     pengaturanMenu: SubMenuItem[];
     can: { pengaturanUbah: boolean; produkUbah: boolean; restock: boolean; opname: boolean; customerUbah: boolean; customerHapus: boolean; agendaUbah: boolean; saleAjukan: boolean; salePutuskan: boolean; voucherLihat: boolean; voucherKelola: boolean; komisiKelola: boolean; settlementSimpan: boolean; tokoAdmin: boolean; komisiKoreksi: boolean };

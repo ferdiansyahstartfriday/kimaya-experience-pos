@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Etalase;
 use App\Support\Jadwal;
 use App\Support\Phone;
 use App\Support\Toko;
@@ -99,7 +100,7 @@ class EtalaseController extends Controller
             'items' => 'required|array|min:1|max:20', 'items.*.variant_id' => 'required|integer', 'items.*.qty' => 'required|integer|min:1|max:20']);
         $o = Toko::pesan($d);
 
-        return redirect("/etalase/pesanan/{$o->token}");
+        return redirect(Etalase::base()."/pesanan/{$o->token}");
     }
 
     // Unduh faktur + data voucher (PDF). Hanya untuk pesanan yang sudah selesai, dan hanya lewat token pesanan itu.
@@ -129,7 +130,7 @@ class EtalaseController extends Controller
             Toko::batal($o->id);
         }
 
-        return redirect("/etalase/pesanan/$token");
+        return redirect(Etalase::base()."/pesanan/$token");
     }
 
     public function pesanan(string $token)

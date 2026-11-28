@@ -31,7 +31,9 @@ use Inertia\Inertia;
 Route::post('/moota/webhook', [MootaController::class, 'webhook'])->middleware('throttle:120,1');
 
 // Etalase publik (order.kimayaexperience.com): pembeli tanpa login. Pesan dibatasi laju supaya tidak bisa membanjiri stok.
-Route::prefix('etalase')->group(function () {
+// Didaftarkan dua kali: di akar domain ETALASE_HOST (bila diisi) dan di /etalase (lokal; di produksi middleware EtalaseHost mengalihkannya ke domain order).
+// Grup domain harus paling atas supaya '/' dan 'produk/{id}' di domain order tidak tertimpa rute staf.
+$etalase = function () {
     Route::get('/', [EtalaseController::class, 'katalog']);
     Route::get('produk/{id}', [EtalaseController::class, 'produk'])->whereNumber('id');
     Route::get('checkout', [EtalaseController::class, 'checkout']);
@@ -40,7 +42,11 @@ Route::prefix('etalase')->group(function () {
     Route::get('pesanan/{token}', [EtalaseController::class, 'pesanan'])->where('token', '[A-Za-z0-9]{40}');
     Route::get('pesanan/{token}/faktur', [EtalaseController::class, 'faktur'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,1');
     Route::post('pesanan/{token}/batal', [EtalaseController::class, 'batal'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1');
-});
+};
+if ($host = App\Support\Etalase::host()) {
+    Route::domain($host)->group($etalase);
+}
+Route::prefix('etalase')->group($etalase);
 
 Route::middleware('guest')->group(function () {
     Route::get('/masuk', [AuthController::class, 'form'])->name('login');

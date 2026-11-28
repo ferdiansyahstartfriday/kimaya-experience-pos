@@ -1,12 +1,13 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { Field, inputCls } from '@/Components/ui';
 import { rp } from '@/lib/format';
-import EtalaseLayout, { keranjang } from './Layout';
+import EtalaseLayout, { keranjang, useBase } from './Layout';
 
 type Item = { variant_id: number; name: string; price: number; qty: number; kind: string };
 
 // Pembeli tanpa akun: cukup nama dan HP. Tanggal lahir hanya diminta bila ada Magic Card.
 export default function Checkout({ items, adaMember, cabang, dibuang }: { items: Item[]; adaMember: boolean; cabang: { id: number; code: string; name: string } | null; dibuang: boolean }) {
+    const base = useBase();
     const f = useForm({ name: '', phone: '', birth_date: '', coupon: '' });
     // isi pesanan selalu diambil dari daftar terbaru (bukan disimpan di form), karena jumlah bisa diubah di halaman ini
     f.transform((d) => ({ ...d, items: items.map((i) => ({ variant_id: i.variant_id, qty: i.qty })) }));
@@ -16,10 +17,10 @@ export default function Checkout({ items, adaMember, cabang, dibuang }: { items:
         for (const x of items) k[x.variant_id] = x.qty;
         if (q > 0) k[i.variant_id] = Math.min(q, i.kind === 'membership' ? 1 : 20); else delete k[i.variant_id];
         keranjang.simpan(k);
-        router.get('/etalase/checkout', { i: keranjang.query(k) }, { preserveState: true, preserveScroll: true, replace: true });
+        router.get(`${base}/checkout`, { i: keranjang.query(k) }, { preserveState: true, preserveScroll: true, replace: true });
     };
     // pesanan berhasil dibuat: barang yang dipesan keluar dari keranjang
-    const pesan = () => f.post('/etalase/pesan', { onSuccess: () => { const k = { ...keranjang.baca() }; for (const x of items) delete k[x.variant_id]; keranjang.simpan(k); } });
+    const pesan = () => f.post(`${base}/pesan`, { onSuccess: () => { const k = { ...keranjang.baca() }; for (const x of items) delete k[x.variant_id]; keranjang.simpan(k); } });
     const err = f.errors as Record<string, string>;
     const total = items.reduce((s, i) => s + i.price * i.qty, 0);
 
@@ -27,18 +28,18 @@ export default function Checkout({ items, adaMember, cabang, dibuang }: { items:
     const simpanKeranjang = () => {
         if (f.data.name.trim().length < 2 || f.data.phone.replace(/\D/g, '').length < 9) return;
         const token = decodeURIComponent(document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.split('=')[1] ?? '');
-        fetch('/etalase/keranjang', {
+        fetch(`${base}/keranjang`, {
             method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': token },
             body: JSON.stringify({ name: f.data.name, phone: f.data.phone, branch_id: cabang?.id, items: items.map((i) => ({ name: i.name, qty: i.qty, price: i.price })) }),
         }).catch(() => undefined);
     };
 
     if (items.length === 0) {
-        return <EtalaseLayout back={{ href: '/etalase', label: 'Semua produk' }}><Head title="Checkout" /><div className="rounded-3xl border border-[#E9E9E9] bg-white p-10 text-center text-[#8C8C8C]">Keranjang kosong. Pilih produk dulu.</div></EtalaseLayout>;
+        return <EtalaseLayout back={{ href: base || '/', label: 'Semua produk' }}><Head title="Checkout" /><div className="rounded-3xl border border-[#E9E9E9] bg-white p-10 text-center text-[#8C8C8C]">Keranjang kosong. Pilih produk dulu.</div></EtalaseLayout>;
     }
 
     return (
-        <EtalaseLayout back={{ href: `/etalase?c=${cabang?.code ?? ''}`, label: 'Tambah produk' }}>
+        <EtalaseLayout back={{ href: `${base || '/'}?c=${cabang?.code ?? ''}`, label: 'Tambah produk' }}>
             <Head title="Checkout" />
             <form onSubmit={(e) => { e.preventDefault(); pesan(); }} className="grid gap-5 md:grid-cols-[1fr_340px]">
                 <section className="space-y-4 rounded-3xl border border-[#E9E9E9] bg-white p-5">

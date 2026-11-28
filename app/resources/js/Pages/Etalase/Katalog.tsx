@@ -1,6 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { rp } from '@/lib/format';
-import EtalaseLayout from './Layout';
+import EtalaseLayout, { useBase } from './Layout';
 
 type P = { id: number; name: string; category: string | null; images: string | null; dari: number; normal: number | null; varian: number };
 type C = { id: number; code: string; name: string };
@@ -16,6 +16,7 @@ const hemat = (normal: number | null, jual: number) => (normal && normal > jual 
 
 // Tampilan meniru order.kimayaexperience.com: hero teks + foto berbingkai lengkung, lalu daftar voucher per cabang.
 export default function Katalog({ products, cabangs, cabang }: { products: P[]; cabangs: C[]; cabang: C | null }) {
+    const base = useBase();
     return (
         <EtalaseLayout penuh>
             <Head title="Voucher Treatment Kimaya" />
@@ -56,7 +57,7 @@ export default function Katalog({ products, cabangs, cabang }: { products: P[]; 
                     {cabangs.length > 1 && (
                         <div className="mt-6 flex flex-wrap gap-2">
                             {cabangs.map((c) => (
-                                <Link key={c.id} href={`/etalase?c=${c.code}#voucher`} preserveScroll className={`rounded-full px-4 py-2 text-[14px] font-medium ${cabang?.id === c.id ? 'bg-pri text-white' : 'border border-[#DADADA] bg-white'}`}>{c.name}</Link>
+                                <Link key={c.id} href={`${base || '/'}?c=${c.code}#voucher`} preserveScroll className={`rounded-full px-4 py-2 text-[14px] font-medium ${cabang?.id === c.id ? 'bg-pri text-white' : 'border border-[#DADADA] bg-white'}`}>{c.name}</Link>
                             ))}
                         </div>
                     )}
@@ -72,7 +73,7 @@ export default function Katalog({ products, cabangs, cabang }: { products: P[]; 
                                       const off = hemat(p.normal, p.dari);
                                       return (
                                           <div key={p.id} className="flex flex-col">
-                                              <Link href={`/etalase/produk/${p.id}`} className="group block">
+                                              <Link href={`${base}/produk/${p.id}`} className="group block">
                                                   <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-pri-tint">
                                                       {cover
                                                           ? <img src={cover} alt={p.name} loading="lazy" className="size-full object-cover transition duration-700 ease-out group-hover:scale-[1.04]" />
@@ -88,7 +89,7 @@ export default function Katalog({ products, cabangs, cabang }: { products: P[]; 
                                                       <span className="font-semibold">{rp(p.dari)}</span>
                                                       {off > 0 && <span className="ms-2 text-[#ABABAB] line-through">{rp(p.normal!)}</span>}
                                                   </p>
-                                                  <Link href={`/etalase/produk/${p.id}`} className="shrink-0 rounded-full border border-pri px-4 py-2 text-[14px] font-medium transition hover:bg-pri hover:text-white">Pilih</Link>
+                                                  <Link href={`${base}/produk/${p.id}`} className="shrink-0 rounded-full border border-pri px-4 py-2 text-[14px] font-medium transition hover:bg-pri hover:text-white">Pilih</Link>
                                               </div>
                                           </div>
                                       );

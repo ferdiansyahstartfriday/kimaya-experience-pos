@@ -1,7 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { rp } from '@/lib/format';
-import EtalaseLayout, { keranjang } from './Layout';
+import EtalaseLayout, { keranjang, useBase } from './Layout';
 
 type V = { id: number; kind: 'voucher' | 'membership'; duration_min: number | null; price: number; normal_price: number | null; masa: string; habis: boolean };
 type Props = { p: { id: number; name: string; category: string | null; description: string | null; terms: string | null; images: string | null; cabang_code: string; cabang_name: string }; variants: V[] };
@@ -11,6 +11,7 @@ const Centang = () => <svg aria-hidden viewBox="0 0 20 20" className="mt-0.5 siz
 
 // Tampilan meniru halaman produk order.kimayaexperience.com: foto kiri, info dan pilihan kanan (menempel saat di-scroll), bar beli di bawah layar HP.
 export default function Produk({ p, variants }: Props) {
+    const base = useBase();
     // jumlah awal = isi keranjang untuk produk ini, jadi pembeli melihat yang sudah dipilih sebelumnya
     const [qty, setQty] = useState<Record<number, number>>(() => { const k = keranjang.baca(); return Object.fromEntries(variants.filter((v) => k[v.id]).map((v) => [v.id, k[v.id]])); });
     const [masuk, setMasuk] = useState(false);
@@ -30,13 +31,13 @@ export default function Produk({ p, variants }: Props) {
         return k;
     };
     const tambah = () => { simpan(); setMasuk(true); };
-    const beli = () => router.visit(`/etalase/checkout?i=${keranjang.query(simpan())}`);
+    const beli = () => router.visit(`${base}/checkout?i=${keranjang.query(simpan())}`);
 
     return (
         <EtalaseLayout>
             <Head title={p.name} />
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[14px] text-[#8C8C8C]">
-                <Link href={`/etalase?c=${p.cabang_code}#voucher`} className="hover:text-pri hover:underline">Voucher</Link>
+                <Link href={`${base || '/'}?c=${p.cabang_code}#voucher`} className="hover:text-pri hover:underline">Voucher</Link>
                 <span>/</span>
                 <span className="truncate text-[#111111]">{p.name}</span>
             </nav>
@@ -80,7 +81,7 @@ export default function Produk({ p, variants }: Props) {
                     {masuk && (
                         <p role="status" className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-pri-tint px-4 py-3 text-[14px]">
                             Ditambahkan ke keranjang.
-                            <Link href={`/etalase/checkout?i=${keranjang.query(keranjang.baca())}`} className="font-medium underline underline-offset-4">Lihat keranjang</Link>
+                            <Link href={`${base}/checkout?i=${keranjang.query(keranjang.baca())}`} className="font-medium underline underline-offset-4">Lihat keranjang</Link>
                         </p>
                     )}
 

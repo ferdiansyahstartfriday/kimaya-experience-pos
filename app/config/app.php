@@ -54,6 +54,9 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // Domain etalase publik (order.kimayaexperience.com). Kosong = etalase hanya di /etalase pada domain aplikasi (mode lokal).
+    'etalase_host' => env('ETALASE_HOST'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\Audit;
 use App\Support\Cabang;
+use App\Support\Etalase;
 use App\Support\Jadwal;
 use App\Support\Page;
 use App\Support\Setting;
@@ -147,7 +148,7 @@ class TokoController extends Controller
             default => 'Pesanan ini sudah dibatalkan.',
         };
 
-        return $s."\n\nDetail pesanan: ".url('/etalase/pesanan/'.$o->token);
+        return $s."\n\nDetail pesanan: ".Etalase::url('/pesanan/'.$o->token);
     }
 
     // Pesan follow-up WA keranjang tertinggal: isi keranjang + harga + total + tautan etalase cabangnya
@@ -157,7 +158,7 @@ class TokoController extends Controller
 
         return "Halo {$c->name}, kami dari Kimaya Experience {$c->branch}.\n\nKami lihat pesanan voucher Anda belum selesai:\n".implode("\n", $baris)
             ."\n\nTotal: ".self::rp($c->total)
-            ."\n\nAda kendala saat memesan? Kami siap bantu. Lanjutkan pesanan di: ".url('/etalase?c='.$c->branch_code);
+            ."\n\nAda kendala saat memesan? Kami siap bantu. Lanjutkan pesanan di: ".Etalase::url('/').'?c='.$c->branch_code;
     }
 
     public function lunas(Request $request, int $id)

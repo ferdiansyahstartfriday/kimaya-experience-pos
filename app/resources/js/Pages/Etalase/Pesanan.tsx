@@ -1,7 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { num, rp, tglLokal } from '@/lib/format';
-import EtalaseLayout from './Layout';
+import EtalaseLayout, { useBase } from './Layout';
 
 type Props = {
     o: { order_no: string; buyer_name: string; status: string; subtotal: number; discount_total: number; unique_code: number; payable_total: number; expires_at: string };
@@ -17,6 +17,7 @@ const utc = (s: string) => new Date(s.replace(' ', 'T') + 'Z').getTime();
 
 // Halaman bayar sekaligus halaman status. Diperbarui sendiri tiap 10 detik selama pesanan belum selesai.
 export default function Pesanan({ o, items, kode, memberId, toko, sekarang, token }: Props) {
+    const base = useBase();
     const selisihJam = utc(sekarang) - Date.now();   // jam server vs jam HP pembeli
     const [sisa, setSisa] = useState(() => utc(o.expires_at) - (Date.now() + selisihJam));
     const [salin, setSalin] = useState('');
@@ -104,7 +105,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                                         <div>Batalkan pesanan ini? Jangan transfer setelah dibatalkan.</div>
                                         <div className="mt-2 flex justify-center gap-3">
                                             <button onClick={() => setTanya(false)} className="rounded-full border border-[#DADADA] bg-white px-4 py-1.5 font-semibold">Tidak</button>
-                                            <button onClick={() => router.post(`/etalase/pesanan/${token}/batal`)} className="rounded-full bg-[#B3261E] px-4 py-1.5 font-semibold text-white">Ya, batalkan</button>
+                                            <button onClick={() => router.post(`${base}/pesanan/${token}/batal`)} className="rounded-full bg-[#B3261E] px-4 py-1.5 font-semibold text-white">Ya, batalkan</button>
                                         </div>
                                     </div>
                                 )}
@@ -131,7 +132,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                                 </div>
                             ))}
                         </div>
-                        <a href={`/etalase/pesanan/${token}/faktur`} className="mt-4 grid h-12 place-items-center rounded-full bg-pri text-[15px] font-semibold text-white">Unduh faktur dan data voucher (PDF)</a>
+                        <a href={`${base}/pesanan/${token}/faktur`} className="mt-4 grid h-12 place-items-center rounded-full bg-pri text-[15px] font-semibold text-white">Unduh faktur dan data voucher (PDF)</a>
                         {bantuan && <a href={bantuan} target="_blank" rel="noreferrer" className="mt-3 block text-center text-[12px] text-[#8C8C8C]">Kode hilang atau ada kendala? Hubungi CS lewat WhatsApp</a>}
                     </section>
                 )}

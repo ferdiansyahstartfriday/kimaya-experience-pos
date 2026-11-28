@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 // Isi keranjang di browser: { [variant_id]: jumlah }
@@ -8,6 +8,9 @@ export const keranjang = {
     simpan: (k: Record<number, number>) => { localStorage.setItem('keranjang', JSON.stringify(k)); window.dispatchEvent(new Event('keranjang')); },
     query: (k: Record<number, number>) => Object.entries(k).filter(([, q]) => q > 0).map(([id, q]) => `${id}:${q}`).join(','),
 };
+
+// Awalan alamat etalase dari server: '' di domain order, '/etalase' di lokal
+export const useBase = () => usePage<{ etalaseBase: string }>().props.etalaseBase;
 
 export const IkonKeranjang = ({ className = 'size-6' }: { className?: string }) => (
     <svg aria-hidden viewBox="0 0 24 24" className={className}>
@@ -19,6 +22,7 @@ export const IkonKeranjang = ({ className = 'size-6' }: { className?: string }) 
 // Warna brand lewat .tema-kimaya (app.css); dashboard staf tidak memakai layout ini.
 // penuh = halaman mengatur lebar sendiri (katalog dengan hero); selain itu isi dibungkus wadah standar.
 export default function EtalaseLayout({ children, back, penuh }: { children: ReactNode; back?: { href: string; label: string }; penuh?: boolean }) {
+    const base = useBase();
     const [isi, setIsi] = useState(0);
     useEffect(() => {
         const hitung = () => setIsi(Object.values(keranjang.baca()).reduce((a, b) => a + b, 0));
@@ -32,10 +36,10 @@ export default function EtalaseLayout({ children, back, penuh }: { children: Rea
         <div className="tema-kimaya flex min-h-screen flex-col bg-white text-[#111111]">
             <header className="sticky top-0 z-10 border-b border-[#E9E9E9] bg-white/95 backdrop-blur">
                 <div className="mx-auto flex h-20 max-w-6xl items-center justify-between px-4 sm:px-6">
-                    <Link href="/etalase"><img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="h-12 w-auto" /></Link>
+                    <Link href={base || '/'}><img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="h-12 w-auto" /></Link>
                     <div className="flex items-center gap-3">
                         {back && <Link href={back.href} className="hidden text-[14px] text-[#6B6B6B] hover:text-pri sm:block">&larr; {back.label}</Link>}
-                        <Link href={`/etalase/checkout?i=${keranjang.query(keranjang.baca())}`} aria-label={`Keranjang, ${isi} voucher`} className="relative grid size-11 place-items-center rounded-full hover:bg-[#F6F6F6]">
+                        <Link href={`${base}/checkout?i=${keranjang.query(keranjang.baca())}`} aria-label={`Keranjang, ${isi} voucher`} className="relative grid size-11 place-items-center rounded-full hover:bg-[#F6F6F6]">
                             <IkonKeranjang />
                             {isi > 0 && <span className="absolute right-0.5 top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-pri px-1 text-[11px] font-semibold text-white">{isi}</span>}
                         </Link>

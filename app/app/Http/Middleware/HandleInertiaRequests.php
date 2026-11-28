@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Etalase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Middleware;
@@ -38,6 +39,8 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
+            // awalan alamat etalase: '' di domain order, '/etalase' selain itu (lihat Support\Etalase)
+            'etalaseBase' => Etalase::base($request),
             'auth' => ['user' => $request->user() ? [
                 'name' => $request->user()->name,
                 'role' => $request->user()->role,
