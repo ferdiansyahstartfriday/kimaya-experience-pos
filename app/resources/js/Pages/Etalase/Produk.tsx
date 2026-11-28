@@ -37,7 +37,7 @@ export default function Produk({ p, variants }: Props) {
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[14px] text-[#8C8C8C]">
                 <Link href={`/etalase?c=${p.cabang_code}#voucher`} className="hover:text-pri hover:underline">Voucher</Link>
                 <span>/</span>
-                <span className="truncate text-[#2B2320]">{p.name}</span>
+                <span className="truncate text-[#111111]">{p.name}</span>
             </nav>
 
             <div className="mt-6 grid gap-8 pb-24 md:grid-cols-2 md:gap-14 md:pb-0">
@@ -88,7 +88,7 @@ export default function Produk({ p, variants }: Props) {
                         <button disabled={jumlah === 0} onClick={beli} className="flex-1 rounded-full bg-pri py-3.5 text-[14px] font-medium text-white transition hover:opacity-90 disabled:bg-[#D6D6D6]">{total ? `Beli sekarang ${rp(total)}` : 'Pilih jumlah dulu'}</button>
                     </div>
 
-                    <ul className="mt-6 space-y-2.5 rounded-2xl bg-[#FBF7F1] p-4 text-[14px] text-[#5F5F5F]">
+                    <ul className="mt-6 space-y-2.5 rounded-2xl bg-[#F6F6F6]/60 p-4 text-[14px] text-[#5F5F5F]">
                         <li className="flex gap-2.5"><Centang />Kode voucher langsung tampil di halaman pesanan setelah pembayaran masuk, dan bisa diunduh PDF.</li>
                         <li className="flex gap-2.5"><Centang />Bayar lewat transfer bank, pembayaran dikenali otomatis.</li>
                     </ul>

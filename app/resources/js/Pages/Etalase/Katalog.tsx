@@ -46,7 +46,7 @@ export default function Katalog({ products, cabangs, cabang }: { products: P[]; 
                 </div>
             </section>
 
-            <section id="voucher" className="scroll-mt-20 border-t border-[#E9E9E9] bg-[#FBF7F1]">
+            <section id="voucher" className="scroll-mt-20 border-t border-[#E9E9E9] bg-[#F6F6F6]/60">
                 <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-20">
                     <div className="flex flex-wrap items-end justify-between gap-3">
                         <h2 className="font-display text-[30px] font-medium sm:text-[36px]">Pilih voucher</h2>

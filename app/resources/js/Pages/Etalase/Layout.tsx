@@ -22,7 +22,7 @@ export default function EtalaseLayout({ children, back, penuh }: { children: Rea
     useEffect(() => setIsi(Object.values(keranjang.baca()).reduce((a, b) => a + b, 0)), []);
 
     return (
-        <div className="tema-kimaya flex min-h-screen flex-col bg-white text-[#2B2320]">
+        <div className="tema-kimaya flex min-h-screen flex-col bg-white text-[#111111]">
             <header className="sticky top-0 z-10 border-b border-[#E9E9E9] bg-white/95 backdrop-blur">
                 <div className="mx-auto flex h-20 max-w-6xl items-center justify-between px-4 sm:px-6">
                     <Link href="/etalase"><img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="h-12 w-auto" /></Link>
