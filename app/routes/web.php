@@ -38,6 +38,8 @@ Route::prefix('etalase')->group(function () {
     Route::post('keranjang', [EtalaseController::class, 'keranjang'])->middleware('throttle:30,1');
     Route::post('pesan', [EtalaseController::class, 'pesan'])->middleware('throttle:10,1');
     Route::get('pesanan/{token}', [EtalaseController::class, 'pesanan'])->where('token', '[A-Za-z0-9]{40}');
+    Route::get('pesanan/{token}/faktur', [EtalaseController::class, 'faktur'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,1');
+    Route::post('pesanan/{token}/batal', [EtalaseController::class, 'batal'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1');
 });
 
 Route::middleware('guest')->group(function () {

@@ -351,9 +351,10 @@ class Toko
         return $n;
     }
 
-    // Admin membatalkan pesanan yang belum dibayar (pembeli minta batal)
-    public static function batal(int $orderId, int $userId): void
+    // Staf membatalkan pesanan yang belum dibayar (pembeli minta batal). Pembeli sendiri membatalkan lewat halaman bayar: $userId kosong = pengguna Sistem Online.
+    public static function batal(int $orderId, ?int $userId = null): void
     {
+        $userId ??= self::sistem();
         DB::transaction(function () use ($orderId, $userId) {
             $p = DB::selectOne('SELECT * FROM shop_orders WHERE id = ? FOR UPDATE', [$orderId]);
             if (! $p || ! DB::update("UPDATE shop_orders SET status = 'cancelled', updated_at = NOW() WHERE id = ? AND status IN ('unpaid', 'review', 'expired') AND sale_id IS NULL", [$orderId])) {

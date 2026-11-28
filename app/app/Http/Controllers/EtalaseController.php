@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Jadwal;
 use App\Support\Phone;
 use App\Support\Toko;
 use App\Support\Voucher;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -98,6 +100,36 @@ class EtalaseController extends Controller
         return redirect("/etalase/pesanan/{$o->token}");
     }
 
+    // Unduh faktur + data voucher (PDF). Hanya untuk pesanan yang sudah selesai, dan hanya lewat token pesanan itu.
+    public function faktur(string $token)
+    {
+        $o = DB::selectOne('SELECT id, order_no, buyer_name, buyer_phone, discount_total, unique_code, payable_total, status, sale_id, customer_id, branch_id FROM shop_orders WHERE token = ?', [$token]);
+        abort_unless($o && $o->status === 'completed' && $o->sale_id, 404);
+        $faktur = DB::selectOne('SELECT invoice_no, sold_at FROM sales WHERE id = ?', [$o->sale_id]);
+        $kode = array_map(fn ($c) => (object) [...(array) $c, 'berlaku' => Voucher::tgl($c->expires_on)],
+            DB::select("SELECT code, name, expires_on, status FROM voucher_codes WHERE sale_id = ? AND status IN ('active', 'used') ORDER BY id", [$o->sale_id]));
+
+        return Pdf::loadView('pdf.faktur', [
+            'o' => $o, 'faktur' => $faktur, 'kode' => $kode,
+            'items' => DB::select('SELECT item_name, qty, price FROM shop_order_items WHERE order_id = ? ORDER BY id', [$o->id]),
+            'cabang' => DB::table('branches')->where('id', $o->branch_id)->value('name'),
+            'tgl' => Jadwal::wib($faktur->sold_at)->format('d/m/Y H.i').' WIB',
+            'memberId' => $o->customer_id ? DB::table('customers')->where('id', $o->customer_id)->value('member_id') : null,
+        ])->setPaper('a4')->download('faktur-'.$o->order_no.'.pdf');
+    }
+
+    // Pembeli membatalkan pesanannya sendiri dari halaman bayar; hanya selama belum dibayar. Stok dan kupon kembali.
+    public function batal(string $token)
+    {
+        $o = DB::selectOne('SELECT id, status FROM shop_orders WHERE token = ?', [$token]);
+        abort_unless($o, 404);
+        if ($o->status === 'unpaid') {
+            Toko::batal($o->id);
+        }
+
+        return redirect("/etalase/pesanan/$token");
+    }
+
     public function pesanan(string $token)
     {
         $o = DB::selectOne('SELECT id, order_no, buyer_name, status, subtotal, discount_total, unique_code, payable_total, expires_at, sale_id, customer_id FROM shop_orders WHERE token = ?', [$token]);
@@ -111,7 +143,7 @@ class EtalaseController extends Controller
             'kode' => $selesai && $o->sale_id ? DB::select("SELECT code, name, expires_on FROM voucher_codes WHERE sale_id = ? AND status <> 'cancelled' ORDER BY id", [$o->sale_id]) : [],
             'memberId' => $selesai && $o->customer_id ? DB::table('customers')->where('id', $o->customer_id)->value('member_id') : null,
             'toko' => Toko::atur(),
-            'sekarang' => now()->toDateTimeString(),
+            'sekarang' => now()->toDateTimeString(), 'token' => $token,
         ]);
     }
 }

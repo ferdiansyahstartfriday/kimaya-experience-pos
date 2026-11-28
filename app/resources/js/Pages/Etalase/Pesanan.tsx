@@ -9,17 +9,23 @@ type Props = {
     kode: { code: string; name: string; expires_on: string }[];
     memberId: string | null;
     toko: { bank: string; account_no: string; account_name: string; wa_cs: string };
-    sekarang: string;
+    sekarang: string; token: string;
 };
 
 const wa = (hp: string, teks: string) => `https://wa.me/${hp.replace(/\D/g, '').replace(/^0/, '62')}?text=${encodeURIComponent(teks)}`;
 const utc = (s: string) => new Date(s.replace(' ', 'T') + 'Z').getTime();
 
 // Halaman bayar sekaligus halaman status. Diperbarui sendiri tiap 10 detik selama pesanan belum selesai.
-export default function Pesanan({ o, items, kode, memberId, toko, sekarang }: Props) {
+export default function Pesanan({ o, items, kode, memberId, toko, sekarang, token }: Props) {
     const selisihJam = utc(sekarang) - Date.now();   // jam server vs jam HP pembeli
     const [sisa, setSisa] = useState(() => utc(o.expires_at) - (Date.now() + selisihJam));
     const [salin, setSalin] = useState('');
+    const [tanya, setTanya] = useState(false);
+    // 3 digit terakhir total diberi highlight, seperti contoh: Rp7.496.[999]
+    const teksTotal = num(o.payable_total);
+    const titik = teksTotal.lastIndexOf('.');
+    const angkaAwal = titik < 0 ? '' : teksTotal.slice(0, titik + 1);
+    const angkaAkhir = titik < 0 ? teksTotal : teksTotal.slice(titik + 1);
     const menunggu = ['unpaid', 'paid', 'review'].includes(o.status);
 
     useEffect(() => {
@@ -45,22 +51,62 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang }: Pr
                 <div className="text-center"><div className="text-[12px] text-[#8C8C8C]">Pesanan {o.order_no}</div><h1 className="text-[22px] font-semibold">Halo {o.buyer_name}</h1></div>
 
                 {o.status === 'unpaid' && (
-                    <section className="rounded-3xl bg-white p-5">
-                        <div className="text-center">
-                            <div className="text-[13px] text-[#5F5F5F]">Transfer tepat sejumlah</div>
-                            <button onClick={() => salinTeks('total', String(o.payable_total))} className="mt-1 text-[32px] font-bold text-pri">{rp(o.payable_total)}</button>
-                            <div className="text-[12px] text-[#8C8C8C]">{salin === 'total' ? 'Tersalin' : 'Ketuk angka untuk menyalin'}</div>
-                            <div className="mx-auto mt-2 max-w-[340px] rounded-xl bg-[#FFF4D6] px-3 py-2 text-[12px] text-[#B7791F]">Nominal harus <b>persis sama</b>, termasuk kode unik {num(o.unique_code)}. Pembayaran dikenali otomatis.</div>
-                        </div>
-                        <div className="mt-4 space-y-1 rounded-2xl bg-[#F7F7F7] p-4 text-[14px]">
-                            <div className="flex justify-between"><span className="text-[#5F5F5F]">Bank</span><b>{toko.bank || '-'}</b></div>
-                            <div className="flex justify-between"><span className="text-[#5F5F5F]">No. rekening</span><button onClick={() => salinTeks('rek', toko.account_no)} className="font-bold">{toko.account_no || '-'} <span className="text-[11px] font-normal text-pri">{salin === 'rek' ? 'Tersalin' : 'Salin'}</span></button></div>
-                            <div className="flex justify-between"><span className="text-[#5F5F5F]">Atas nama</span><b>{toko.account_name || '-'}</b></div>
-                        </div>
-                        <div className="mt-4 text-center text-[13px]">{sisa > 0 ? <>Bayar dalam <b className="text-[#E5483B]">{jam}:{String(menit).padStart(2, '0')}:{String(detik).padStart(2, '0')}</b></> : <b className="text-[#E5483B]">Batas bayar terlewat. Bila sudah transfer, hubungi CS.</b>}</div>
-                        <p className="mt-1 text-center text-[12px] text-[#8C8C8C]">Halaman ini berubah sendiri begitu pembayaran masuk. Simpan alamat halaman ini untuk melihat kode voucher.</p>
-                        {bantuan && <a href={wa(toko.wa_cs, `Halo Kimaya, saya ${o.buyer_name}. Saya sudah transfer ${rp(o.payable_total)} untuk pesanan ${o.order_no}.`)} target="_blank" rel="noreferrer" className="mt-3 block rounded-full border border-pri py-3 text-center text-[14px] font-semibold text-pri">Saya sudah transfer, kabari CS</a>}
-                    </section>
+                    <>
+                        <section className="rounded-3xl bg-white p-5">
+                            <h2 className="text-[16px] font-semibold">Detail Pembayaran</h2>
+                            <div className="mt-3 divide-y divide-[#EEE] text-[14px]">
+                                <div className="flex items-start justify-between gap-3 py-3">
+                                    <span>Status</span>
+                                    <div className="text-right">
+                                        <span className="inline-block rounded-md bg-[#FFF4D6] px-2.5 py-1 text-[12px] font-semibold text-[#B7791F]">Menunggu Pembayaran</span>
+                                        <div className="mt-1 text-[14px] font-bold text-[#E5483B]">{sisa > 0 ? `${jam}:${String(menit).padStart(2, '0')}:${String(detik).padStart(2, '0')}` : 'Batas bayar terlewat'}</div>
+                                    </div>
+                                </div>
+                                <div className="flex justify-between py-3"><span>No. Pesanan</span><span className="text-[#8C8C8C]">{o.order_no}</span></div>
+                                <div className="flex justify-between py-3"><span>Total Pembayaran</span><span className="text-[#8C8C8C]">{rp(o.payable_total)}</span></div>
+                            </div>
+                        </section>
+
+                        <section className="rounded-3xl bg-white p-5">
+                            <h2 className="text-[16px] font-semibold">Rekening Bank Transfer</h2>
+                            <div className="mt-3 flex items-center gap-3">
+                                <div className="grid h-10 w-16 shrink-0 place-items-center rounded-lg border border-[#E4E4E4] text-[13px] font-bold">{toko.bank || '-'}</div>
+                                <div className="min-w-0 flex-1">
+                                    <div className="text-[17px] font-semibold tracking-wide">{toko.account_no || '-'}</div>
+                                    <div className="truncate text-[12px] text-[#8C8C8C]">a/n {toko.account_name || '-'}</div>
+                                </div>
+                                <button onClick={() => salinTeks('rek', toko.account_no)} className="text-[14px] font-semibold text-pri">{salin === 'rek' ? 'Tersalin' : 'Salin'}</button>
+                            </div>
+                        </section>
+
+                        <section className="rounded-3xl bg-white p-5">
+                            <h2 className="text-[16px] font-semibold">Jumlah Pembayaran</h2>
+                            <div className="mt-2 flex items-end justify-between gap-3">
+                                <div>
+                                    <div className="text-[13px] text-[#8C8C8C]">Total yang perlu dibayarkan</div>
+                                    <div className="mt-1 text-[20px] font-bold">Rp{angkaAwal}<mark className="rounded bg-[#F4C542] px-0.5 text-inherit">{angkaAkhir}</mark></div>
+                                </div>
+                                <button onClick={() => salinTeks('total', String(o.payable_total))} className="text-[14px] font-semibold text-pri">{salin === 'total' ? 'Tersalin' : 'Salin'}</button>
+                            </div>
+                            <div className="mt-4 rounded-xl border-l-4 border-[#E0A526] bg-[#FDF6E7] px-4 py-3">
+                                <div className="text-[14px] font-semibold">Transfer tepat hingga 3 digit terakhir</div>
+                                <div className="text-[13px] text-[#5F5F5F]">Perbedaan nominal menghambat proses verifikasi. Pembayaran dikenali otomatis dalam beberapa menit.</div>
+                            </div>
+                            <p className="mt-3 text-center text-[12px] text-[#8C8C8C]">Halaman ini berubah sendiri begitu pembayaran masuk. Simpan alamat halaman ini untuk melihat kode voucher.</p>
+                            {bantuan && <a href={wa(toko.wa_cs, `Halo Kimaya, saya ${o.buyer_name}. Saya sudah transfer ${rp(o.payable_total)} untuk pesanan ${o.order_no}.`)} target="_blank" rel="noreferrer" className="mt-3 grid h-12 place-items-center rounded-full bg-pri text-[15px] font-semibold text-white">Sudah transfer? Hubungi CS</a>}
+                            {!tanya
+                                ? <button onClick={() => setTanya(true)} className="mt-3 w-full text-center text-[14px] font-semibold text-[#B3261E]">Batalkan Pesanan</button>
+                                : (
+                                    <div className="mt-3 rounded-xl bg-[#FDE8E6] p-3 text-center text-[13px]">
+                                        <div>Batalkan pesanan ini? Jangan transfer setelah dibatalkan.</div>
+                                        <div className="mt-2 flex justify-center gap-3">
+                                            <button onClick={() => setTanya(false)} className="rounded-full border border-[#DADADA] bg-white px-4 py-1.5 font-semibold">Tidak</button>
+                                            <button onClick={() => router.post(`/etalase/pesanan/${token}/batal`)} className="rounded-full bg-[#B3261E] px-4 py-1.5 font-semibold text-white">Ya, batalkan</button>
+                                        </div>
+                                    </div>
+                                )}
+                        </section>
+                    </>
                 )}
 
                 {o.status === 'paid' && <Info judul="Pembayaran diterima" teks="Magic Card Anda sedang diaktifkan oleh staf kami. Member ID akan dikirim lewat WhatsApp dan tampil di halaman ini." />}
@@ -82,6 +128,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang }: Pr
                                 </div>
                             ))}
                         </div>
+                        <a href={`/etalase/pesanan/${token}/faktur`} className="mt-4 grid h-12 place-items-center rounded-full bg-pri text-[15px] font-semibold text-white">Unduh faktur dan data voucher (PDF)</a>
                         {bantuan && <a href={bantuan} target="_blank" rel="noreferrer" className="mt-3 block text-center text-[12px] text-[#8C8C8C]">Kode hilang atau ada kendala? Hubungi CS lewat WhatsApp</a>}
                     </section>
                 )}

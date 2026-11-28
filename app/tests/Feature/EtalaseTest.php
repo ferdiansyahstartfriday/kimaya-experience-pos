@@ -83,4 +83,36 @@ class EtalaseTest extends TestCase
         $this->post('/etalase/pesan', ['name' => 'Budi', 'phone' => '081234567890', 'items' => [['variant_id' => $this->v, 'qty' => 1], ['variant_id' => $vb, 'qty' => 1]]])->assertSessionHasErrors('items');
         $this->assertSame(0, DB::table('shop_orders')->count());
     }
+
+    // Faktur PDF dan data voucher: hanya setelah lunas, hanya lewat token
+    public function test_unduh_faktur_pdf_hanya_setelah_lunas(): void
+    {
+        $this->post('/etalase/pesan', ['name' => 'Budi', 'phone' => '081234567890', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);
+        $o = DB::table('shop_orders')->first();
+        $this->get("/etalase/pesanan/{$o->token}/faktur")->assertNotFound();   // belum lunas
+
+        Toko::lunas($o->id, ['via' => 'moota']);
+        $r = $this->get("/etalase/pesanan/{$o->token}/faktur")->assertOk();
+        $this->assertStringContainsString('application/pdf', $r->headers->get('Content-Type'));
+        $this->assertStringContainsString('faktur-'.$o->order_no.'.pdf', $r->headers->get('Content-Disposition'));
+        $this->get('/etalase/pesanan/'.str_repeat('a', 40).'/faktur')->assertNotFound();
+    }
+
+    public function test_pembeli_membatalkan_pesanan_belum_bayar_dan_stok_kembali(): void
+    {
+        $this->post('/etalase/pesan', ['name' => 'Budi', 'phone' => '081234567890', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);
+        $o = DB::table('shop_orders')->first();
+        $this->assertSame(1, (int) DB::table('shop_variants')->where('id', $this->v)->value('stock'));
+
+        $this->post("/etalase/pesanan/{$o->token}/batal")->assertRedirect("/etalase/pesanan/{$o->token}");
+        $this->assertSame('cancelled', DB::table('shop_orders')->where('id', $o->id)->value('status'));
+        $this->assertSame(2, (int) DB::table('shop_variants')->where('id', $this->v)->value('stock'));
+
+        // pesanan yang sudah lunas tidak bisa dibatalkan pembeli
+        $this->post('/etalase/pesan', ['name' => 'Ani', 'phone' => '081234567891', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);
+        $p = DB::table('shop_orders')->orderByDesc('id')->first();
+        Toko::lunas($p->id, ['via' => 'moota']);
+        $this->post("/etalase/pesanan/{$p->token}/batal");
+        $this->assertSame('completed', DB::table('shop_orders')->where('id', $p->id)->value('status'));
+    }
 }
