@@ -46,7 +46,7 @@ Status: RENCANA, belum ada yang dijalankan di server. Ditulis 28 Nov 2026. Tiap 
 
 Seeder dev TIDAK dijalankan di produksi (isinya akun `password` dan data contoh).
 
-1. Akun Admin pertama: BELUM ada perintah aman untuk membuatnya. Saran: perintah `php artisan admin:buat {email} {nama}` dengan sandi lewat prompt, seperti web lama. Perlu persetujuan Anda untuk dibuat.
+1. Akun Admin pertama: `php artisan admin:buat email@domain "Nama Admin"` (sandi ditanya lewat prompt dua kali, minimal 8 karakter, tidak tersimpan di riwayat shell).
 2. Cabang: isi 9 cabang lengkap dengan KODE (dipakai nomor faktur), alamat, telepon, jam buka, dan metode bayar. Alamat dan telepon tampil di halaman Kontak etalase.
 3. Master yang dibutuhkan Toko Online: template voucher (per cabang berlaku), lalu produk toko + varian per cabang.
 4. Pengaturan Toko: bank, nomor rekening, nama pemilik, nomor WA CS, batas bayar.
@@ -80,7 +80,7 @@ Seeder dev TIDAK dijalankan di produksi (isinya akun `password` dan data contoh)
 
 ## 9. Keputusan yang belum final
 
-1. Perintah `admin:buat` untuk akun Admin pertama: dibuat atau akun dibuat manual lewat SQL.
+1. ~~Perintah `admin:buat`~~ SUDAH dibuat dan diuji.
 2. Selisih nominal transfer: sudah diputuskan opsi B (CS boleh, catatan wajib). Kurang bayar tidak ditolak.
 3. Kupon per cabang atau tetap semua cabang.
 4. Teks kebijakan refund (14 hari kerja) sudah ditulis, menunggu konfirmasi Anda.
