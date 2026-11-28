@@ -7,12 +7,12 @@ Status: RENCANA, belum ada yang dijalankan di server. Ditulis 28 Nov 2026. Tiap 
 - Satu aplikasi Laravel, satu database, dua alamat:
   - `order.kimayaexperience.com` = etalase pembeli (menggantikan web lama KimayaVoucherShop).
   - `pos.kimayaexperience.com` = dashboard staf (CS, Admin, Owner).
-- Server: VPS bersama `72.62.122.234` (1 vCPU, sudah memuat Mayang, Kimaya Reserve, Startwork Sales, dan stack Docker tim lain). Folder baru `/var/www/kimaya-experience-pos`, database baru `kimaya_experience_pos` dengan user sendiri.
+- Server: VPS bersama `72.62.122.234` (1 vCPU, sudah memuat Mayang, Kimaya Reserve, Startwork Sales, dan stack Docker tim lain). Repo di `/var/www/kimaya-experience-pos`, aplikasi Laravel-nya di subfolder `app/` (akar Laravel = `/var/www/kimaya-experience-pos/app`), database baru `kimaya_experience_pos` dengan user sendiri.
 - Web lama `/var/www/kimaya-voucher-shop` TIDAK disentuh sampai cutover.
 
 ## 2. Yang harus ada sebelum mulai
 
-1. Repo GitHub privat untuk POS ini (sekarang BELUM ada remote). Saran nama: `ferdiansyahstartfriday/kimaya-experience-pos`, akun yang sama dengan proyek lain (email commit `ferdiansyah.startfriday@gmail.com`).
+1. Repo GitHub privat untuk POS ini (SUDAH ada dan sudah di-push, branch `main`). Saran nama: `ferdiansyahstartfriday/kimaya-experience-pos`, akun yang sama dengan proyek lain (email commit `ferdiansyah.startfriday@gmail.com`).
 2. Deploy key khusus di VPS (alias seperti proyek lain), supaya `git pull` jalan di server.
 3. Akses: SSH ke VPS, login Jagoan Hosting (DNS), login Moota.
 4. Keputusan yang masih terbuka (bagian 9).
@@ -21,7 +21,7 @@ Status: RENCANA, belum ada yang dijalankan di server. Ditulis 28 Nov 2026. Tiap 
 
 1. DNS (Jagoan Hosting): tambah A record `pos` ke `72.62.122.234`. Record `order` sudah ke IP yang sama, jadi TIDAK diubah.
 2. Database: buat `kimaya_experience_pos` + user `kimaya_pos_app` (hak hanya di database itu), password acak.
-3. Folder: `git clone` ke `/var/www/kimaya-experience-pos`, lalu `composer install --no-dev --optimize-autoloader` (pakai PHP 8.5-FPM yang sudah ada; butuh ekstensi gd, mbstring, dom untuk PDF).
+3. Folder: `git clone` ke `/var/www/kimaya-experience-pos`, lalu di subfolder `app` jalankan `composer install --no-dev --optimize-autoloader` (pakai PHP 8.5-FPM yang sudah ada; butuh ekstensi gd, mbstring, dom untuk PDF).
 4. `.env` produksi (dibuat di server, tidak masuk git):
    - `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY` dibuat `php artisan key:generate`
    - `APP_URL=https://pos.kimayaexperience.com`
@@ -29,9 +29,9 @@ Status: RENCANA, belum ada yang dijalankan di server. Ditulis 28 Nov 2026. Tiap 
    - `DB_*` sesuai langkah 2, `SESSION_SECURE_COOKIE=true`
    - `MOOTA_SECRET` = secret BARU untuk produksi (bukan yang dipakai uji lokal)
    - `APP_TIMEZONE`/timezone database tetap UTC seperti lokal (tampilan WIB diatur aplikasi)
-5. Nginx: vhost baru untuk `pos.*` dan `order.*`, keduanya `root /var/www/kimaya-experience-pos/public` dan PHP-FPM yang sama. Awalnya HANYA `pos.*` (order.* masih ke web lama). Sertifikat dengan certbot.
+5. Nginx: vhost baru untuk `pos.*` dan `order.*`, keduanya `root /var/www/kimaya-experience-pos/app/public` dan PHP-FPM yang sama. Awalnya HANYA `pos.*` (order.* masih ke web lama). Sertifikat dengan certbot.
 6. Izin: `storage`, `bootstrap/cache`, dan `public/uploads` (gambar produk) bisa ditulis `www-data`. `public/uploads` sengaja tidak masuk git.
-7. Cron `/etc/cron.d/kimaya-experience-pos`: `* * * * * www-data cd /var/www/kimaya-experience-pos && php artisan schedule:run` (menjalankan `toko:kedaluwarsa` tiap menit).
+7. Cron `/etc/cron.d/kimaya-experience-pos`: `* * * * * www-data cd /var/www/kimaya-experience-pos/app && php artisan schedule:run` (menjalankan `toko:kedaluwarsa` tiap menit).
 
 ## 4. Build dan rilis (urutan yang sudah terbukti aman di proyek lain)
 
