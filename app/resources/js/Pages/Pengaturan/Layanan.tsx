@@ -2,7 +2,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { Cari, visit } from '@/Components/Filter';
-import { Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
+import { InputRp, Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import KartuLayout from '@/Layouts/KartuLayout';
 import { PilihanSection, ResepSection, type Bahan, type Grup, type ProdukOpt } from './LayananResep';
 import type { Paged, SharedProps } from '@/types';
@@ -194,10 +194,7 @@ function VarianForm({ serviceId, varian, harga, branches, onClose }: { serviceId
                 <div className="grid grid-cols-2 gap-4">
                     <Field label="Durasi (menit)" error={errors.duration_min}><input type="number" min="5" className={inputCls} value={data.duration_min} onChange={(e) => setData('duration_min', e.target.value)} /></Field>
                     <Field label="Harga dasar" error={errors.base_price}>
-                        <div className="relative">
-                            <span className="absolute left-4 top-3 text-[13px] text-[#8C8C8C]">Rp</span>
-                            <input type="number" min="0" className={`${inputCls} pl-11`} value={data.base_price} onChange={(e) => setData('base_price', e.target.value)} />
-                        </div>
+                        <InputRp value={data.base_price} onChange={(d) => setData('base_price', d)} />
                     </Field>
                 </div>
 
@@ -208,7 +205,7 @@ function VarianForm({ serviceId, varian, harga, branches, onClose }: { serviceId
                         {data.prices.map((p, i) => (
                             <div key={p.branch_id} className="grid grid-cols-[1fr_130px_110px] items-center gap-3">
                                 <span className={`text-[13px] ${p.is_available ? '' : 'text-[#8C8C8C]'}`}>{shortName(branches[i].name)}</span>
-                                <input type="number" min="0" placeholder="harga dasar" disabled={!p.is_available} className="h-9 w-full rounded-lg border border-[#E4E4E4] px-3 text-[13px] outline-none focus:border-pri disabled:bg-[#F7F7F7]" value={p.price} onChange={(e) => ubah(i, { price: e.target.value })} />
+                                <InputRp prefix={false} placeholder="harga dasar" disabled={!p.is_available} className="h-9 w-full rounded-lg border border-[#E4E4E4] px-3 text-[13px] outline-none focus:border-pri disabled:bg-[#F7F7F7]" value={p.price} onChange={(d) => ubah(i, { price: d })} />
                                 <span className="flex items-center gap-2 text-[12px]"><Toggle on={p.is_available} onChange={(v) => ubah(i, { is_available: v })} />{p.is_available ? 'Tersedia' : 'Mati'}</span>
                             </div>
                         ))}

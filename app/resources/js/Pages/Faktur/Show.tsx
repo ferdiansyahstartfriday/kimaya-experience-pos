@@ -1,7 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import Qr from '@/Components/Qr';
-import { Badge, Btn, Field, inputCls, Modal, Th, zebra } from '@/Components/ui';
+import { InputRp, Badge, Btn, Field, inputCls, Modal, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { jamWib } from '@/Pages/Kasir/shared';
 import { StateBadge, type State } from '@/Pages/Voucher/shared';
@@ -39,7 +39,7 @@ function KoreksiKomisi({ saleId, item, terapis, onClose }: { saleId: number; ite
                     </select>
                 </Field>
                 <Field label="Komisi (Rp)" error={err.commission_amount} hint="Isi 0 bila baris ini tidak berkomisi">
-                    <input type="number" min={0} value={nilai} onChange={(e) => setNilai(e.target.value)} className={inputCls} />
+                    <InputRp prefix={false} value={nilai} onChange={setNilai} />
                 </Field>
                 <Field label="Alasan (wajib)" error={err.reason}>
                     <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Contoh: Salah pilih terapis saat kasir" className={inputCls} />

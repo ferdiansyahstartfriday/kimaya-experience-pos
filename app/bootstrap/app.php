@@ -12,6 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustProxies(at: '127.0.0.1');   // tunnel/nginx di mesin yang sama meneruskan HTTPS; bukan '*' supaya header palsu dari luar tidak dipercaya
         $middleware->web(append: [\App\Http\Middleware\HandleInertiaRequests::class]);
         $middleware->preventRequestForgery(except: ['moota/webhook']);   // dipanggil server Moota, disahkan lewat tanda tangan HMAC
         $middleware->alias(['akses' => \App\Http\Middleware\Akses::class]);

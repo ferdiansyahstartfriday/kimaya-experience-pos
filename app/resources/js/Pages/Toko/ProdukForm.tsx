@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Btn, Field, inputCls, Toggle } from '@/Components/ui';
+import { InputRp, Btn, Field, inputCls, Toggle } from '@/Components/ui';
 import { tglLokal } from '@/lib/format';
 import { TokoLayout } from './shared';
 
@@ -55,8 +55,8 @@ export default function ProdukForm({ p, variants, templates: semuaTemplate, bran
                                     </div>
                                     <div className="mt-3 grid grid-cols-4 gap-3">
                                         <Field label="Durasi (menit)" error={err(`variants.${i}.duration_min`)}><input className={inputCls} inputMode="numeric" disabled={v.kind === 'membership'} value={v.duration_min ?? ''} onChange={(e) => ubah(i, { duration_min: num(e.target.value.replace(/\D/g, '')) })} /></Field>
-                                        <Field label="Harga (Rp)" error={err(`variants.${i}.price`)}><input className={inputCls} inputMode="numeric" value={v.price} onChange={(e) => ubah(i, { price: e.target.value.replace(/\D/g, '') === '' ? '' : Number(e.target.value.replace(/\D/g, '')) })} /></Field>
-                                        <Field label="Harga coret (Rp)"><input className={inputCls} inputMode="numeric" value={v.normal_price ?? ''} onChange={(e) => ubah(i, { normal_price: num(e.target.value.replace(/\D/g, '')) })} /></Field>
+                                        <Field label="Harga (Rp)" error={err(`variants.${i}.price`)}><InputRp prefix={false} value={v.price} onChange={(d) => ubah(i, { price: d === '' ? '' : Number(d) })} /></Field>
+                                        <Field label="Harga coret (Rp)"><InputRp prefix={false} value={v.normal_price} onChange={(d) => ubah(i, { normal_price: num(d) })} /></Field>
                                         <Field label="Stok" error={err(`variants.${i}.stock`)}><input className={inputCls} inputMode="numeric" placeholder="Tanpa batas" value={v.stock ?? ''} onChange={(e) => ubah(i, { stock: num(e.target.value.replace(/\D/g, '')) })} /></Field>
                                     </div>
                                     <div className="mt-3 flex items-center justify-between">

@@ -79,3 +79,17 @@ export const Th = ({ children, className = '' }: { children?: ReactNode; classNa
     <th className={`whitespace-nowrap bg-pri px-4 py-3 text-left text-[12px] font-semibold text-white first:rounded-tl-xl last:rounded-tr-xl ${className}`}>{children}</th>
 );
 export const zebra = (i: number) => (i % 2 ? 'bg-[#F8F8F8]' : 'bg-white');
+
+// Input rupiah: tampil 1.000.000 (titik ribuan otomatis), isi yang dikirim tetap digit polos "1000000".
+// prefix = tampilkan "Rp" di dalam kolom; matikan bila label sudah memuat (Rp) atau satuannya ditaruh di kanan.
+export function InputRp({ value, onChange, prefix = true, className = inputCls, placeholder, disabled }: {
+    value: string | number | null | undefined; onChange: (digit: string) => void; prefix?: boolean; className?: string; placeholder?: string; disabled?: boolean;
+}) {
+    const tampil = value === null || value === undefined || value === '' ? '' : Number(value).toLocaleString('id-ID');
+    return (
+        <div className="relative">
+            {prefix && <span className="absolute left-4 top-3 text-[14px] text-[#5F5F5F]">Rp</span>}
+            <input inputMode="numeric" placeholder={placeholder} disabled={disabled} className={`${className} ${prefix ? 'pl-11' : ''}`} value={tampil} onChange={(e) => onChange(e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, ''))} />
+        </div>
+    );
+}

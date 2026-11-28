@@ -1,7 +1,7 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { Cari } from '@/Components/Filter';
-import { Badge, Btn, Field, inputCls, Modal, Pager, Th, zebra } from '@/Components/ui';
+import { InputRp, Badge, Btn, Field, inputCls, Modal, Pager, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { rp } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
@@ -125,7 +125,9 @@ function Form({ edit, terapis, varian, produk, onSelesai }: { edit: Aturan | nul
                 </Field>
                 <Field label="Nilai" error={errors.value} hint="Isi 0 bila terapis atau item ini sengaja tanpa komisi">
                     <div className="relative">
-                        <input type="number" min={0} max={persen ? 100 : undefined} value={data.value} onChange={(e) => setData('value', e.target.value)} className={`${inputCls} pr-12`} />
+                        {persen
+                            ? <input type="number" min={0} max={100} value={data.value} onChange={(e) => setData('value', e.target.value)} className={`${inputCls} pr-12`} />
+                            : <InputRp prefix={false} className={`${inputCls} pr-12`} value={data.value} onChange={(d) => setData('value', d)} />}
                         <span className="absolute right-4 top-3 text-[13px] text-[#8C8C8C]">{persen ? '%' : 'Rp'}</span>
                     </div>
                 </Field>

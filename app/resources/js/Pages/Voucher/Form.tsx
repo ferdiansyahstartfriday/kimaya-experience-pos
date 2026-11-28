@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Btn, Field, inputCls, Toggle } from '@/Components/ui';
+import { InputRp, Btn, Field, inputCls, Toggle } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp, tglLokal } from '@/lib/format';
 import { nilaiTeks, TIPE, type Tipe } from './shared';
@@ -15,15 +15,7 @@ type Props = {
     kategori: { name: string; services: { id: number; name: string; variants: Varian[] }[] }[];
 };
 
-// Input rupiah: tampil 100.000, state tetap digit polos
-function Rupiah({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
-    return (
-        <div className="relative">
-            <span className="absolute left-4 top-3 text-[14px] text-[#5F5F5F]">Rp</span>
-            <input inputMode="numeric" placeholder={placeholder} className={`${inputCls} pl-11`} value={value ? num(Number(value)) : ''} onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))} />
-        </div>
-    );
-}
+const Rupiah = InputRp;   // komponen bersama di Components/ui
 
 const radio = (on: boolean, disabled = false) => `flex items-center gap-2 text-[14px] ${on ? 'font-semibold' : 'text-[#5F5F5F]'} ${disabled ? 'opacity-40' : ''}`;
 const dot = (on: boolean) => <span className={`grid size-5 place-items-center rounded-full border-2 ${on ? 'border-pri' : 'border-[#DADADA]'}`}>{on && <span className="size-2.5 rounded-full bg-pri" />}</span>;

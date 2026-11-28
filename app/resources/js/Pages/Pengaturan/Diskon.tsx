@@ -2,7 +2,7 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import CabangScope, { cabangLabel, type CabangOpt } from '@/Components/CabangScope';
 import { Cari, Tabs } from '@/Components/Filter';
-import { Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
+import { InputRp, Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import PengaturanLayout from '@/Layouts/PengaturanLayout';
 import type { Paged, SharedProps } from '@/types';
 
@@ -86,7 +86,9 @@ function DiskonForm({ diskon, branches, onClose }: { diskon: Diskon | null; bran
                     <Field label="Nilai" error={errors.value}>
                         <div className="relative">
                             {data.type === 'nominal' && <span className="absolute left-4 top-3 text-[13px] text-[#8C8C8C]">Rp</span>}
-                            <input type="number" min="1" max={data.type === 'percent' ? 100 : undefined} className={`${inputCls} ${data.type === 'nominal' ? 'pl-11' : 'pr-9'}`} value={data.value} onChange={(e) => setData('value', e.target.value)} />
+                            {data.type === 'nominal'
+                                ? <InputRp prefix={false} className={`${inputCls} pl-11`} value={data.value} onChange={(d) => setData('value', d)} />
+                                : <input type="number" min="1" max={100} className={`${inputCls} pr-9`} value={data.value} onChange={(e) => setData('value', e.target.value)} />}
                             {data.type === 'percent' && <span className="absolute right-4 top-3 text-[13px] text-[#8C8C8C]">%</span>}
                         </div>
                     </Field>

@@ -1,6 +1,6 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useState } from 'react';
-import { Badge, Btn, Field, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
+import { InputRp, Badge, Btn, Field, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import { num, rp, tglLokal } from '@/lib/format';
 import type { Paged } from '@/types';
 import { TokoLayout } from './shared';
@@ -52,9 +52,9 @@ function KuponForm({ kupon, onClose }: { kupon: Kupon | null; onClose: () => voi
                 <Field label="Kode" error={f.errors.code} hint="Huruf, angka, strip. Otomatis huruf besar."><input className={inputCls} value={f.data.code} onChange={(e) => f.setData('code', e.target.value.toUpperCase())} /></Field>
                 <div className="grid grid-cols-2 gap-3">
                     <Field label="Jenis"><select className={inputCls} value={f.data.type} onChange={(e) => f.setData('type', e.target.value as 'percent' | 'nominal')}><option value="percent">Persen</option><option value="nominal">Nominal (Rp)</option></select></Field>
-                    <Field label={f.data.type === 'percent' ? 'Persen' : 'Nominal (Rp)'} error={f.errors.value}><input className={inputCls} inputMode="numeric" value={f.data.value} onChange={angka('value')} /></Field>
-                    {f.data.type === 'percent' && <Field label="Maks. potongan (Rp)" error={f.errors.max_discount}><input className={inputCls} inputMode="numeric" value={f.data.max_discount} onChange={angka('max_discount')} /></Field>}
-                    <Field label="Min. belanja (Rp)" error={f.errors.min_order}><input className={inputCls} inputMode="numeric" value={f.data.min_order} onChange={angka('min_order')} /></Field>
+                    <Field label={f.data.type === 'percent' ? 'Persen' : 'Nominal (Rp)'} error={f.errors.value}>{f.data.type === 'percent' ? <input className={inputCls} inputMode="numeric" value={f.data.value} onChange={angka('value')} /> : <InputRp prefix={false} value={f.data.value} onChange={(d) => f.setData('value', d)} />}</Field>
+                    {f.data.type === 'percent' && <Field label="Maks. potongan (Rp)" error={f.errors.max_discount}><InputRp prefix={false} value={f.data.max_discount} onChange={(d) => f.setData('max_discount', d)} /></Field>}
+                    <Field label="Min. belanja (Rp)" error={f.errors.min_order}><InputRp prefix={false} value={f.data.min_order} onChange={(d) => f.setData('min_order', d)} /></Field>
                     <Field label="Kuota pakai" error={f.errors.max_uses} hint="Kosong = tanpa batas."><input className={inputCls} inputMode="numeric" value={f.data.max_uses} onChange={angka('max_uses')} /></Field>
                     <Field label="Berlaku sampai" error={f.errors.valid_until}><input type="date" className={inputCls} value={f.data.valid_until} onChange={(e) => f.setData('valid_until', e.target.value)} /></Field>
                 </div>
