@@ -84,7 +84,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                             <div className="mt-2 flex items-end justify-between gap-3">
                                 <div>
                                     <div className="text-[13px] text-[#8C8C8C]">Total yang perlu dibayarkan</div>
-                                    <div className="mt-1 text-[20px] font-bold">Rp{angkaAwal}<mark className="rounded bg-[#F4C542] px-0.5 text-inherit">{angkaAkhir}</mark></div>
+                                    <div className="mt-1 text-[20px] font-bold">Rp{angkaAwal}<mark className="rounded bg-emas px-0.5 text-inherit">{angkaAkhir}</mark></div>
                                 </div>
                                 <button onClick={() => salinTeks('total', String(o.payable_total))} className="text-[14px] font-semibold text-pri">{salin === 'total' ? 'Tersalin' : 'Salin'}</button>
                             </div>

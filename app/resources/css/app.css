@@ -7,6 +7,14 @@
     --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
     --color-pri: #2563EB;
     --color-pri-tint: #EAF1FE;
+    --color-emas: #D9A55A;   /* aksen emas brand Kimaya (dipakai halaman publik) */
+}
+
+/* Halaman publik pembeli (etalase) memakai warna brand Kimaya dari kimayaexperience.com: cokelat #4A3B34, krem #FBECDC, emas #D9A55A.
+   Dashboard staf tetap biru. Utilitas bg-pri/text-pri/bg-pri-tint di dalam .tema-kimaya otomatis ikut warna brand. */
+.tema-kimaya {
+    --color-pri: #4A3B34;
+    --color-pri-tint: #FBECDC;
 }
 
 /* Semua dropdown yang bisa dipilih: panah sama (chevron abu 16px) 12px dari tepi kanan, teks tidak menimpa panah.
