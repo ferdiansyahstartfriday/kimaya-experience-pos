@@ -33,7 +33,7 @@ export default function Wa({ templates, sample, updated }: Props) {
         <PengaturanLayout title="Template WhatsApp" sub="Tombol Kirim WA membuka wa.me dengan pesan ini, CS tinggal tekan kirim.">
             <Head title="Template WhatsApp" />
             <form onSubmit={(e) => { e.preventDefault(); put('/pengaturan/wa', { preserveScroll: true }); }}>
-                <div className="grid grid-cols-[236px_1fr_284px] gap-6">
+                <div className="grid grid-cols-1 lg:grid-cols-[236px_1fr_284px] gap-6">
                     <div className="space-y-2">
                         {templates.map((x) => (
                             <button type="button" key={x.key} onClick={() => setAktif(x.key)} className={`block w-full rounded-2xl px-4 py-3 text-left ${aktif === x.key ? 'bg-pri-tint' : 'bg-[#F8F8F8]'}`}>

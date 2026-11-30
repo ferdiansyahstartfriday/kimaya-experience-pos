@@ -24,10 +24,10 @@ export default function PesananShow(p: Props) {
         <TokoLayout sub={<span className="flex items-center gap-2"><StatusBadge status={o.status} />{o.order_no} &middot; dibuat {tgl(o.created_at)}</span>}
             action={<>{bisaLunas && <Btn tone="line" onClick={batal}>Batalkan pesanan</Btn>}{bisaLunas && <Btn onClick={() => setModal('lunas')}>Lunas manual</Btn>}{p.menungguAktivasi && <Btn onClick={() => setModal('aktif')}>Aktifkan member</Btn>}</>}>
             <Head title={o.order_no} />
-            <div className="grid grid-cols-[minmax(0,1fr)_380px] items-start gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] items-start gap-5">
                 <section className="rounded-3xl bg-white p-6">
                     <h2 className="text-[16px] font-semibold">Item pesanan</h2>
-                    <table className="mt-3 w-full border-separate border-spacing-0 text-[13px]">
+                    <div className="overflow-x-auto"><table className="mt-3 w-full border-separate border-spacing-0 text-[13px]">
                         <thead><tr><Th className="w-12">No</Th><Th>Item</Th><Th>Jumlah</Th><Th>Harga</Th><Th>Diskon</Th><Th>Subtotal</Th></tr></thead>
                         <tbody>
                             {p.items.map((i, k) => (
@@ -38,7 +38,7 @@ export default function PesananShow(p: Props) {
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                    </table></div>
                     <div className="mt-4 ml-auto max-w-[320px] space-y-1 text-[13px]">
                         <div className="flex justify-between"><span className="text-[#5F5F5F]">Sub total</span><b>{rp(o.subtotal)}</b></div>
                         {o.discount_total > 0 && <div className="flex justify-between"><span className="text-[#5F5F5F]">Diskon{o.coupon_code ? ` (${o.coupon_code})` : ''}</span><b>-{rp(o.discount_total)}</b></div>}
@@ -49,7 +49,7 @@ export default function PesananShow(p: Props) {
                     {p.kode.length > 0 && (
                         <>
                             <h2 className="mt-6 text-[16px] font-semibold">Kode voucher</h2>
-                            <table className="mt-3 w-full border-separate border-spacing-0 text-[13px]">
+                            <div className="overflow-x-auto"><table className="mt-3 w-full border-separate border-spacing-0 text-[13px]">
                                 <thead><tr><Th>Kode</Th><Th>Voucher</Th><Th>Berlaku sampai</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
                                 <tbody>
                                     {p.kode.map((c, k) => (
@@ -59,7 +59,7 @@ export default function PesananShow(p: Props) {
                                         </tr>
                                     ))}
                                 </tbody>
-                            </table>
+                            </table></div>
                         </>
                     )}
                 </section>

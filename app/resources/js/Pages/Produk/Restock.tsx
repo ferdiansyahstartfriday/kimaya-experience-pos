@@ -31,7 +31,7 @@ export default function Restock({ products, branches, cabang, today }: Props) {
         <AppLayout title="Restock" back={{ href: '/produk', label: 'Produk' }} subtitle="Jumlah masuk diisi dalam satuan produk, mis. 2 botol minyak 1 liter = 2.000 ml">
             <Head title="Restock" />
             <form onSubmit={simpan} className="space-y-5">
-                <section className="grid grid-cols-[260px_260px_1fr] gap-5 rounded-3xl bg-white p-6">
+                <section className="grid grid-cols-1 lg:grid-cols-[260px_260px_1fr] gap-5 rounded-3xl bg-white p-6">
                     <Field label="Cabang" error={errors.branch_id}>
                         <select className={inputCls} disabled={branches.length < 2} value={data.branch_id} onChange={(e) => gantiCabang(e.target.value)}>{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select>
                     </Field>
@@ -40,7 +40,7 @@ export default function Restock({ products, branches, cabang, today }: Props) {
                 </section>
 
                 <section className="rounded-3xl bg-white p-6">
-                    <div className="mb-4 flex items-center justify-between">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-[17px] font-semibold">Produk masuk</h2>
                         <button type="button" onClick={() => setPilih(true)} className="flex h-10 items-center gap-1 rounded-full bg-pri-tint px-5 text-[13px] font-semibold text-pri"><Icon name="plus" className="size-4" /> Tambah produk</button>
                         {pilih && <PilihProduk products={products.filter((p) => !dipakai.has(p.id))} label="stok" onClose={() => setPilih(false)} onPilih={(id) => { setData('items', [...data.items, { product_id: id, qty: '' }]); setPilih(false); }} />}
@@ -77,15 +77,15 @@ export default function Restock({ products, branches, cabang, today }: Props) {
                         </table>
                     </div>
 
-                    <div className="mt-4 flex items-center justify-between border-t border-[#EEE] pt-5">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EEE] pt-5">
                         <div>
                             <div className="text-[13px] text-[#5F5F5F]">{data.items.length} produk · nilai modal masuk</div>
                             <div className="text-[20px] font-semibold">{rp(total)}</div>
                         </div>
                         {minus.length > 0 && <p className="max-w-md text-[12px] text-[#8C8C8C]">Stok minus ikut tertutup otomatis ({minus.map((p) => `${p.name} ${num(p.qty)} ${p.unit}`).join(', ')}).</p>}
-                        <div className="flex gap-3">
-                            <Link href="/produk" className="grid h-12 w-44 place-items-center rounded-full border border-[#DADADA] bg-white text-[14px] font-semibold">Batal</Link>
-                            <Btn disabled={processing || !siap} className="!h-12 w-52">Simpan restock</Btn>
+                        <div className="flex w-full gap-3 sm:w-auto">
+                            <Link href="/produk" className="grid h-12 flex-1 place-items-center sm:w-44 sm:flex-none rounded-full border border-[#DADADA] bg-white text-[14px] font-semibold">Batal</Link>
+                            <Btn disabled={processing || !siap} className="!h-12 flex-1 sm:w-52 sm:flex-none">Simpan restock</Btn>
                         </div>
                     </div>
                 </section>

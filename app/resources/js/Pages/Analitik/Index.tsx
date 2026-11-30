@@ -31,7 +31,7 @@ export default function AnalitikIndex({ branches, cabang, dari, sampai, kpi, kat
             }
         >
             <Head title="Analitik" />
-            <div className="grid grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
                 {kartu.map(([label, nilai, k]) => {
                     const p = kpi[k].pct;
                     return (
@@ -47,7 +47,7 @@ export default function AnalitikIndex({ branches, cabang, dari, sampai, kpi, kat
             </div>
 
             <div className="mb-3 mt-6 flex items-center justify-between"><h2 className="text-[17px] font-semibold">Katalog laporan</h2><span className="text-[12px] text-[#8C8C8C]">Semua laporan bisa diekspor CSV</span></div>
-            <div className="grid grid-cols-4 gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                 {Object.entries(katalog).map(([kat, laporan]) => (
                     <section key={kat} className="rounded-3xl bg-white p-5">
                         <div className="flex items-center gap-3">

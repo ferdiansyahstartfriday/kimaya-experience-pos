@@ -81,7 +81,7 @@ const Kartu = ({ children }: { children: ReactNode }) => <section className="fle
 function Tabel({ b, i, bagianCari, q, filter, filterDef }: { b: Bagian; i: number; bagianCari: number; q: string; filter: string; filterDef: Props['filterDef'] }) {
     const maks = Math.max(1, ...b.kolom.filter((k) => k[2]?.endsWith('bar')).flatMap((k) => b.data.rows.map((r) => Number(r[k[0]]) || 0)));
     const chips = i === 0 && filterDef;
-    const cari = i === bagianCari ? <Cari initial={q} placeholder={b.cariPh ?? 'Cari'} className="w-[260px]" /> : null;
+    const cari = i === bagianCari ? <Cari initial={q} placeholder={b.cariPh ?? 'Cari'} className="w-full sm:w-[260px]" /> : null;
 
     return (
         <Kartu>
@@ -132,7 +132,7 @@ function Batang({ b, filter }: { b: Bagian; filter: string }) {
     const maks = Math.max(1, ...b.data.rows.map(nilai));
     return (
         <Kartu>
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-[18px] font-semibold">{b.judul}</h2>
                 <div className="flex rounded-full bg-[#F4F4F4] p-1">
                     {Object.entries(b.toggle ?? {}).map(([k, l]) => <button key={k} onClick={() => visit({ filter: k === 'omzet' ? null : k })} className={`rounded-full px-5 py-1.5 text-[13px] ${mode === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
@@ -141,7 +141,7 @@ function Batang({ b, filter }: { b: Bagian; filter: string }) {
             <div className="space-y-3.5">
                 {b.data.rows.length === 0 && <div className="py-10 text-center text-[13px] text-[#8C8C8C]">Tidak ada data di periode ini.</div>}
                 {b.data.rows.map((r, n) => (
-                    <div key={r.nama} className="grid grid-cols-[minmax(0,180px)_1fr_100px] items-center gap-4">
+                    <div key={r.nama} className="grid grid-cols-[minmax(0,110px)_1fr_80px] sm:grid-cols-[minmax(0,180px)_1fr_100px] items-center gap-4">
                         <div className="min-w-0"><div className="truncate text-[14px]">{r.nama}</div><div className="text-[11px] text-[#8C8C8C]">{num(r.n)} treatment</div></div>
                         <div className="h-5 rounded-full bg-[#EEF0F6]"><div className={`h-full rounded-full ${n === 0 ? 'bg-pri' : 'bg-[#8FB0F5]'}`} style={{ width: `${Math.max(3, Math.round((nilai(r) / maks) * 100))}%` }} /></div>
                         <div className="text-right text-[14px] font-semibold">{mode === 'omzet' ? rpRingkas(r.omzet) : num(r.n)}</div>

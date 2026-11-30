@@ -27,13 +27,13 @@ export default function AturanKomisi({ rules, q, total, terapis, varian, produk 
     return (
         <AppLayout title="Aturan komisi" subtitle="Yang paling spesifik menang. Komisi dihitung dari nilai baris setelah diskon, voucher tidak mengurangi." back={{ href: '/komisi', label: 'Komisi' }}>
             <Head title="Aturan komisi" />
-            <div className={`grid items-start gap-5 ${can.komisiKelola ? 'grid-cols-[1fr_420px]' : ''}`}>
+            <div className={`grid items-start gap-5 ${can.komisiKelola ? 'grid-cols-1 lg:grid-cols-[1fr_420px]' : ''}`}>
                 <section className="rounded-3xl bg-white p-6">
-                    <div className="mb-4 flex items-center justify-between">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-[17px] font-semibold">Daftar aturan</h2>
                         <Cari initial={q} placeholder="Cari terapis atau item" />
                     </div>
-                    <table className="w-full border-separate border-spacing-0 text-[13px]">
+                    <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                         <thead><tr><Th className="w-14">No</Th><Th>Cakupan</Th><Th>Terapis</Th><Th>Item</Th><Th>Nilai</Th><Th>Prioritas</Th>{can.komisiKelola && <Th>Aksi</Th>}</tr></thead>
                         <tbody>
                             {rules.rows.length === 0 && <tr><td colSpan={kolom} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada aturan yang cocok.</td></tr>}
@@ -54,11 +54,11 @@ export default function AturanKomisi({ rules, q, total, terapis, varian, produk 
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                    </table></div>
                     <Pager total={rules.total} page={rules.page} per={rules.per} noun={`aturan (dari ${total})`} />
                     <div className="mt-5 border-t border-[#EEE] pt-4">
                         <div className="text-[13px] font-semibold">Urutan prioritas</div>
-                        <div className="mt-2 flex items-center gap-2">
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
                             {[3, 2, 1, 0].map((s, i) => <span key={s} className="flex items-center gap-2">{i > 0 && <span className="text-[#8C8C8C]">&rarr;</span>}<Badge tone={PRIORITAS[s][1]}>{i + 1} {PRIORITAS[s][0]}</Badge></span>)}
                         </div>
                     </div>

@@ -17,7 +17,7 @@ export const visit = (patch: Record<string, string | null>) => {
 // Tab filter dengan hitungan, mis. Semua 23 / CS 18. key null = tanpa filter.
 export function Tabs({ param, value, items }: { param: string; value: string | null; items: { key: string | null; label: string; n: number }[] }) {
     return (
-        <div className="flex rounded-2xl bg-[#F4F4F4] p-1">
+        <div className="flex rounded-2xl bg-[#F4F4F4] p-1 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap">
             {items.map((i) => (
                 <button key={i.label} onClick={() => visit({ [param]: i.key })} className={`rounded-xl px-5 py-2 text-[13px] ${value === i.key ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{i.label} {i.n}</button>
             ))}

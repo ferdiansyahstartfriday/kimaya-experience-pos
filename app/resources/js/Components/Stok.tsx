@@ -16,7 +16,7 @@ export function ProdukTabs({ cabang }: { cabang: number }) {
     const path = usePage().url.split('?')[0];
     const tabs = [['/produk', 'Daftar produk'], ['/produk/pergerakan', 'Pergerakan stok'], ...(can.opname ? [['/produk/opname', 'Opname']] : [])];
     return (
-        <div className="mb-5 inline-flex rounded-full bg-white p-1">
+        <div className="mb-5 inline-flex rounded-full bg-white p-1 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap">
             {tabs.map(([href, label]) => <Link key={href} href={`${href}?cabang=${cabang}`} className={`rounded-full px-6 py-2 text-[14px] ${path === href ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{label}</Link>)}
         </div>
     );
@@ -48,11 +48,11 @@ export function ProdukForm({ produk, units, onClose }: { produk: ProdukRow | nul
     return (
         <Modal title={produk ? 'Edit produk' : 'Produk baru'} sub="Produk jual tampil di kasir, bahan treatment dipotong lewat resep" onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
-                <div className="grid grid-cols-[180px_1fr] gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-4">
                     <Field label="SKU" error={errors.sku}><input className={inputCls} value={data.sku} onChange={(e) => setData('sku', e.target.value)} placeholder="KE-BS-COF200" /></Field>
                     <Field label="Nama produk" error={errors.name}><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Jenis">
                         <div className="grid grid-cols-2 rounded-xl bg-[#F4F4F4] p-1">
                             {([[true, 'Produk jual'], [false, 'Bahan treatment']] as const).map(([v, l]) => (
@@ -64,7 +64,7 @@ export function ProdukForm({ produk, units, onClose }: { produk: ProdukRow | nul
                         <select className={inputCls} value={data.unit} onChange={(e) => setData('unit', e.target.value)}>{units.map((u) => <option key={u}>{u}</option>)}</select>
                     </Field>
                 </div>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     {data.is_sellable ? <Field label="Harga jual" error={errors.price}>{rpInput('price')}</Field> : <div />}
                     <Field label={`Harga modal / ${data.unit}`} error={errors.cost}>{rpInput('cost')}</Field>
                     <Field label={`Minimum (${data.unit})`} error={errors.min_stock} hint="Kosong = tidak dipantau. Berlaku sama di semua cabang."><input type="number" min="0" className={inputCls} value={data.min_stock} onChange={(e) => setData('min_stock', e.target.value)} /></Field>

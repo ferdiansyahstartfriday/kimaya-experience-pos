@@ -28,7 +28,7 @@ export default function DiskonPage({ discounts, counts, filter, branches }: Prop
             action={can.pengaturanUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Tipe diskon baru</Btn>}
         >
             <Head title="Tipe diskon" />
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <Tabs param="status" value={filter.status} items={[{ key: null, label: 'Semua', n: counts.semua }, { key: 'aktif', label: 'Aktif', n: counts.aktif }, { key: 'nonaktif', label: 'Nonaktif', n: counts.nonaktif }]} />
                 <Cari initial={filter.q} placeholder="Cari nama diskon" />
             </div>
@@ -75,7 +75,7 @@ function DiskonForm({ diskon, branches, onClose }: { diskon: Diskon | null; bran
         <Modal title={diskon ? 'Edit tipe diskon' : 'Tipe diskon baru'} sub="Diskon siap pakai di kasir" onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
                 <Field label="Nama diskon" error={errors.name} hint="Contoh: Happy Hour Surabaya, Kompensasi, Diskon Staf"><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Jenis potongan">
                         <div className="grid grid-cols-2 rounded-xl bg-[#F4F4F4] p-1">
                             {([['percent', 'Persen'], ['nominal', 'Nominal']] as const).map(([v, l]) => (

@@ -48,7 +48,7 @@ export default function LayananPage({ services, service, variants, prices, mater
             action={can.pengaturanUbah && <Btn onClick={() => setLayanan('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Layanan baru</Btn>}
         >
             <Head title="Layanan & durasi" />
-            <div className="grid grid-cols-[264px_1fr] gap-5 border-t border-[#EEE] pt-5">
+            <div className="grid grid-cols-1 lg:grid-cols-[264px_1fr] gap-5 border-t border-[#EEE] pt-5">
                 <div className="min-w-0">
                     <Cari initial={filter.q} placeholder="Cari layanan" />
                     <div className="mt-3 space-y-1">
@@ -186,7 +186,7 @@ function VarianForm({ serviceId, varian, harga, branches, onClose }: { serviceId
     return (
         <Modal title={varian ? 'Edit durasi' : 'Durasi baru'} sub="Yang dijual, dijadwalkan, dan dihitung di kasir" onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Durasi (menit)" error={errors.duration_min}><input type="number" min="5" className={inputCls} value={data.duration_min} onChange={(e) => setData('duration_min', e.target.value)} /></Field>
                     <Field label="Harga dasar" error={errors.base_price}>
                         <InputRp value={data.base_price} onChange={(d) => setData('base_price', d)} />
@@ -198,7 +198,7 @@ function VarianForm({ serviceId, varian, harga, branches, onClose }: { serviceId
                     <p className="text-[11px] text-[#8C8C8C]">Kosongkan harga = ikut harga dasar. Matikan Tersedia bila durasi ini tidak dijual di cabang itu.</p>
                     <div className="mt-2 max-h-56 space-y-2 overflow-y-auto rounded-xl border border-[#E4E4E4] p-3">
                         {data.prices.map((p, i) => (
-                            <div key={p.branch_id} className="grid grid-cols-[1fr_130px_110px] items-center gap-3">
+                            <div key={p.branch_id} className="grid grid-cols-[1fr_110px_96px] sm:grid-cols-[1fr_130px_110px] items-center gap-3">
                                 <span className={`text-[13px] ${p.is_available ? '' : 'text-[#8C8C8C]'}`}>{shortName(branches[i].name)}</span>
                                 <InputRp prefix={false} placeholder="harga dasar" disabled={!p.is_available} className="h-9 w-full rounded-lg border border-[#E4E4E4] px-3 text-[13px] outline-none focus:border-pri disabled:bg-[#F7F7F7]" value={p.price} onChange={(d) => ubah(i, { price: d })} />
                                 <span className="flex items-center gap-2 text-[12px]"><Toggle on={p.is_available} onChange={(v) => ubah(i, { is_available: v })} />{p.is_available ? 'Tersedia' : 'Mati'}</span>

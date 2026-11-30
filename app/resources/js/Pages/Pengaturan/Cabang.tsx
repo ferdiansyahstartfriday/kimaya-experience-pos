@@ -113,7 +113,7 @@ function CabangForm({ branch, methods, onClose }: { branch: Branch | null; metho
                 </div>
 
                 <h3 className="col-span-2 mt-2 border-t border-[#EEE] pt-4 text-[15px] font-semibold">Metode bayar aktif di cabang ini</h3>
-                <div className="col-span-2 grid grid-cols-4 gap-x-4 gap-y-2">
+                <div className="col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2">
                     {methods.map((m) => (
                         <label key={m.id} className="flex items-center gap-2 text-[13px]">
                             <input type="checkbox" className="size-4 accent-[#2563EB]" checked={data.method_ids.includes(m.id)}

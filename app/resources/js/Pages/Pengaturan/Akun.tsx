@@ -28,7 +28,7 @@ export default function AkunPage({ users, counts, filter, branches }: Props) {
             action={<Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Akun baru</Btn>}
         >
             <Head title="Akun staf" />
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <Tabs param="role" value={filter.role} items={[{ key: null, label: 'Semua', n: counts.semua }, { key: 'cs', label: 'CS', n: counts.cs }, { key: 'admin', label: 'Admin', n: counts.admin }, { key: 'owner', label: 'Owner', n: counts.owner }]} />
                 <div className="flex items-center gap-3">
                     <select className={`${inputCls} !w-[200px] shrink-0 !rounded-full`} value={filter.cabang ?? ''} onChange={(e) => visit({ cabang: e.target.value || null })}>

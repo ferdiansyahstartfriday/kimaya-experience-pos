@@ -12,7 +12,7 @@ export default function Belum({ carts, cabang, branches }: { carts: Paged<Cart>;
         <TokoLayout tools={<CabangFilter branches={branches} value={cabang} />} sub="Pembeli yang sudah mengisi nama dan HP tapi belum membuat pesanan. Hubungi lewat WhatsApp bila perlu.">
             <Head title="Belum selesai" />
             <section className="rounded-3xl bg-white p-6">
-                <table className="w-full border-separate border-spacing-0 text-[13px]">
+                <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                     <thead><tr><Th className="w-12">No</Th><Th>Pembeli</Th>{branches.length > 0 && <Th>Cabang</Th>}<Th>Isi keranjang</Th><Th>Total</Th><Th>Terakhir aktif</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
                     <tbody>
                         {carts.rows.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-[#8C8C8C]">Tidak ada yang tertinggal.</td></tr>}
@@ -37,7 +37,7 @@ export default function Belum({ carts, cabang, branches }: { carts: Paged<Cart>;
                             );
                         })}
                     </tbody>
-                </table>
+                </table></div>
                 <Pager total={carts.total} page={carts.page} per={carts.per} noun="keranjang" />
             </section>
         </TokoLayout>

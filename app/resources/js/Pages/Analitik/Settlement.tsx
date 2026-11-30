@@ -27,7 +27,7 @@ export default function Settlement({ branches, cabang, tgl, rekap, belum, sudah,
             action={<CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => visit({ cabang: v, tgl: null })} />}
         >
             <Head title="Settlement" />
-            <div className="grid grid-cols-[290px_1fr] items-start gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-[290px_1fr] items-start gap-5">
                 <aside className="rounded-3xl bg-white p-5">
                     <div className="flex items-center justify-between"><h2 className="text-[16px] font-semibold">Belum di-settle</h2><span className="rounded-full bg-[#FDE8E6] px-3 py-0.5 text-[12px] font-semibold text-[#E5483B]">{belum.length}</span></div>
                     <div className="mt-3 space-y-2">
@@ -122,13 +122,13 @@ function Form({ tgl, rekap, simpan, moota, errors }: { tgl: string; rekap: Rekap
                                 </tr>
                                 {terbuka && (
                                     <tr><td colSpan={kolom} className="bg-[#F7F9FF] p-0">
-                                        <table className="w-full text-[12px]">
+                                        <div className="overflow-x-auto"><table className="w-full text-[12px]">
                                             <thead><tr className="bg-[#EEF3FF] text-left font-semibold text-[#3B5BA9]"><th className="py-2 pl-[88px]">Jam</th><th>No. faktur</th><th>Referensi</th><th className="pr-6 text-right">Jumlah</th></tr></thead>
                                             <tbody>
                                                 {trx.length === 0 && <tr><td colSpan={4} className="py-3 pl-[88px] text-[#8C8C8C]">Tidak ada transaksi.</td></tr>}
                                                 {trx.map((t, k) => <tr key={k} className={k % 2 ? 'bg-[#FAFBFF]' : ''}><td className="py-1.5 pl-[88px]">{t.jam}</td><td>{t.faktur}</td><td className="text-[#8C8C8C]">{t.ref ?? '-'}</td><td className="pr-6 text-right font-medium">{rp(t.jumlah)}</td></tr>)}
                                             </tbody>
-                                        </table>
+                                        </table></div>
                                     </td></tr>
                                 )}
                             </Fragment>
@@ -148,7 +148,7 @@ function Form({ tgl, rekap, simpan, moota, errors }: { tgl: string; rekap: Rekap
             </table>
             </div>
 
-            <div className="mt-4 grid grid-cols-[1fr_340px] items-start gap-4">
+            <div className="mt-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] items-start gap-4">
                 <div className="rounded-2xl bg-[#F7F7F7] p-4 text-[13px]">
                     <b className="text-[14px]">Ringkasan penjualan</b>
                     {ringkas.map(([l, v]) => (

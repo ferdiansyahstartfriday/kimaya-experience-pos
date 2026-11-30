@@ -16,7 +16,7 @@ export default function ProdukToko({ products, q, cabang, branches }: { products
         </>}>
             <Head title="Produk Toko Online" />
             <section className="rounded-3xl bg-white p-6">
-                <table className="w-full border-separate border-spacing-0 text-[13px]">
+                <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                     <thead><tr><Th className="w-12">No</Th><Th>Produk</Th>{branches.length > 0 && <Th>Cabang</Th>}<Th>Kategori</Th><Th>Varian</Th><Th>Harga mulai</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
                     <tbody>
                         {products.rows.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada produk. Tambahkan produk pertama.</td></tr>}
@@ -33,7 +33,7 @@ export default function ProdukToko({ products, q, cabang, branches }: { products
                             </tr>
                         ))}
                     </tbody>
-                </table>
+                </table></div>
                 <Pager total={products.total} page={products.page} per={products.per} noun="produk" />
             </section>
         </TokoLayout>

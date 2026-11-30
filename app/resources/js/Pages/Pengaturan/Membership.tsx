@@ -62,7 +62,7 @@ export default function Membership({ services, selected, membership, poin }: Pro
         <PengaturanLayout title="Membership & poin" sub="Aturan member dan poin yang berlaku di semua cabang">
             <Head title="Membership & poin" />
             <form onSubmit={(e) => { e.preventDefault(); put('/pengaturan/membership', { preserveScroll: true }); }}>
-                <div className="grid grid-cols-2 gap-8">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                     {/* ---- Magic Card */}
                     <div>
                         <h3 className="text-[17px] font-semibold">Magic Card</h3>

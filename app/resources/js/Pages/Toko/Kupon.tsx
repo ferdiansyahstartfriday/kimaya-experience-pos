@@ -14,7 +14,7 @@ export default function KuponPage({ coupons }: { coupons: Paged<Kupon> }) {
         <TokoLayout tools={<Btn onClick={() => setForm('baru')} className="!h-11 shrink-0 !px-6">Tambah kupon</Btn>}>
             <Head title="Kupon Toko Online" />
             <section className="rounded-3xl bg-white p-6">
-                <table className="w-full border-separate border-spacing-0 text-[13px]">
+                <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                     <thead><tr><Th className="w-12">No</Th><Th>Kode</Th><Th>Potongan</Th><Th>Min. belanja</Th><Th>Dipakai</Th><Th>Berlaku sampai</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
                     <tbody>
                         {coupons.rows.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada kupon.</td></tr>}
@@ -31,7 +31,7 @@ export default function KuponPage({ coupons }: { coupons: Paged<Kupon> }) {
                             </tr>
                         ))}
                     </tbody>
-                </table>
+                </table></div>
                 <Pager total={coupons.total} page={coupons.page} per={coupons.per} noun="kupon" />
             </section>
             {form && <KuponForm kupon={form === 'baru' ? null : form} onClose={() => setForm(null)} />}

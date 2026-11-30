@@ -22,7 +22,7 @@ export default function Template({ templates, filter, stats, aktif }: Props) {
     return (
         <VoucherLayout sub="Template voucher, kode terbit, dan cek kode" action={can.voucherKelola && <><TerbitGratis aktif={aktif} /><Link href="/voucher/template/baru" className="grid h-12 place-items-center rounded-full bg-pri px-7 text-[14px] font-semibold text-white">+ Template baru</Link></>}>
             <Head title="Voucher" />
-            <div className="grid grid-cols-4 gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                 <Kpi label="Template aktif" value={num(stats.aktif)} sub={`dari ${stats.semua} template`} tint="bg-pri">T</Kpi>
                 <Kpi label="Kode aktif" value={num(stats.kodeAktif)} sub="belum dipakai, belum kedaluwarsa" tint="bg-[#2EAE74]">K</Kpi>
                 <Kpi label="Terpakai bulan ini" value={num(stats.pakaiBulan)} sub={`${rpRingkas(stats.potonganBulan)} potongan`} tint="bg-[#F5B731]">P</Kpi>
@@ -30,9 +30,9 @@ export default function Template({ templates, filter, stats, aktif }: Props) {
             </div>
 
             <section className="mt-5 rounded-3xl bg-white p-6">
-                <div className="mb-4 flex items-center justify-between">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-[17px] font-semibold">Template voucher</h2>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                         <Cari initial={filter.q} placeholder="Cari nama voucher" />
                         <select value={filter.tipe ?? ''} onChange={(e) => visit({ tipe: e.target.value || null })} className={sel}><option value="">Semua tipe</option>{(Object.keys(TIPE) as Tipe[]).map((t) => <option key={t} value={t}>{TIPE[t][0]}</option>)}</select>
                     </div>

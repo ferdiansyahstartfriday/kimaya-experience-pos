@@ -19,7 +19,7 @@ export default function CabangScope({ scope, ids, branches, error, onScope, onId
                 </div>
             </Field>
             {scope === 'some' && (
-                <div className="mt-3 grid max-h-44 grid-cols-3 gap-2 overflow-y-auto rounded-xl border border-[#E4E4E4] p-3">
+                <div className="mt-3 grid max-h-44 grid-cols-2 sm:grid-cols-3 gap-2 overflow-y-auto rounded-xl border border-[#E4E4E4] p-3">
                     {branches.map((b) => (
                         <label key={b.id} className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="size-4 accent-[#2563EB]" checked={ids.includes(b.id)} onChange={() => toggle(b.id)} />{shortName(b.name)}</label>
                     ))}

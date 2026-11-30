@@ -178,20 +178,20 @@ export default function Kasir(props: Props) {
             subtitle={`${cabang?.name ?? 'Pilih cabang'} · ${hariIni()}`}
             action={branches.length > 0 && cabang && <select value={cabang.id} onChange={(e) => router.post('/kasir/cabang', { branch_id: Number(e.target.value) }, { onSuccess: () => window.location.reload() })} className="h-12 rounded-full bg-white px-5 text-[14px] outline-none">{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
         >
-            <div className="grid grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
                 {/* ---------- katalog */}
                 <div>
-                    <div className="flex items-center gap-3">
-                        <div className="flex rounded-full bg-white p-1">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex max-w-full overflow-x-auto rounded-full bg-white p-1">
                             {([['layanan', 'Layanan'], ['produk', 'Produk'], ['voucher', 'Voucher'], ['magic', 'Magic Card']] as const).map(([k, t]) => (
-                                <button key={k} onClick={() => setTab(k)} className={`h-10 rounded-full px-5 text-[14px] ${tab === k ? 'bg-pri font-semibold text-white' : 'text-[#2B2B2B]'}`}>{t}</button>
+                                <button key={k} onClick={() => setTab(k)} className={`h-10 shrink-0 whitespace-nowrap rounded-full px-4 text-[14px] sm:px-5 ${tab === k ? 'bg-pri font-semibold text-white' : 'text-[#2B2B2B]'}`}>{t}</button>
                             ))}
                         </div>
                         {tab === 'layanan' && <select value={kat} onChange={(e) => setKat(e.target.value)} className="h-12 rounded-full bg-white px-5 text-[14px] outline-none"><option value="">Semua kategori</option>{kategori.map((k) => <option key={k}>{k}</option>)}</select>}
                         {tab !== 'magic' && tab !== 'voucher' && <label className="flex h-12 flex-1 items-center gap-2 rounded-full bg-white px-5"><Icon name="search" className="size-5 text-[#8C8C8C]" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari..." className="w-full bg-transparent text-[14px] outline-none" /></label>}
                     </div>
 
-                    <div className="mt-4 grid grid-cols-3 gap-4">
+                    <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
                         {tab === 'layanan' && layanan.filter((s) => (!kat || s.kategori === kat) && cocok(s.name)).map((s) => (
                             <button key={s.id} onClick={() => klikLayanan(s)} className={card}>
                                 <div className="text-[17px] font-semibold">{s.name}</div>
@@ -215,9 +215,9 @@ export default function Kasir(props: Props) {
                                 <div className="mt-2 text-[15px] font-bold">{rp(v.price)}</div>
                             </button>
                         ))}
-                        {tab === 'voucher' && !voucher.length && <div className="col-span-3 grid h-40 place-items-center text-[13px] text-[#8C8C8C]">Belum ada voucher yang dijual di cabang ini.</div>}
+                        {tab === 'voucher' && !voucher.length && <div className="col-span-full grid h-40 place-items-center text-[13px] text-[#8C8C8C]">Belum ada voucher yang dijual di cabang ini.</div>}
                         {tab === 'magic' && (
-                            <div className={`${card} col-span-2 hover:ring-0`}>
+                            <div className={`${card} col-span-full sm:col-span-2 hover:ring-0`}>
                                 <div className="text-[17px] font-semibold">Magic Card</div>
                                 <div className="mt-1 text-[13px] text-[#5F5F5F]">Diskon member {member.percent}% untuk layanan pilihan, kumpulkan poin, dan treatment gratis di bulan ulang tahun.</div>
                                 <div className="mt-4 flex items-center justify-between">
@@ -231,7 +231,7 @@ export default function Kasir(props: Props) {
                 </div>
 
                 {/* ---------- keranjang */}
-                <aside className="sticky top-8 flex h-[calc(100vh-8rem)] flex-col rounded-3xl bg-white p-4">
+                <aside className="flex flex-col rounded-3xl bg-white p-4 lg:sticky lg:top-8 lg:h-[calc(100vh-8rem)]">
                     {/* satu area gulir (customer, keranjang, total, pembayaran); tombol aksi tetap di bawah */}
                     <div className="min-h-0 flex-1 overflow-auto">
                     {cust ? (

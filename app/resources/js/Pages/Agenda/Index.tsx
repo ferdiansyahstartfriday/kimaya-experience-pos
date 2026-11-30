@@ -63,7 +63,7 @@ export default function AgendaIndex(props: Props) {
             )}
         >
             <Head title="Agenda" />
-            <div className="grid grid-cols-[1fr_340px] items-start gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] items-start gap-5">
                 <section className="min-w-0 overflow-x-auto rounded-3xl bg-white p-4">
                     {terapis.length === 0 ? <p className="py-16 text-center text-[#8C8C8C]">Belum ada terapis aktif di cabang ini.</p> : (
                         <div style={{ display: 'grid', gridTemplateColumns: kolom }}>
@@ -134,7 +134,7 @@ export default function AgendaIndex(props: Props) {
                         {besok.rows.map((a) => <Pengingat key={a.id} a={a} bisa={can.agendaUbah} />)}
                     </Kartu>
 
-                    <div className="grid grid-cols-3 gap-x-3 gap-y-2 rounded-3xl bg-white p-5 text-[13px]">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 rounded-3xl bg-white p-5 text-[13px]">
                         {(['booked', 'arrived', 'in_progress', 'done', 'cancelled'] as const).map((s) => (
                             <span key={s} className="flex items-center gap-2"><i className="h-4 w-1 rounded-full" style={{ background: ST[s].bar }} />{ST[s].label}</span>
                         ))}

@@ -20,9 +20,9 @@ export default function Pergerakan({ movements, branches, cabang, filter }: Prop
             <Head title="Pergerakan stok" />
             <ProdukTabs cabang={cabang} />
             <section className="rounded-3xl bg-white p-6">
-                <div className="mb-4 flex items-center justify-between">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-[17px] font-semibold">Pergerakan stok</h2>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                         <Cari initial={filter.q} placeholder="Cari nama atau SKU" />
                         <select value={filter.jenis ?? ''} onChange={(e) => visit({ jenis: e.target.value || null })} className="h-10 rounded-full bg-[#F4F4F4] px-4 text-[13px] font-medium outline-none">
                             <option value="">Semua jenis</option>

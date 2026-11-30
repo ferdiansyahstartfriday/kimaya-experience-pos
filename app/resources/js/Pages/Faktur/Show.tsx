@@ -100,10 +100,10 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
         >
             <style>{`@media print { body * { visibility: hidden; } #struk, #struk * { visibility: visible; } #struk { display: block !important; position: absolute; left: 0; top: 0; width: 80mm; } @page { size: 80mm auto; margin: 4mm; } #struk { width: 72mm; } }`}</style>
 
-            <div className="grid grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
                 <section className="rounded-3xl bg-white p-6">
                     <h2 className="text-[18px] font-semibold">Item</h2>
-                    <table className="mt-4 w-full overflow-hidden rounded-t-2xl text-[13px]">
+                    <div className="overflow-x-auto"><table className="mt-4 w-full overflow-hidden rounded-t-2xl text-[13px]">
                         <thead><tr className="bg-pri text-left text-white"><Th className="w-12">No</Th><Th>Item</Th><Th>Terapis</Th><Th>Qty</Th><Th>Harga</Th><Th>Diskon</Th><Th className="text-right">Subtotal</Th></tr></thead>
                         <tbody>
                             {items.map((i, n) => (
@@ -118,10 +118,10 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                    </table></div>
                     <div className="mt-3 text-[12px] text-[#8C8C8C]">Menampilkan 1-{items.length} dari {items.length} item</div>
 
-                    <div className="mt-6 grid grid-cols-2 gap-6">
+                    <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
                         <div>
                             <div className="text-[14px] font-semibold">Catatan</div>
                             <div className="mt-2 min-h-[72px] rounded-2xl bg-[#F7F7F7] px-4 py-3 text-[13px] text-[#5F5F5F]">{sale.note ?? '-'}</div>

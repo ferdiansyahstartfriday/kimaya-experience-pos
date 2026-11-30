@@ -23,10 +23,10 @@ export default function Kode({ codes, filter, counts, terbit, aktif }: Props) {
         <VoucherLayout sub="Semua kode yang sudah terbit, dari penjualan di kasir maupun gratis dari Admin" action={can.voucherKelola && <TerbitGratis aktif={aktif} />}>
             <Head title="Kode voucher" />
             <section className="rounded-3xl bg-white p-6">
-                <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <Tabs param="status" value={filter.status} items={[{ key: null, label: 'Semua', n: counts.semua }, { key: 'active', label: 'Aktif', n: counts.active }, { key: 'used', label: 'Terpakai', n: counts.used }, { key: 'expired', label: 'Kedaluwarsa', n: counts.expired }, { key: 'cancelled', label: 'Dibatalkan', n: counts.cancelled }]} />
-                    <div className="flex items-center gap-3">
-                        <Cari initial={filter.q} placeholder="Cari kode, pembeli, atau no HP" className="w-[280px]" />
+                    <div className="flex flex-wrap items-center gap-3">
+                        <Cari initial={filter.q} placeholder="Cari kode, pembeli, atau no HP" className="w-full sm:w-[280px]" />
                         <select value={filter.asal ?? ''} onChange={(e) => visit({ asal: e.target.value || null })} className="h-10 rounded-full bg-[#F4F4F4] px-4 text-[13px] font-medium outline-none"><option value="">Semua asal</option><option value="sold">Dijual</option><option value="free">Gratis</option></select>
                     </div>
                 </div>

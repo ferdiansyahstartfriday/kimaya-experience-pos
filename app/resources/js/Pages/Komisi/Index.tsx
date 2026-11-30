@@ -37,22 +37,22 @@ export default function Komisi({ branches, cabang, dari, sampai, kpi, terapis, m
             }
         >
             <Head title="Komisi" />
-            <div className="mb-5 inline-flex rounded-full bg-white p-1">
+            <div className="mb-5 inline-flex rounded-full bg-white p-1 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap">
                 <span className="rounded-full bg-pri px-6 py-2 text-[14px] font-semibold text-white">Laporan</span>
                 <Link href="/komisi/aturan" className="rounded-full px-6 py-2 text-[14px] font-medium text-[#5F5F5F]">Aturan komisi</Link>
             </div>
 
-            <div className="grid grid-cols-4 gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                 <Kpi label="Total komisi" value={rp(kpi.komisi)} sub="faktur selesai, tanpa void" tint="bg-pri">%</Kpi>
                 <Kpi label="Omzet berkomisi" value={rpRingkas(kpi.omzet)} sub="nilai baris setelah diskon" tint="bg-[#2EAE74]">Rp</Kpi>
                 <Kpi label="Treatment dikerjakan" value={num(kpi.treatment)} sub="jumlah layanan" tint="bg-[#F5B731]">T</Kpi>
                 <Kpi label="Terapis aktif" value={num(kpi.aktif)} sub="di cabang ini" tint="bg-[#E5483B]">A</Kpi>
             </div>
 
-            <div className="mt-5 grid grid-cols-[1fr_400px] items-start gap-5">
+            <div className="mt-5 grid grid-cols-1 lg:grid-cols-[1fr_400px] items-start gap-5">
                 <section className="rounded-3xl bg-white p-6">
                     <h2 className="mb-4 text-[17px] font-semibold">Komisi per terapis</h2>
-                    <table className="w-full border-separate border-spacing-0 text-[13px]">
+                    <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                         <thead><tr><Th className="w-14">No</Th><Th>Terapis</Th><Th>Treatment</Th><Th>Omzet</Th><Th className="w-[220px]">Komisi</Th></tr></thead>
                         <tbody>
                             {terapis.rows.length === 0 && <tr><td colSpan={5} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada terapis di cabang ini.</td></tr>}
@@ -69,7 +69,7 @@ export default function Komisi({ branches, cabang, dari, sampai, kpi, terapis, m
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                    </table></div>
                     <Pager total={terapis.total} page={terapis.page} per={terapis.per} noun="terapis" />
                 </section>
 

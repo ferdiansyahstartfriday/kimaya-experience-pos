@@ -48,7 +48,7 @@ export default function ProdukIndex({ products, stats, branches, cabang, filter,
         >
             <Head title="Produk" />
             <ProdukTabs cabang={cabang} />
-            <div className="grid grid-cols-4 gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                 <Kpi label="Total produk" value={num(stats.total)} sub={`${stats.jual} jual · ${stats.bahan} bahan treatment`} tint="bg-pri">P</Kpi>
                 <Kpi label="Stok menipis" value={num(stats.menipis)} sub="di bawah batas minimum" tint="bg-[#F5B731]">!</Kpi>
                 <Kpi label="Habis / minus" value={num(stats.habis)} sub="perlu restock segera" tint="bg-[#E5483B]">&times;</Kpi>
@@ -56,9 +56,9 @@ export default function ProdukIndex({ products, stats, branches, cabang, filter,
             </div>
 
             <section className="mt-5 rounded-3xl bg-white p-6">
-                <div className="mb-4 flex items-center justify-between">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-[17px] font-semibold">Daftar produk</h2>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                         <Cari initial={filter.q} placeholder="Cari nama atau SKU" />
                         <select value={filter.jenis ?? ''} onChange={(e) => visit({ jenis: e.target.value || null })} className={sel}><option value="">Semua jenis</option><option value="jual">Jual</option><option value="bahan">Bahan</option></select>
                         <select value={filter.status ?? ''} onChange={(e) => visit({ status: e.target.value || null })} className={sel}><option value="">Semua status</option>{(Object.keys(STATUS) as StatusStok[]).map((s) => <option key={s} value={s}>{STATUS[s][0]}</option>)}</select>

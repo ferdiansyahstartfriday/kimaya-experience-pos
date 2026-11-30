@@ -30,7 +30,7 @@ export default function Cek({ kode, detail: d, galat, terakhir }: Props) {
     return (
         <VoucherLayout sub="Cek status kode tanpa membuka kasir">
             <Head title="Cek voucher" />
-            <div className="grid grid-cols-[380px_minmax(0,1fr)] items-start gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] items-start gap-5">
                 <section className="rounded-3xl bg-white p-6">
                     <h2 className="text-[17px] font-semibold">Kode voucher</h2>
                     <p className="text-[12px] text-[#8C8C8C]">Ketik kode atau scan QR (scanner USB / kamera)</p>
@@ -70,7 +70,7 @@ export default function Cek({ kode, detail: d, galat, terakhir }: Props) {
                                 </div>
                                 <Qr value={d.code} size={88} />
                             </div>
-                            <div className="mt-5 grid grid-cols-2 gap-x-8 gap-y-4">
+                            <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
                                 <Info label="Tipe & nilai">{d.nilai}</Info>
                                 <Info label="Treatment berlaku">{d.layanan}</Info>
                                 <Info label="Cabang berlaku">{d.cabang}</Info>
@@ -83,7 +83,7 @@ export default function Cek({ kode, detail: d, galat, terakhir }: Props) {
                             {d.dibatalkan && <p className="mt-4 rounded-xl bg-[#FDE8E6] p-3 text-[13px] text-[#E5483B]">Dibatalkan {d.dibatalkan.at}{d.dibatalkan.alasan && `: ${d.dibatalkan.alasan}`}</p>}
 
                             <h3 className="mt-6 text-[15px] font-semibold">Pemakaian</h3>
-                            <table className="mt-2 w-full border-separate border-spacing-0 text-[13px]">
+                            <div className="overflow-x-auto"><table className="mt-2 w-full border-separate border-spacing-0 text-[13px]">
                                 <thead><tr><Th>No</Th><Th>Tanggal</Th><Th>Cabang</Th><Th>Invoice</Th><Th>Customer</Th><Th>Potongan</Th></tr></thead>
                                 <tbody>
                                     {d.pakai.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-[#8C8C8C]">Belum pernah dipakai.</td></tr>}
@@ -98,7 +98,7 @@ export default function Cek({ kode, detail: d, galat, terakhir }: Props) {
                                         </tr>
                                     ))}
                                 </tbody>
-                            </table>
+                            </table></div>
 
                             <div className="mt-5 flex items-center justify-between gap-6 border-t border-[#EEE] pt-4">
                                 <p className="text-[12px] text-[#8C8C8C]">Kode yang sudah dipakai tidak bisa dibatalkan. Bila faktur pemakaian di-void, kode kembali aktif.</p>

@@ -14,7 +14,7 @@ export function AnalitikLayout({ sub, action, children }: { sub: ReactNode; acti
 
     return (
         <AppLayout title="Analitik" subtitle={sub} action={action}>
-            <div className="mb-5 inline-flex rounded-full bg-white p-1">
+            <div className="mb-5 inline-flex rounded-full bg-white p-1 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap">
                 {tabs.map(([href, label]) => {
                     const on = href === '/analitik' ? !path.startsWith('/analitik/settlement') : path.startsWith(href);
                     return <Link key={href} href={href} className={`rounded-full px-8 py-2 text-[14px] ${on ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{label}</Link>;

@@ -30,12 +30,12 @@ export function TokoLayout({ sub, action, tools, children }: { sub?: ReactNode; 
     return (
         <AppLayout title="Toko Online" subtitle={sub ?? 'Kelola etalase dan lihat pesanan masuk. Laporan dan settlement ada di Analitik.'} action={action}>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex rounded-full bg-white p-1">
+                <div className="inline-flex rounded-full bg-white p-1 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap">
                     {TABS.filter(([href]) => admin || !TABS_ADMIN.includes(href)).map(([href, label]) => (
                         <Link key={href} href={href} className={`rounded-full px-6 py-2 text-[14px] ${path.startsWith(href) ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{label}</Link>
                     ))}
                 </div>
-                {tools && <div className="flex flex-1 items-center justify-end gap-2">{tools}</div>}
+                {tools && <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">{tools}</div>}
             </div>
             {children}
         </AppLayout>

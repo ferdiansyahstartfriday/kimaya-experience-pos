@@ -22,7 +22,7 @@ export function VoucherLayout({ sub, action, children }: { sub: string; action?:
 
     return (
         <AppLayout title="Voucher" subtitle={sub} action={action}>
-            <div className="mb-5 inline-flex rounded-full bg-white p-1">
+            <div className="mb-5 inline-flex rounded-full bg-white p-1 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap">
                 {tabs.map(([href, label]) => <Link key={href} href={href} className={`rounded-full px-6 py-2 text-[14px] ${path === href ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{label}</Link>)}
             </div>
             {children}

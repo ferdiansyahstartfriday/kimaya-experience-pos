@@ -29,7 +29,7 @@ export default function ProdukForm({ p, variants, templates: semuaTemplate, bran
     return (
         <TokoLayout sub={p ? `Edit ${p.name}` : 'Produk baru'}>
             <Head title="Produk Toko Online" />
-            <form onSubmit={(e) => { e.preventDefault(); f.post(p ? `/toko/produk/${p.id}` : '/toko/produk', { forceFormData: true, preserveScroll: true }); }} className="grid grid-cols-[minmax(0,1fr)_340px] items-start gap-5">
+            <form onSubmit={(e) => { e.preventDefault(); f.post(p ? `/toko/produk/${p.id}` : '/toko/produk', { forceFormData: true, preserveScroll: true }); }} className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] items-start gap-5">
                 <section className="rounded-3xl bg-white p-6">
                     <h2 className="text-[16px] font-semibold">Varian</h2>
                     <p className="text-[12px] text-[#8C8C8C]">Tiap varian punya harga sendiri. Tidak ada pilihan tanpa harga. Stok kosong = tanpa batas.</p>
@@ -53,7 +53,7 @@ export default function ProdukForm({ p, variants, templates: semuaTemplate, bran
                                             </Field>
                                         ) : <div className="self-end pb-3 text-[12px] text-[#8C8C8C]">Magic Card online diaktifkan staf setelah pembayaran masuk. Berlaku seumur hidup.</div>}
                                     </div>
-                                    <div className="mt-3 grid grid-cols-4 gap-3">
+                                    <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
                                         <Field label="Durasi (menit)" error={err(`variants.${i}.duration_min`)}><input className={inputCls} inputMode="numeric" disabled={v.kind === 'membership'} value={v.duration_min ?? ''} onChange={(e) => ubah(i, { duration_min: num(e.target.value.replace(/\D/g, '')) })} /></Field>
                                         <Field label="Harga (Rp)" error={err(`variants.${i}.price`)}><InputRp prefix={false} value={v.price} onChange={(d) => ubah(i, { price: d === '' ? '' : Number(d) })} /></Field>
                                         <Field label="Harga coret (Rp)"><InputRp prefix={false} value={v.normal_price} onChange={(d) => ubah(i, { normal_price: num(d) })} /></Field>

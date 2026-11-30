@@ -114,7 +114,7 @@ function TerapisForm({ terapis, branches, cabang, today, onClose }: { terapis: T
     return (
         <Modal title={terapis ? 'Edit terapis' : 'Terapis baru'} sub={terapis ? `${terapis.name} · ${branches.find((b) => b.id === terapis.branch_id)?.name ?? ''}` : 'Jam kerja dan libur bisa diubah kapan saja'} onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Nama" error={errors.name}><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                     <Field label="No HP" error={errors.phone}><input className={inputCls} value={data.phone} onChange={(e) => setData('phone', e.target.value)} /></Field>
                     <Field label="Cabang" error={errors.branch_id}>
@@ -154,7 +154,7 @@ function TerapisForm({ terapis, branches, cabang, today, onClose }: { terapis: T
                         <button type="button" onClick={() => setBaru(baru ? null : { date: '', kind: 'cuti', reason: '' })} className="rounded-full bg-pri-tint px-4 py-1.5 text-[12px] font-semibold text-pri">+ Tambah</button>
                     </div>
                     {baru && (
-                        <div className="mb-2 grid grid-cols-[150px_100px_1fr_auto] gap-2">
+                        <div className="mb-2 grid grid-cols-2 sm:grid-cols-[150px_100px_1fr_auto] gap-2">
                             <input type="date" min={today} className="h-9 rounded-lg border border-[#E4E4E4] px-2 text-[13px]" value={baru.date} onChange={(e) => setBaru({ ...baru, date: e.target.value })} />
                             <select className="h-9 rounded-lg border border-[#E4E4E4] px-2 text-[13px]" value={baru.kind} onChange={(e) => setBaru({ ...baru, kind: e.target.value as 'libur' | 'cuti' })}><option value="cuti">Cuti</option><option value="libur">Libur</option></select>
                             <input placeholder="Alasan (opsional)" className="h-9 rounded-lg border border-[#E4E4E4] px-3 text-[13px]" value={baru.reason} onChange={(e) => setBaru({ ...baru, reason: e.target.value })} />

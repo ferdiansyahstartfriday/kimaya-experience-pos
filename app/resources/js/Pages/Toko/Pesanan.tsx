@@ -64,7 +64,7 @@ export default function Pesanan({ orders, status, q, cabang, branches, counts, c
                 <section className="mt-5 rounded-3xl bg-white p-6">
                     <h2 className="text-[16px] font-semibold">Uang masuk belum cocok dengan pesanan</h2>
                     <p className="text-[12px] text-[#8C8C8C]">Dari Moota. Bila pembeli transfer dengan nominal salah, cocokkan lewat Lunas manual di detail pesanan. Bila bukan pembayaran toko, abaikan.</p>
-                    <table className="mt-3 w-full border-separate border-spacing-0 text-[13px]">
+                    <div className="overflow-x-auto"><table className="mt-3 w-full border-separate border-spacing-0 text-[13px]">
                         <thead><tr><Th>Waktu</Th><Th>Jumlah</Th><Th>Keterangan bank</Th><Th>Aksi</Th></tr></thead>
                         <tbody>
                             {mutasi.map((m, i) => (
@@ -76,7 +76,7 @@ export default function Pesanan({ orders, status, q, cabang, branches, counts, c
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                    </table></div>
                 </section>
             )}
         </TokoLayout>

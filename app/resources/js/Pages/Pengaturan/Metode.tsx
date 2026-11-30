@@ -63,7 +63,7 @@ function MetodeForm({ metode, branches, onClose }: { metode: Metode | null; bran
     return (
         <Modal title={metode ? 'Edit metode bayar' : 'Metode baru'} sub={metode ? `Tipe ${TIPE[metode.type][0]} tidak bisa diubah` : 'Dicatat manual, tanpa integrasi mesin'} onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Nama" error={errors.name} hint="Contoh: EDC BCA, Transfer BCA"><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                     <Field label="Tipe" error={errors.type}>
                         {metode

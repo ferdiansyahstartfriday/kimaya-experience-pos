@@ -29,13 +29,13 @@ export default function Opname({ products, branches, cabang }: Props) {
             <Head title="Opname stok" />
             <ProdukTabs cabang={cabang} />
             <form onSubmit={(e) => { e.preventDefault(); post('/produk/opname'); }} className="space-y-5">
-                <section className="grid grid-cols-[260px_1fr] gap-5 rounded-3xl bg-white p-6">
+                <section className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-5 rounded-3xl bg-white p-6">
                     <Field label="Cabang" error={errors.branch_id}><select className={inputCls} value={data.branch_id} onChange={(e) => gantiCabang(e.target.value)}>{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select></Field>
                     <Field label="Catatan" error={errors.note}><input className={inputCls} placeholder="mis. Opname akhir bulan Nov 2026" value={data.note} onChange={(e) => setData('note', e.target.value)} /></Field>
                 </section>
 
                 <section className="rounded-3xl bg-white p-6">
-                    <div className="mb-4 flex items-center justify-between">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-[17px] font-semibold">Produk dihitung</h2>
                         <div className="flex items-center gap-4">
                             <button type="button" onClick={() => setData('items', products.map((p) => ({ product_id: p.id, qty: '' })))} className="text-[13px] font-semibold text-pri">Tambah semua produk</button>
@@ -74,11 +74,11 @@ export default function Opname({ products, branches, cabang }: Props) {
                         </table>
                     </div>
 
-                    <div className="mt-4 flex items-center justify-between border-t border-[#EEE] pt-5">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EEE] pt-5">
                         <div className="text-[13px] text-[#5F5F5F]">{data.items.length} produk dihitung · <b className="text-[#2B2B2B]">{adaSelisih}</b> ada selisih{!siap && data.items.length > 0 ? ' · isi semua stok fisik dulu' : ''}</div>
-                        <div className="flex gap-3">
-                            <Link href={`/produk?cabang=${cabang}`} className="grid h-12 w-44 place-items-center rounded-full border border-[#DADADA] bg-white text-[14px] font-semibold">Batal</Link>
-                            <Btn disabled={processing || !siap} className="!h-12 w-52">Simpan opname</Btn>
+                        <div className="flex w-full gap-3 sm:w-auto">
+                            <Link href={`/produk?cabang=${cabang}`} className="grid h-12 flex-1 place-items-center sm:w-44 sm:flex-none rounded-full border border-[#DADADA] bg-white text-[14px] font-semibold">Batal</Link>
+                            <Btn disabled={processing || !siap} className="!h-12 flex-1 sm:w-52 sm:flex-none">Simpan opname</Btn>
                         </div>
                     </div>
                 </section>

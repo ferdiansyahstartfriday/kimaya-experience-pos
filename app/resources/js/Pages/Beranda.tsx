@@ -153,11 +153,11 @@ export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, s
             }
         >
             <Head title="Beranda" />
-            <div className="grid grid-cols-4 gap-5">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5">
                 {cards.map(([label, nilai, ket, ikon, tone]) => <KpiCard key={label} label={label} value={nilai} sub={ket} icon={ikon} tone={tone} />)}
             </div>
 
-            <div className="mt-5 grid grid-cols-[minmax(0,5fr)_minmax(0,3fr)] gap-5">
+            <div className="mt-5 grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)] gap-5">
                 <section className="rounded-3xl bg-white p-6">
                     <div className="mb-2 flex items-center justify-between">
                         <div className="flex items-center gap-4"><h2 className="text-[18px] font-semibold">Penjualan terakhir</h2><span className="flex items-center gap-1.5 text-[12px]"><i className="h-0.5 w-4 bg-[#2563EB]" />Penjualan</span><span className="flex items-center gap-1.5 text-[12px]"><i className="h-0.5 w-4 bg-[#2EAE74]" />Nilai agenda</span></div>
@@ -171,7 +171,7 @@ export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, s
                 </section>
             </div>
 
-            <div className="mt-5 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-5">
+            <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-5">
                 <section className="rounded-3xl bg-white p-6">
                     <div className="flex items-center justify-between"><div><h2 className="text-[18px] font-semibold">Aktivitas agenda</h2><p className="text-[12px] text-[#8C8C8C]">{hari} hari terakhir</p></div>{bisaAgenda && <Link href="/agenda" className="text-[13px] font-medium text-pri">Buka agenda &rarr;</Link>}</div>
                     <div className="mt-3 space-y-2">

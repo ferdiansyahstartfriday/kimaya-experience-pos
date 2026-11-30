@@ -33,7 +33,7 @@ export default function SettlementShow({ s, lines, ringkasan: r, susulan, cetak 
             <section className="rounded-3xl bg-white p-6">
                 <h2 className="text-[20px] font-semibold">Settlement {s.branch}</h2>
                 <p className="text-[12px] text-[#8C8C8C]">Tanggal transaksi {tglHari(s.business_date)} &middot; disimpan {tgl(s.settled_at)} oleh {s.by_name}</p>
-                <table className="mt-4 w-full border-separate border-spacing-0 text-[13px]">
+                <div className="overflow-x-auto"><table className="mt-4 w-full border-separate border-spacing-0 text-[13px]">
                     <thead><tr><Th className="w-12">No</Th><Th>Metode</Th><Th>Transaksi</Th><Th>Total sistem</Th><Th>Total aktual</Th><Th>Perbedaan</Th><Th>Catatan</Th></tr></thead>
                     <tbody>
                         {lines.map((l, i) => {
@@ -51,8 +51,8 @@ export default function SettlementShow({ s, lines, ringkasan: r, susulan, cetak 
                             );
                         })}
                     </tbody>
-                </table>
-                <div className="mt-4 grid grid-cols-2 gap-x-10 gap-y-1 rounded-2xl bg-[#F7F7F7] p-4 text-[13px]">
+                </table></div>
+                <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-1 rounded-2xl bg-[#F7F7F7] p-4 text-[13px]">
                     <span className="flex justify-between"><span className="text-[#5F5F5F]">Total penjualan ({num(r.faktur)} trx)</span><b>{rp(r.total)}</b></span><span className="flex justify-between"><span className="text-[#5F5F5F]">Sub total</span><b>{rp(r.subtotal)}</b></span>
                     <span className="flex justify-between"><span className="text-[#5F5F5F]">Total perbedaan</span><b className={totalSelisih ? 'text-[#E5483B]' : 'text-[#2EAE74]'}>{selisihTeks(totalSelisih, rp)}</b></span><span className="flex justify-between"><span className="text-[#5F5F5F]">Diskon</span><b>-{rp(r.diskon)}</b></span>
                     {r.pajak_sc > 0 && <span className="flex justify-between"><span className="text-[#5F5F5F]">Pajak &amp; SC</span><b>{rp(r.pajak_sc)}</b></span>}

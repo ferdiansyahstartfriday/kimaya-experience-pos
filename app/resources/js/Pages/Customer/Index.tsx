@@ -35,15 +35,15 @@ export default function CustomerIndex({ customers, selected, total, filter }: Pr
     return (
         <AppLayout title="Customer" subtitle={`Satu database untuk semua cabang · ${num(total)} customer`} action={can.customerUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Customer baru</Btn>}>
             <Head title="Customer" />
-            <div className="grid grid-cols-[1fr_440px] items-start gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_440px] items-start gap-5">
                 <section className="min-w-0 rounded-3xl bg-white p-6">
-                    <div className="mb-4 flex items-center gap-3">
+                    <div className="mb-4 flex flex-wrap items-center gap-3">
                         <Cari initial={filter.q} placeholder="Cari nama atau nomor HP" className="flex-1" />
-                        <div className="flex rounded-full bg-[#F4F4F4] p-1">
+                        <div className="flex rounded-full bg-[#F4F4F4] p-1 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap">
                             {TABS.map(([k, label]) => <button key={label} onClick={() => tab(k)} className={`rounded-full px-5 py-2 text-[13px] ${filter.tab === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{label}</button>)}
                         </div>
                     </div>
-                    <table className="w-full border-separate border-spacing-0 text-[13px]">
+                    <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                         <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Customer</Th><Th className="!px-3">Member</Th><Th className="!px-3">Poin</Th><Th className="!px-3">Kunjungan terakhir</Th><Th className="!px-3">Total belanja</Th><Th className="!px-3">Aksi</Th></tr></thead>
                         <tbody>
                             {customers.rows.length === 0 && <tr><td colSpan={7} className="px-4 py-10 text-center text-[#8C8C8C]">Tidak ada customer yang cocok.</td></tr>}
@@ -67,7 +67,7 @@ export default function CustomerIndex({ customers, selected, total, filter }: Pr
                                 );
                             })}
                         </tbody>
-                    </table>
+                    </table></div>
                     <Pager total={customers.total} page={customers.page} per={customers.per} noun="customer" />
                 </section>
 

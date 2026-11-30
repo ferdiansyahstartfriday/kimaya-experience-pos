@@ -33,17 +33,17 @@ export default function ProdukDetail({ product: p, stock, movements, total_stok,
             </>}
         >
             <Head title={p.name} />
-            <div className="grid grid-cols-4 gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                 <div className={card}><div className="text-[13px] font-medium text-[#5F5F5F]">Harga jual</div><div className="text-[20px] font-semibold">{p.price != null ? rp(p.price) : '-'}</div></div>
                 <div className={card}><div className="text-[13px] font-medium text-[#5F5F5F]">Harga modal</div><div className="text-[20px] font-semibold">{modal(p.cost, p.unit)}</div></div>
                 {branches.length > 1 && <div className={card}><div className="text-[13px] font-medium text-[#5F5F5F]">Stok semua cabang</div><div className="text-[20px] font-semibold">{num(total_stok)} {p.unit}</div></div>}
                 <div className={card}><div className="text-[13px] font-medium text-[#5F5F5F]">Minimum per cabang</div><div className="text-[20px] font-semibold">{p.min_stock != null ? `${num(p.min_stock)} ${p.unit}` : 'Tidak dipantau'}</div></div>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-5">
+            <div className="mt-5 grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <section className="min-w-0 rounded-3xl bg-white p-6">
                     <h2 className="mb-4 text-[17px] font-semibold">Stok per cabang</h2>
-                    <table className="w-full border-separate border-spacing-0 text-[13px]">
+                    <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                         <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Cabang</Th><Th className="!px-3">Stok</Th><Th className="!px-3">Minimum</Th><Th className="!px-3">Status</Th></tr></thead>
                         <tbody>
                             {stock.rows.map((s, i) => (
@@ -56,16 +56,16 @@ export default function ProdukDetail({ product: p, stock, movements, total_stok,
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                    </table></div>
                     <Pager total={stock.total} page={stock.page} per={stock.per} noun="cabang" />
                 </section>
 
                 <section className="min-w-0 rounded-3xl bg-white p-6">
-                    <div className="mb-4 flex items-center justify-between">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-[17px] font-semibold">Pergerakan stok</h2>
                         <select value={cabang} disabled={branches.length < 2} onChange={(e) => visit({ cabang: e.target.value })} className="h-9 rounded-full bg-[#F4F4F4] px-4 text-[13px] font-medium outline-none">{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select>
                     </div>
-                    <table className="w-full border-separate border-spacing-0 text-[13px]">
+                    <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                         <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Tanggal</Th><Th className="!px-3">Jenis</Th><Th className="!px-3">Jumlah</Th><Th className="!px-3">Sisa</Th><Th className="!px-3">Oleh</Th></tr></thead>
                         <tbody>
                             {movements.rows.length === 0 && <tr><td colSpan={6} className="px-3 py-10 text-center text-[#8C8C8C]">Belum ada pergerakan stok di cabang ini.</td></tr>}
@@ -80,7 +80,7 @@ export default function ProdukDetail({ product: p, stock, movements, total_stok,
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                    </table></div>
                     <Pager total={movements.total} page={movements.page} per={movements.per} noun="pergerakan" param="mpage" />
                 </section>
             </div>

@@ -35,7 +35,7 @@ export default function PersetujuanPage({ requests, tab, selected, jumlah, metod
         <KartuLayout
             title="Persetujuan void & refund"
             sub="Diajukan CS dari detail faktur. Admin atau Owner yang memutuskan, semua tercatat di audit log."
-            action={<div className="flex rounded-2xl bg-[#F4F4F4] p-1">{tabBtn('menunggu', 'Menunggu', jumlah.menunggu)}{tabBtn('disetujui', 'Disetujui')}{tabBtn('ditolak', 'Ditolak')}</div>}
+            action={<div className="flex rounded-2xl bg-[#F4F4F4] p-1 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap">{tabBtn('menunggu', 'Menunggu', jumlah.menunggu)}{tabBtn('disetujui', 'Disetujui')}{tabBtn('ditolak', 'Ditolak')}</div>}
         >
             <Head title="Persetujuan void" />
             <table className="w-full border-separate border-spacing-0 text-[14px]">
@@ -63,7 +63,7 @@ export default function PersetujuanPage({ requests, tab, selected, jumlah, metod
                     <div className="flex items-center gap-3"><h3 className="text-[18px] font-semibold">{selected.invoice_no}</h3>{TIPE[selected.type]}</div>
                     <div className="mt-1 text-[13px] text-[#8C8C8C]">{selected.customer ?? 'Umum'} &middot; {selected.items.join(', ')} &middot; dibayar {selected.payments.map((p) => `${p.name} ${rp(p.amount)}`).join(' + ')}</div>
 
-                    <div className="mt-4 grid grid-cols-2 gap-6">
+                    <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
                         <div>
                             <div className="text-[13px] font-semibold">Alasan dari CS</div>
                             <div className="mt-2 rounded-xl bg-white px-4 py-3 text-[14px]">{selected.reason}</div>

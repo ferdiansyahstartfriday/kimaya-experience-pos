@@ -57,7 +57,7 @@ export default function Form({ template: t, branches, kategori }: Props) {
     return (
         <AppLayout title={t ? 'Edit template voucher' : 'Template voucher baru'} subtitle="Perubahan hanya berlaku untuk kode yang diterbitkan setelah disimpan" back={{ href: '/voucher/template', label: 'Voucher' }}>
             <Head title="Template voucher" />
-            <form onSubmit={simpan} className="grid grid-cols-3 items-start gap-5">
+            <form onSubmit={simpan} className="grid grid-cols-1 lg:grid-cols-3 items-start gap-5">
                 {/* ---------- informasi */}
                 <section className="rounded-3xl bg-white p-6">
                     <h2 className="text-[17px] font-semibold">Informasi voucher</h2>
