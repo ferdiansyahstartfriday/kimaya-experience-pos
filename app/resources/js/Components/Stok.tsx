@@ -31,7 +31,7 @@ export const modal = (cost: number, unit: string) => rp(cost) + (['ml', 'liter',
 export function ProdukForm({ produk, units, onClose }: { produk: ProdukRow | null; units: string[]; onClose: () => void }) {
     const { data, setData, post, put, processing, errors } = useForm({
         sku: produk?.sku ?? '', name: produk?.name ?? '', unit: produk?.unit ?? 'pcs', is_sellable: produk ? !!produk.is_sellable : true,
-        price: produk?.price != null ? String(produk.price) : '', cost: produk ? String(produk.cost) : '', min_stock: produk?.min_stock != null ? String(produk.min_stock) : '', is_active: produk ? !!produk.is_active : true,
+        price: produk?.price != null ? String(produk.price) : '', cost: produk ? String(produk.cost) : '0', min_stock: produk?.min_stock != null ? String(produk.min_stock) : '', is_active: produk ? !!produk.is_active : true,
     });
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();

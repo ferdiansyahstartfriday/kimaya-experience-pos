@@ -99,4 +99,16 @@ class AkunTest extends TestCase
         $this->get('/pengaturan/akun?q=fajar')->assertInertia(fn ($p) => $p->where('users.total', 1)->where('users.rows.0.branch_name', 'Kimaya Experience Surabaya'));
         $this->get('/pengaturan/akun?q=kimaya.id')->assertInertia(fn ($p) => $p->where('users.total', 2));
     }
+
+    public function test_filter_cabang_hanya_menampilkan_cs_cabang_itu(): void
+    {
+        $lain = DB::table('branches')->insertGetId(['code' => 'JKT', 'name' => 'Kimaya Experience Jakarta', 'created_at' => now(), 'updated_at' => now()]);
+        User::factory()->create(['role' => 'cs', 'branch_id' => $this->branch, 'name' => 'CS Surabaya', 'email' => 'sby@kimaya.id']);
+        User::factory()->create(['role' => 'cs', 'branch_id' => $lain, 'name' => 'CS Jakarta', 'email' => 'jkt@kimaya.id']);
+
+        $this->actingAs($this->admin)->get('/pengaturan/akun?cabang='.$lain)
+            ->assertInertia(fn ($p) => $p->where('users.total', 1)->where('users.rows.0.name', 'CS Jakarta')->where('filter.cabang', $lain));
+        $this->get('/pengaturan/akun')->assertInertia(fn ($p) => $p->where('users.total', 3)->where('filter.cabang', null));
+        $this->get('/pengaturan/akun?cabang='.$this->branch.'&q=jakarta')->assertInertia(fn ($p) => $p->where('users.total', 0));
+    }
 }

@@ -153,19 +153,34 @@ class ResepOpnameTest extends TestCase
         $this->assertSame(5, (int) DB::table('product_stocks')->where('product_id', $baru)->value('qty'));
     }
 
-    public function test_opname_validasi_dan_hanya_admin(): void
+    public function test_opname_validasi_dan_owner_ditolak(): void
     {
         $this->as('admin');
         $this->post('/produk/opname', ['branch_id' => $this->a, 'items' => [['product_id' => $this->minyak, 'qty' => -1]]])->assertSessionHasErrors('items.0.qty');
         $this->post('/produk/opname', ['branch_id' => $this->a, 'items' => [['product_id' => $this->minyak, 'qty' => 1], ['product_id' => $this->minyak, 'qty' => 2]]])->assertSessionHasErrors('items.0.product_id');
         $this->post('/produk/opname', ['branch_id' => $this->a, 'items' => []])->assertSessionHasErrors('items');
+        $this->post('/produk/opname', ['items' => [['product_id' => $this->minyak, 'qty' => 1]]])->assertSessionHasErrors('branch_id');   // Admin wajib memilih cabang
         $this->assertSame(0, DB::table('stock_movements')->count());
 
-        foreach ([['cs', $this->a], ['owner', null]] as [$role, $br]) {
-            $this->as($role, $br);
-            $this->get('/produk/opname')->assertForbidden();
-            $this->post('/produk/opname', ['branch_id' => $this->a, 'items' => [['product_id' => $this->minyak, 'qty' => 1]]])->assertForbidden();
-        }
+        $this->as('owner');
+        $this->get('/produk/opname')->assertForbidden();
+        $this->post('/produk/opname', ['branch_id' => $this->a, 'items' => [['product_id' => $this->minyak, 'qty' => 1]]])->assertForbidden();
+    }
+
+    public function test_cs_opname_hanya_di_cabangnya_sendiri(): void
+    {
+        $admin = $this->as('admin');
+        Stok::ubah($this->minyak, $this->a, 'restock', 100, $admin->id, null, now());
+        Stok::ubah($this->minyak, $this->b, 'restock', 100, $admin->id, null, now());
+
+        $this->as('cs', $this->a);
+        $this->get('/produk/opname')->assertOk();
+        // CS cabang A mencoba mengirim cabang B: isian diabaikan, yang berubah tetap cabang A
+        $this->post('/produk/opname', ['branch_id' => $this->b, 'items' => [['product_id' => $this->minyak, 'qty' => 70]]])->assertRedirect("/produk/pergerakan?cabang={$this->a}&jenis=opname");
+        $this->assertSame(70, (int) DB::table('product_stocks')->where(['product_id' => $this->minyak, 'branch_id' => $this->a])->value('qty'));
+        $this->assertSame(100, (int) DB::table('product_stocks')->where(['product_id' => $this->minyak, 'branch_id' => $this->b])->value('qty'));
+        // CS tetap tidak boleh mengubah produk atau harga
+        $this->put("/produk/{$this->minyak}", ['sku' => 'X', 'name' => 'X', 'unit' => 'ml', 'cost' => 1])->assertForbidden();
     }
 
     public function test_pergerakan_global_filter_jenis_cari_dan_batas_cabang_cs(): void

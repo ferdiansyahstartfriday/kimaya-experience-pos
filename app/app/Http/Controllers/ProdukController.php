@@ -159,13 +159,12 @@ class ProdukController extends Controller
     public function opnameStore(Request $request)
     {
         $d = $request->validate([
-            'branch_id' => 'required|exists:branches,id',
             'note' => 'nullable|string|max:255',
             'items' => 'required|array|min:1',
             'items.*.product_id' => ['required', 'distinct', Rule::exists('products', 'id')->where('is_active', 1)],
             'items.*.qty' => 'required|integer|min:0|max:100000000',
         ]);
-        $cabang = (int) $d['branch_id'];
+        $cabang = $this->cabangTujuan($request);   // CS selalu cabangnya sendiri, isian branch_id diabaikan
         $note = trim((string) ($d['note'] ?? '')) ?: null;
 
         DB::transaction(function () use ($d, $cabang, $note, $request) {
@@ -242,7 +241,7 @@ class ProdukController extends Controller
             'unit' => ['required', Rule::in(self::SATUAN)],
             'is_sellable' => 'boolean',
             'price' => 'nullable|integer|min:0|max:100000000',
-            'cost' => 'required|integer|min:0|max:100000000',
+            'cost' => 'nullable|integer|min:0|max:100000000',   // kosong = 0 (mis. bahan gratisan)
             'min_stock' => 'nullable|integer|min:0|max:10000000',
             'is_active' => 'boolean',
         ]);
@@ -254,7 +253,7 @@ class ProdukController extends Controller
         return [
             'sku' => trim($d['sku']), 'name' => trim($d['name']), 'unit' => $d['unit'], 'is_sellable' => $jual,
             'price' => $jual ? (int) $d['price'] : null, // bahan treatment tidak punya harga jual
-            'cost' => (int) $d['cost'], 'min_stock' => ($d['min_stock'] ?? '') === '' ? null : (int) $d['min_stock'], // kosong = tidak dipantau
+            'cost' => (int) ($d['cost'] ?? 0), 'min_stock' => ($d['min_stock'] ?? '') === '' ? null : (int) $d['min_stock'], // kosong = tidak dipantau
             'is_active' => (int) ($d['is_active'] ?? 1),
         ];
     }

@@ -38,7 +38,7 @@ return [
         'pengaturan_ubah' => ['admin'],
         'produk_ubah' => ['admin'],     // tambah/ubah/hapus produk; CS hanya lihat
         'restock' => ['cs', 'admin'],   // CS hanya di cabangnya sendiri
-        'opname' => ['admin'],
+        'opname' => ['cs', 'admin'],   // CS hanya di cabangnya sendiri
         'customer_ubah' => ['cs', 'admin'],  // tambah/ubah customer
         'customer_hapus' => ['admin'],       // hapus, gabung duplikat, sesuaikan poin
         'agenda_ubah' => ['cs'],             // buat/ubah agenda, atur libur terapis

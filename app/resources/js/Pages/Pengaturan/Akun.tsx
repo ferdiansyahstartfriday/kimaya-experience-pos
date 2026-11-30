@@ -1,6 +1,6 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useState } from 'react';
-import { Cari, Tabs } from '@/Components/Filter';
+import { Cari, Tabs, visit } from '@/Components/Filter';
 import { Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import { sandiAcak, tgl } from '@/lib/format';
 import PengaturanLayout from '@/Layouts/PengaturanLayout';
@@ -10,7 +10,7 @@ type Akun = { id: number; name: string; email: string; role: Role; branch_id: nu
 type Props = {
     users: Paged<Akun>;
     counts: Record<'semua' | Role, number>;
-    filter: { role: Role | null; q: string };
+    filter: { role: Role | null; q: string; cabang: number | null };
     branches: { id: number; name: string }[];
 };
 
@@ -30,7 +30,13 @@ export default function AkunPage({ users, counts, filter, branches }: Props) {
             <Head title="Akun staf" />
             <div className="mb-4 flex items-center justify-between">
                 <Tabs param="role" value={filter.role} items={[{ key: null, label: 'Semua', n: counts.semua }, { key: 'cs', label: 'CS', n: counts.cs }, { key: 'admin', label: 'Admin', n: counts.admin }, { key: 'owner', label: 'Owner', n: counts.owner }]} />
-                <Cari initial={filter.q} placeholder="Cari nama atau email" />
+                <div className="flex items-center gap-3">
+                    <select className={`${inputCls} !w-[200px] shrink-0 !rounded-full`} value={filter.cabang ?? ''} onChange={(e) => visit({ cabang: e.target.value || null })}>
+                        <option value="">Semua cabang</option>
+                        {branches.map((b) => <option key={b.id} value={b.id}>{short(b.name)}</option>)}
+                    </select>
+                    <Cari initial={filter.q} placeholder="Cari nama atau email" />
+                </div>
             </div>
 
             <table className="w-full border-separate border-spacing-0 text-[14px]">

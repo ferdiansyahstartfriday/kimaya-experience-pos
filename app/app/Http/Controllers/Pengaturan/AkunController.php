@@ -22,6 +22,8 @@ class AkunController extends Controller
         $bind = [];
         if ($role) { $where[] = 'u.role = ?'; $bind[] = $role; }
         if ($q !== '') { $where[] = '(u.name LIKE ? OR u.email LIKE ?)'; $bind[] = $bind[] = "%$q%"; }
+        $cabang = (int) $request->query('cabang');   // 0 = semua cabang; Admin dan Owner tidak punya cabang jadi hanya CS yang tersaring
+        if ($cabang > 0) { $where[] = 'u.branch_id = ?'; $bind[] = $cabang; }
 
         $counts = collect(DB::select('SELECT role, COUNT(*) AS n FROM users GROUP BY role'))->pluck('n', 'role');
 
@@ -32,7 +34,7 @@ class AkunController extends Controller
                 $bind, 'u.id', (int) $request->query('page', 1), 6,
             ),
             'counts' => ['semua' => $counts->sum(), 'cs' => $counts['cs'] ?? 0, 'admin' => $counts['admin'] ?? 0, 'owner' => $counts['owner'] ?? 0],
-            'filter' => ['role' => $role, 'q' => $q],
+            'filter' => ['role' => $role, 'q' => $q, 'cabang' => $cabang ?: null],
             'branches' => DB::select('SELECT id, name FROM branches WHERE is_active = 1 AND kind = \'outlet\' ORDER BY name'),
         ]);
     }
