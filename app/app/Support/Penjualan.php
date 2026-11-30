@@ -169,7 +169,10 @@ class Penjualan
             }
             if ($agenda) {
                 DB::update("UPDATE appointments SET status = 'done', updated_at = NOW() WHERE id = ?", [$agenda->id]);
-                DB::insert("INSERT INTO appointment_logs (appointment_id, status, user_id, created_at) VALUES (?, 'done', ?, NOW())", [$agenda->id, $user->id]);
+                // dibayar saat masih Hadir = Dikerjakan dicatat otomatis; kalau sudah Dikerjakan, jam aslinya tetap
+                foreach ($agenda->status === 'arrived' ? ['in_progress', 'done'] : ['done'] as $st) {
+                    Agenda::catat($agenda->id, $st, $user->id);
+                }
             }
             if ($r['discount_total'] > 0) {
                 Audit::catat($user->id, 'penjualan.diskon', 'sales', $sale, null, ['invoice' => $invoice, 'discount_total' => $r['discount_total'],
@@ -213,7 +216,7 @@ class Penjualan
         ]);
         $id = (int) DB::getPdo()->lastInsertId();
         Agenda::simpanItems($id, $rows);
-        foreach ($selesai ? ['booked', 'arrived', 'done'] : ['booked'] as $st) {
+        foreach ($selesai ? ['booked', 'arrived', 'in_progress', 'done'] : ['booked'] as $st) {
             Agenda::catat($id, $st, $user->id);
         }
         DB::update('UPDATE sales SET appointment_id = ? WHERE id = ?', [$id, $sale]);

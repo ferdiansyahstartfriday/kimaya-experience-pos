@@ -368,7 +368,7 @@ class KasirTest extends TestCase
         $this->post('/kasir/bayar', $body)->assertRedirect()->assertSessionDoesntHaveErrors();
         $this->assertSame('done', DB::table('appointments')->where('id', $id)->value('status'));
         $this->assertSame($id, (int) DB::table('sales')->value('appointment_id'));
-        $this->assertSame('done', DB::table('appointment_logs')->where('appointment_id', $id)->orderByDesc('id')->value('status'));
+        $this->assertSame(['in_progress', 'done'], DB::table('appointment_logs')->where('appointment_id', $id)->orderBy('id')->pluck('status')->all());   // dibayar saat Hadir: Dikerjakan tercatat otomatis
 
         $this->post('/kasir/bayar', $body)->assertSessionHasErrors('appointment_id');
         $this->assertSame(1, DB::table('sales')->count());
@@ -599,7 +599,7 @@ class KasirTest extends TestCase
         $i = DB::table('appointment_items')->where('appointment_id', $a->id)->first();
         $this->assertSame($this->aya, (int) $i->therapist_id);
         $this->assertSame('2026-11-26 04:00:00', $i->end_at);
-        $this->assertSame(['booked', 'arrived', 'done'], DB::table('appointment_logs')->where('appointment_id', $a->id)->orderBy('id')->pluck('status')->all());
+        $this->assertSame(['booked', 'arrived', 'in_progress', 'done'], DB::table('appointment_logs')->where('appointment_id', $a->id)->orderBy('id')->pluck('status')->all());
 
         $this->get("/agenda?buka={$a->id}&cabang={$this->a}")->assertInertia(fn ($p) => $p->where('selected.dibayar', true)->where('selected.bayar', false));
 
