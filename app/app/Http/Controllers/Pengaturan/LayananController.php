@@ -36,7 +36,6 @@ class LayananController extends Controller
         $variants = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 5];
         $prices = [];
         $materials = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 5];
-        $variantList = [];
         if ($service) {
             // price_here = harga di cabang terpilih (null = ikut harga dasar), available_here = 0 bila dimatikan di cabang itu
             $variants = Page::of(
@@ -49,12 +48,11 @@ class LayananController extends Controller
                 $prices = collect(DB::select('SELECT variant_id, branch_id, price, is_available FROM variant_branch_prices WHERE variant_id IN ('.implode(',', array_map('intval', $ids)).')'))->groupBy('variant_id');
             }
 
-            // resep bahan di cabang terpilih
-            $variantList = DB::select('SELECT id, name FROM service_variants WHERE service_id = ? ORDER BY duration_min, id', [$id]);
+            // bahan layanan (berlaku di semua cabang)
             $materials = Page::of(
-                'm.id, m.variant_id, v.name AS variant, m.product_id, p.name AS product, p.sku, p.unit, m.qty',
-                'FROM service_materials m JOIN service_variants v ON v.id = m.variant_id JOIN products p ON p.id = m.product_id WHERE v.service_id = ? AND m.branch_id = ?',
-                [$id, $cabang], 'v.duration_min, v.id, p.name', (int) $request->query('rpage', 1), 10,
+                'm.id, m.product_id, p.name AS product, p.sku, p.unit, m.qty',
+                'FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ?',
+                [$id], 'p.name', (int) $request->query('rpage', 1), 10,
             );
         }
 
@@ -64,7 +62,6 @@ class LayananController extends Controller
             'variants' => $variants,
             'prices' => $prices,
             'materials' => $materials,
-            'variantList' => $variantList,
             'products' => DB::select('SELECT id, sku, name, unit FROM products WHERE is_active = 1 ORDER BY name'),
             'branches' => $branches,
             'cabang' => $cabang,
@@ -89,7 +86,10 @@ class LayananController extends Controller
     {
         $d = $this->validatedService($request, $id);
         abort_unless(DB::table('services')->where('id', $id)->exists(), 404);
-        DB::transaction(fn () => DB::update('UPDATE services SET category_id=?, name=?, is_active=?, updated_at=NOW() WHERE id=?', [$this->kategori($d['category']), $d['name'], $d['is_active'], $id]));
+        DB::transaction(function () use ($d, $id) {
+            DB::update('UPDATE services SET category_id=?, name=?, is_active=?, updated_at=NOW() WHERE id=?', [$this->kategori($d['category']), $d['name'], $d['is_active'], $id]);
+            DB::update("UPDATE service_variants SET name = CONCAT(?, ' ', duration_min, ' menit') WHERE service_id = ?", [$d['name'], $id]);   // nama durasi ikut nama layanan
+        });
 
         return back();
     }
@@ -170,18 +170,18 @@ class LayananController extends Controller
     private function validatedVarian(Request $request, int $serviceId, ?int $id = null): array
     {
         $d = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('service_variants', 'name')->where('service_id', $serviceId)->ignore($id)],
-            'duration_min' => 'required|integer|min:5|max:600',
+            'duration_min' => ['required', 'integer', 'min:5', 'max:600', Rule::unique('service_variants', 'duration_min')->where('service_id', $serviceId)->ignore($id)],
             'base_price' => 'required|integer|min:0|max:100000000',
             'is_active' => 'boolean',
             'prices' => 'array',
             'prices.*.branch_id' => 'required|exists:branches,id|distinct',
             'prices.*.price' => 'nullable|integer|min:0|max:100000000',
             'prices.*.is_available' => 'boolean',
-        ]);
+        ], ['duration_min.unique' => 'Durasi ini sudah ada di layanan ini.']);
 
         return [
-            'name' => trim($d['name']), 'duration_min' => (int) $d['duration_min'], 'base_price' => (int) $d['base_price'],
+            // nama tidak diisi user: dibentuk dari nama layanan + menit
+            'name' => DB::table('services')->where('id', $serviceId)->value('name').' '.(int) $d['duration_min'].' menit', 'duration_min' => (int) $d['duration_min'], 'base_price' => (int) $d['base_price'],
             'is_active' => (int) ($d['is_active'] ?? 1), 'prices' => $d['prices'] ?? [],
         ];
     }

@@ -75,13 +75,14 @@ class LayananTest extends TestCase
         $this->get("/layanan?id=$sid&cabang={$this->b}")->assertInertia(fn ($p) => $p->where('variants.rows.0.available_here', 0));
     }
 
-    public function test_validasi_varian_nama_unik_per_layanan_durasi_harga_dan_cabang(): void
+    public function test_validasi_varian_menit_unik_per_layanan_durasi_harga_dan_cabang(): void
     {
         $this->as('admin');
         $s1 = $this->buat();
         $s2 = $this->buat('Traditional Massage');
         $this->post("/layanan/$s1/varian", $this->varian())->assertSessionHasNoErrors();
-        $this->post("/layanan/$s1/varian", $this->varian(['name' => 'balinese 60']))->assertSessionHasErrors('name');
+        $this->post("/layanan/$s1/varian", $this->varian())->assertSessionHasErrors('duration_min');   // menit sama di layanan sama ditolak
+        $this->assertSame('Balinese Massage 60 menit', DB::table('service_variants')->where('service_id', $s1)->value('name'));   // nama dibentuk otomatis
         $this->post("/layanan/$s2/varian", $this->varian())->assertSessionHasNoErrors(); // nama sama di layanan lain boleh
         $this->post("/layanan/$s1/varian", $this->varian(['name' => 'X', 'duration_min' => 0]))->assertSessionHasErrors('duration_min');
         $this->post("/layanan/$s1/varian", $this->varian(['name' => 'X', 'base_price' => -1]))->assertSessionHasErrors('base_price');

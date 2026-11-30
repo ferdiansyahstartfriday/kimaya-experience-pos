@@ -315,11 +315,11 @@ class AgendaController extends Controller
     // Data form agenda baru: layanan yang dijual di cabang (harga cabang) + pilihan bahan per durasi, terapis aktif, alasan batal
     private function formData(int $cabang, Request $request): array
     {
-        $pilihan = collect(DB::select('SELECT m.variant_id, p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.branch_id = ? ORDER BY p.name', [$cabang]))->groupBy('variant_id')->filter(fn ($g) => $g->count() > 1);
+        $pilihan = collect(DB::select('SELECT m.service_id, p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id ORDER BY p.name'))->groupBy('service_id')->filter(fn ($g) => $g->count() > 1);
 
         $variants = array_map(fn ($v) => [
             'id' => $v->id, 'service' => $v->service, 'variant' => $v->variant, 'durasi' => (int) $v->duration_min, 'harga' => (int) $v->price,
-            'pilihan' => ($pilihan[$v->id] ?? collect())->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values(),
+            'pilihan' => ($pilihan[$v->service_id] ?? collect())->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values(),
         ], DB::select('SELECT v.id, v.service_id, s.name AS service, v.name AS variant, v.duration_min, COALESCE(p.price, v.base_price) AS price
             FROM service_variants v JOIN services s ON s.id = v.service_id JOIN service_categories k ON k.id = s.category_id
             LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ?

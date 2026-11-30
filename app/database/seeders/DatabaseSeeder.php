@@ -156,21 +156,14 @@ class DatabaseSeeder extends Seeder
             DB::table('stock_movements')->insert(['product_id' => $scrub, 'branch_id' => $id('SBY'), 'type' => $type, 'qty' => $qty, 'balance' => $sisa, 'user_id' => $email ? $by($email) : null, 'created_at' => $at]);
         }
 
-        // resep contoh: Body Scrub 60 dan Balinese 60 di Surabaya, plus pilihan aroma scrub (sesuai PRD)
+        // bahan contoh: Balinese 1 bahan (otomatis terpotong), Body Scrub 2 aroma (CS memilih satu di kasir)
         $sku = fn (string $s) => DB::table('products')->where('sku', $s)->value('id');
-        $varian = fn (string $n) => DB::table('service_variants')->where('name', $n)->value('id');
+        $layanan = fn (string $n) => DB::table('services')->where('name', $n)->value('id');
+        $varian = fn (string $n) => DB::table('service_variants')->where('name', $n)->value('id');   // dipakai benefit member di bawah
         DB::table('service_materials')->delete();
-        foreach ([['Balinese 60', 'KE-MO-FRA1L', 30], ['Balinese 60', 'KE-BH-HDK', 1], ['Body Scrub 60', 'KE-BH-HDK', 1], ['Body Scrub 60', 'KE-MO-FRA1L', 15]] as [$v, $p, $q]) {
-            DB::table('service_materials')->insert(['variant_id' => $varian($v), 'branch_id' => $id('SBY'), 'product_id' => $sku($p), 'qty' => $q]);
+        foreach ([['Balinese Massage', 'KE-MO-FRA1L', 30], ['Body Scrub', 'KE-BH-AVO', 50], ['Body Scrub', 'KE-BH-GAYO', 50]] as [$s, $p, $q]) {
+            DB::table('service_materials')->insert(['service_id' => $layanan($s), 'product_id' => $sku($p), 'qty' => $q]);
         }
-        DB::table('service_option_groups')->delete();
-        $svc = DB::table('services')->where('name', 'Body Scrub')->value('id');
-        DB::table('service_option_groups')->insert(['service_id' => $svc, 'name' => 'Aroma Scrub']);
-        $gid = DB::table('service_option_groups')->where('service_id', $svc)->value('id');
-        foreach (['KE-BH-AVO', 'KE-BH-GAYO'] as $p) {
-            DB::table('service_option_products')->insert(['group_id' => $gid, 'product_id' => $sku($p), 'qty' => 50]);
-        }
-
         // Magic Card: treatment harga member + benefit ulang tahun (Traditional 60), aturan poin bawaan PRD
         DB::table('member_benefit_services')->delete();
         foreach (['Traditional Massage' => null, 'Balinese Massage' => ['Balinese 60', 'Balinese 90'], 'Lymphatic Massage' => null, 'Body Scrub' => null] as $nama => $v) {
@@ -287,10 +280,10 @@ class DatabaseSeeder extends Seeder
                 $vid = $varian($v);
                 $akhir = $t->copy()->addMinutes(DB::table('service_variants')->where('id', $vid)->value('duration_min'));
                 // layanan yang punya pilihan produk: ambil pilihan pertama
-                $opsi = DB::table('service_option_groups as g')->join('service_option_products as p', 'p.group_id', '=', 'g.id')->join('service_variants as sv', 'sv.service_id', '=', 'g.service_id')->where('sv.id', $vid)->orderBy('g.id')->orderBy('p.product_id')->first(['g.id as g', 'p.product_id as p']);
+                $bahan = DB::table('service_materials as m')->join('service_variants as sv', 'sv.service_id', '=', 'm.service_id')->where('sv.id', $vid)->orderBy('m.product_id')->pluck('m.product_id');   // 2+ bahan = agenda membawa pilihan pertama
                 DB::table('appointment_items')->insert([
                     'appointment_id' => $id, 'variant_id' => $vid, 'therapist_id' => DB::table('therapists')->where('name', $terapis)->value('id'),
-                    'options' => $opsi ? json_encode([['group_id' => $opsi->g, 'product_id' => $opsi->p]]) : null, 'start_at' => $t->toDateTimeString(), 'end_at' => $akhir->toDateTimeString(),
+                    'options' => $bahan->count() > 1 ? json_encode([['product_id' => $bahan[0]]]) : null, 'start_at' => $t->toDateTimeString(), 'end_at' => $akhir->toDateTimeString(),
                 ]);
                 $t = $akhir;
             }

@@ -30,7 +30,7 @@ class Agenda
             $mulai = $t->toDateTimeString();
             $t = $t->copy()->addMinutes($v->duration_min);
             $out[] = [
-                'variant_id' => (int) $it['variant_id'], 'therapist_id' => (int) $it['therapist_id'], 'options' => self::opsi((int) $it['variant_id'], $cabang, $it['options'] ?? [], $i),
+                'variant_id' => (int) $it['variant_id'], 'therapist_id' => (int) $it['therapist_id'], 'options' => self::opsi((int) $v->service_id, $it['options'] ?? [], $i),
                 'start' => $mulai, 'end' => $t->toDateTimeString(), 'status' => Jadwal::status((int) $it['therapist_id'], $mulai, $t->toDateTimeString(), $kecuali),
             ];
         }
@@ -38,16 +38,16 @@ class Agenda
         return $out;
     }
 
-    // Pilihan bahan (opsional di agenda, wajib di kasir) hanya untuk durasi dengan 2+ bahan di resep cabang ini, dan harus salah satunya
-    private static function opsi(int $variant, int $cabang, array $pilihan, int $i): array
+    // Pilihan bahan (opsional di agenda, wajib di kasir) hanya untuk layanan dengan 2+ bahan, dan harus salah satunya
+    private static function opsi(int $service, array $pilihan, int $i): array
     {
         $pid = (int) ($pilihan[0]['product_id'] ?? 0);
         if (! $pid) {
             return [];
         }
-        $resep = array_map('intval', array_column(DB::select('SELECT product_id FROM service_materials WHERE variant_id = ? AND branch_id = ?', [$variant, $cabang]), 'product_id'));
+        $resep = array_map('intval', array_column(DB::select('SELECT product_id FROM service_materials WHERE service_id = ?', [$service]), 'product_id'));
         if (count($resep) < 2 || ! in_array($pid, $resep, true)) {
-            throw ValidationException::withMessages(["items.$i.options" => 'Pilihan bahan tidak valid untuk durasi ini.']);
+            throw ValidationException::withMessages(["items.$i.options" => 'Pilihan bahan tidak valid untuk layanan ini.']);
         }
 
         return [['product_id' => $pid]];

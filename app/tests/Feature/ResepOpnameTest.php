@@ -46,40 +46,38 @@ class ResepOpnameTest extends TestCase
         return $u;
     }
 
-    private function bahan(int $product, int $qty = 30, ?int $branch = null)
+    private function bahan(int $product, int $qty = 30)
     {
-        return $this->post("/layanan/{$this->svc}/bahan", ['branch_id' => $branch ?? $this->a, 'variant_id' => $this->var, 'product_id' => $product, 'qty' => $qty]);
+        return $this->post("/layanan/{$this->svc}/bahan", ['product_id' => $product, 'qty' => $qty]);
     }
 
-    public function test_resep_bahan_tambah_ubah_hapus_dan_tampil_di_halaman_layanan(): void
+    public function test_bahan_layanan_tambah_ubah_hapus_dan_sama_di_semua_cabang(): void
     {
         $this->as('admin');
         $this->bahan($this->minyak)->assertSessionHasNoErrors();
         $this->bahan($this->handuk, 1)->assertSessionHasNoErrors();
 
-        $this->get("/layanan?id={$this->svc}&cabang={$this->a}")->assertInertia(fn (Assert $p) => $p
-            ->where('materials.total', 2)->where('variantList.0.name', 'Body Scrub 60'));
-        // cabang lain belum punya resep
-        $this->get("/layanan?id={$this->svc}&cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('materials.total', 0));
+        // bahan menempel ke layanan: cabang mana pun yang dipilih, daftarnya sama
+        $this->get("/layanan?id={$this->svc}&cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->where('materials.total', 2));
+        $this->get("/layanan?id={$this->svc}&cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('materials.total', 2));
 
         $id = DB::table('service_materials')->where('product_id', $this->minyak)->value('id');
-        $this->put("/bahan/$id", ['variant_id' => $this->var, 'product_id' => $this->minyak, 'qty' => 45])->assertSessionHasNoErrors();
+        $this->put("/bahan/$id", ['product_id' => $this->minyak, 'qty' => 45])->assertSessionHasNoErrors();
         $this->assertSame(45, (int) DB::table('service_materials')->where('id', $id)->value('qty'));
 
         $this->delete("/bahan/$id");
         $this->assertDatabaseMissing('service_materials', ['id' => $id]);
     }
 
-    public function test_resep_bahan_validasi_ganda_nonaktif_dan_jumlah(): void
+    public function test_bahan_layanan_validasi_ganda_nonaktif_dan_qty(): void
     {
         $this->as('admin');
         $this->bahan($this->minyak)->assertSessionHasNoErrors();
-        $this->bahan($this->minyak)->assertSessionHasErrors('product_id');          // bahan sama di varian+cabang sama
-        $this->bahan($this->minyak, 20, $this->b)->assertSessionHasNoErrors();      // cabang lain boleh
+        $this->bahan($this->minyak)->assertSessionHasErrors('product_id');          // bahan sama di layanan sama
         $this->bahan($this->handuk, 0)->assertSessionHasErrors('qty');
         $mati = $this->produk('MATI', 'Produk Mati', 'pcs', 0);
         $this->bahan($mati)->assertSessionHasErrors('product_id');
-        $this->assertSame(2, DB::table('service_materials')->count());
+        $this->assertSame(1, DB::table('service_materials')->count());
     }
 
     public function test_produk_yang_dipakai_resep_tidak_bisa_dihapus(): void
@@ -88,23 +86,6 @@ class ResepOpnameTest extends TestCase
         $this->bahan($this->minyak);
         $this->delete("/produk/{$this->minyak}")->assertSessionHasErrors('hapus');
         $this->assertDatabaseHas('products', ['id' => $this->minyak]);
-    }
-
-    public function test_salin_resep_ke_cabang_lain_mengganti_resep_lama(): void
-    {
-        $this->as('admin');
-        $this->bahan($this->minyak, 30, $this->a);
-        $this->bahan($this->handuk, 1, $this->a);
-        $this->bahan($this->handuk, 9, $this->b); // akan diganti
-
-        $this->post("/layanan/{$this->svc}/resep/salin", ['from' => $this->a, 'to' => [$this->b]])->assertSessionHasNoErrors();
-        $this->assertSame(2, DB::table('service_materials')->where('branch_id', $this->b)->count());
-        $this->assertSame(1, (int) DB::table('service_materials')->where(['branch_id' => $this->b, 'product_id' => $this->handuk])->value('qty'));
-
-        // asal kosong ditolak, tujuan = asal ditolak
-        $this->post("/layanan/{$this->svc}/resep/salin", ['from' => $this->a, 'to' => [$this->a]])->assertSessionHasErrors('to.0');
-        DB::table('service_materials')->where('branch_id', $this->a)->delete();
-        $this->post("/layanan/{$this->svc}/resep/salin", ['from' => $this->a, 'to' => [$this->b]])->assertSessionHasErrors('from');
     }
 
     public function test_opname_mencatat_selisih_dan_stok_mengikuti_hasil_hitung(): void

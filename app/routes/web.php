@@ -114,7 +114,6 @@ Route::middleware('auth')->group(function () {
         Route::post('layanan/{id}/bahan', [ResepController::class, 'storeBahan'])->whereNumber('id');
         Route::put('bahan/{id}', [ResepController::class, 'updateBahan'])->whereNumber('id');
         Route::delete('bahan/{id}', [ResepController::class, 'destroyBahan'])->whereNumber('id');
-        Route::post('layanan/{id}/resep/salin', [ResepController::class, 'salin'])->whereNumber('id');
         Route::post('terapis', [TerapisController::class, 'store']);
         Route::put('terapis/{id}', [TerapisController::class, 'update'])->whereNumber('id');
     });

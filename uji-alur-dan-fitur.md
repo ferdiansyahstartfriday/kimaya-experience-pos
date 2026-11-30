@@ -166,7 +166,7 @@ Tanda di kolom role: A = Admin, O = Owner, C = CS. Owner hanya punya Beranda dan
 ### Layanan (A ubah)
 - [ ] Layanan dan varian, harga per cabang
 - [ ] Resep bahan, salin ke cabang
-- [ ] Resep bahan: durasi 1 bahan terpotong otomatis; durasi 2+ bahan kasir wajib pilih satu, hanya itu yang terpotong
+- [ ] Bahan layanan (semua cabang): 1 bahan terpotong otomatis; 2+ bahan kasir wajib pilih satu, hanya itu yang terpotong
 
 ### Terapis (A ubah)
 - [ ] Daftar terapis per cabang, jadwal mingguan

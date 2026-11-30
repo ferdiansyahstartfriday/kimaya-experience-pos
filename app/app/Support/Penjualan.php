@@ -372,10 +372,10 @@ class Penjualan
         return $l;
     }
 
-    // Durasi dengan 2+ bahan di resep cabang ini: CS wajib memilih satu (harus salah satu bahan resep itu). 1 bahan = otomatis, tanpa dipilih. Hasil disnapshot dengan nama.
+    // Layanan dengan 2+ bahan: CS wajib memilih satu (harus salah satu bahan layanan itu). 1 bahan = otomatis, tanpa dipilih. Hasil disnapshot dengan nama.
     private static function opsi(int $i, array $l, int $cabang, array $pilihan, array &$masalah): ?array
     {
-        $ada = DB::select('SELECT p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.variant_id = ? AND m.branch_id = ? ORDER BY p.name', [$l['item_id'], $cabang]);
+        $ada = DB::select('SELECT p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ? ORDER BY p.name', [$l['service_id']]);
         if (count($ada) < 2) {
             return null;
         }
@@ -390,7 +390,7 @@ class Penjualan
                 return [['product_id' => (int) $p->id, 'group' => 'Bahan', 'product' => $p->name]];
             }
         }
-        throw ValidationException::withMessages(["items.$i.options" => 'Pilihan bahan tidak valid untuk durasi ini.']);
+        throw ValidationException::withMessages(["items.$i.options" => 'Pilihan bahan tidak valid untuk layanan ini.']);
     }
 
     // ---------------------------------------------------------------- diskon
@@ -620,7 +620,7 @@ class Penjualan
         }
         // 1 bahan = terpotong otomatis; 2+ bahan = hanya yang dipilih CS
         $pilih = array_column($l['options'] ?? [], 'product_id');
-        $resep = DB::select('SELECT product_id, qty FROM service_materials WHERE variant_id = ? AND branch_id = ?', [$l['item_id'], $cabang]);
+        $resep = DB::select('SELECT product_id, qty FROM service_materials WHERE service_id = ?', [$l['service_id']]);
         foreach ($resep as $m) {
             if (count($resep) > 1 && ! in_array((int) $m->product_id, $pilih, true)) {
                 continue;

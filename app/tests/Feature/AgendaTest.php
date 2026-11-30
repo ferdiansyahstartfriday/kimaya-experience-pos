@@ -195,15 +195,15 @@ class AgendaTest extends TestCase
         $this->assertSame('AG-BBB-261126-0001', DB::table('appointments')->where('branch_id', $this->b)->value('number'));
     }
 
-    public function test_pilihan_bahan_harus_salah_satu_bahan_resep_durasi_itu(): void
+    public function test_pilihan_bahan_harus_salah_satu_bahan_layanan_itu(): void
     {
         $this->as('cs');
         $p1 = DB::table('products')->insertGetId(['sku' => 'P1', 'name' => 'Gayo Coffee', 'unit' => 'gr', 'created_at' => now(), 'updated_at' => now()]);
         $p2 = DB::table('products')->insertGetId(['sku' => 'P2', 'name' => 'Avocado', 'unit' => 'gr', 'created_at' => now(), 'updated_at' => now()]);
         $p3 = DB::table('products')->insertGetId(['sku' => 'P3', 'name' => 'Aloe', 'unit' => 'gr', 'created_at' => now(), 'updated_at' => now()]);
         DB::table('service_materials')->insert([
-            ['variant_id' => $this->v60, 'branch_id' => $this->a, 'product_id' => $p1, 'qty' => 30],
-            ['variant_id' => $this->v60, 'branch_id' => $this->a, 'product_id' => $p3, 'qty' => 30],
+            ['service_id' => $this->service, 'product_id' => $p1, 'qty' => 30],
+            ['service_id' => $this->service, 'product_id' => $p3, 'qty' => 30],
         ]);
 
         $this->post('/agenda', $this->payload(['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'options' => [['product_id' => $p2]]]]]))

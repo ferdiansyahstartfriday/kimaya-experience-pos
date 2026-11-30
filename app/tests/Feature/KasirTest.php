@@ -53,7 +53,7 @@ class KasirTest extends TestCase
         foreach ([[$this->produk, 10], [$this->bahan, 100]] as [$p, $q]) {
             DB::table('product_stocks')->insert(['product_id' => $p, 'branch_id' => $this->a, 'qty' => $q]);
         }
-        DB::table('service_materials')->insert(['variant_id' => $this->v, 'branch_id' => $this->a, 'product_id' => $this->bahan, 'qty' => 5]);
+        DB::table('service_materials')->insert(['service_id' => $this->service, 'product_id' => $this->bahan, 'qty' => 5]);
 
         $this->cust = DB::table('customers')->insertGetId(['name' => 'Sari Test', 'phone' => '6281234567890', 'birth_date' => '1990-01-01', 'created_at' => now(), 'updated_at' => now()]);
         $this->member = DB::table('customers')->insertGetId(['name' => 'Mira Member', 'phone' => '6281200000001', 'birth_date' => '1990-01-01', 'member_id' => 'MC-AAA-00001', 'member_since' => now(), 'created_at' => now(), 'updated_at' => now()]);
@@ -186,14 +186,14 @@ class KasirTest extends TestCase
         $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan(['therapist_id' => $this->cici])]])->assertStatus(422);
     }
 
-    public function test_durasi_dengan_banyak_bahan_wajib_pilih_satu_dan_hanya_itu_terpotong(): void
+    public function test_layanan_dengan_banyak_bahan_wajib_pilih_satu_dan_hanya_itu_terpotong(): void
     {
-        // resep durasi ini kini 3 bahan: Minyak Pijat 5 (dari setUp), Body Lotion 3, Olive Oil 7
+        // layanan ini kini 3 bahan: Minyak Pijat 5 (dari setUp), Body Lotion 3, Olive Oil 7
         $lain = DB::table('products')->insertGetId(['sku' => 'B-2', 'name' => 'Olive Oil', 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
         $asing = DB::table('products')->insertGetId(['sku' => 'B-3', 'name' => 'Lain', 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
         DB::table('service_materials')->insert([
-            ['variant_id' => $this->v, 'branch_id' => $this->a, 'product_id' => $this->produk, 'qty' => 3],
-            ['variant_id' => $this->v, 'branch_id' => $this->a, 'product_id' => $lain, 'qty' => 7],
+            ['service_id' => $this->service, 'product_id' => $this->produk, 'qty' => 3],
+            ['service_id' => $this->service, 'product_id' => $lain, 'qty' => 7],
         ]);
 
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()]]);
@@ -202,7 +202,7 @@ class KasirTest extends TestCase
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan(['options' => [['product_id' => $lain]]])]]);
         $this->assertStringNotContainsString('Pilih bahan', implode(' ', $r['problems']));
 
-        // bahan di luar resep durasi ini ditolak
+        // bahan di luar layanan ini ditolak
         $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan(['options' => [['product_id' => $asing]]])]])->assertStatus(422);
 
         // bayar: hanya Olive Oil (7) yang terpotong

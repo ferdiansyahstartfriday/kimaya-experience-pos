@@ -16,7 +16,6 @@ type Props = {
     variants: Paged<Varian>;
     prices: Record<number, Harga[]>;
     materials: Paged<Bahan>;
-    variantList: { id: number; name: string }[];
     products: ProdukOpt[];
     branches: CabangOpt[];
     cabang: number;
@@ -27,7 +26,7 @@ type Props = {
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const linkCls = 'text-[13px] font-semibold text-pri';
 
-export default function LayananPage({ services, service, variants, prices, materials, variantList, products, branches, cabang, categories, filter }: Props) {
+export default function LayananPage({ services, service, variants, prices, materials, products, branches, cabang, categories, filter }: Props) {
     const { can, errors } = usePage<SharedProps>().props as SharedProps & { errors: Record<string, string> };
     const [layanan, setLayanan] = useState<Layanan | 'baru' | null>(null);
     const [varian, setVarian] = useState<Varian | 'baru' | null>(null);
@@ -92,14 +91,13 @@ export default function LayananPage({ services, service, variants, prices, mater
                             </div>
 
                             <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
-                                <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Nama</Th><Th className="!px-3">Lama</Th><Th className="!px-3">Harga dasar</Th><Th className="!px-3">Harga {namaCabang}</Th>{can.pengaturanUbah && <Th className="!px-3">Aksi</Th>}</tr></thead>
+                                <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Durasi</Th><Th className="!px-3">Harga dasar</Th><Th className="!px-3">Harga {namaCabang}</Th>{can.pengaturanUbah && <Th className="!px-3">Aksi</Th>}</tr></thead>
                                 <tbody>
                                     {variants.rows.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-[#8C8C8C]">Belum ada durasi.</td></tr>}
                                     {variants.rows.map((v, i) => (
                                         <tr key={v.id} className={zebra(i)}>
                                             <td className="px-3 py-3 text-[#8C8C8C]">{(variants.page - 1) * variants.per + i + 1}</td>
-                                            <td className={`whitespace-nowrap px-3 py-3 font-semibold ${v.is_active ? '' : 'text-[#8C8C8C]'}`}>{v.name}{!v.is_active && <span className="ml-2 align-middle"><Badge tone="grey">Nonaktif</Badge></span>}</td>
-                                            <td className="whitespace-nowrap px-3 py-3 text-[#5F5F5F]">{v.duration_min} menit</td>
+                                            <td className={`whitespace-nowrap px-3 py-3 font-semibold ${v.is_active ? '' : 'text-[#8C8C8C]'}`}>{v.duration_min} menit{!v.is_active && <span className="ml-2 align-middle"><Badge tone="grey">Nonaktif</Badge></span>}</td>
                                             <td className="whitespace-nowrap px-3 py-3 text-[#5F5F5F]">{rp(v.base_price)}</td>
                                             <td className="whitespace-nowrap px-3 py-3">
                                                 {!v.available_here ? <Badge tone="red">Nonaktif di sini</Badge> : v.price_here === null ? <span className="text-[#8C8C8C]">harga dasar</span> : <span className="font-semibold">{rp(v.price_here)}</span>}
@@ -117,7 +115,7 @@ export default function LayananPage({ services, service, variants, prices, mater
                                 </tbody>
                             </table></div>
                             <Pager total={variants.total} page={variants.page} per={variants.per} noun="durasi" param="vpage" />
-                            <ResepSection serviceId={service.id} cabang={cabang} branches={branches} variants={variantList} materials={materials} products={products} canEdit={!!can.pengaturanUbah} />
+                            <ResepSection serviceId={service.id} materials={materials} products={products} canEdit={!!can.pengaturanUbah} />
                         </>
                     )}
                 </div>
@@ -171,7 +169,7 @@ function LayananForm({ layanan, categories, onClose }: { layanan: Layanan | null
 
 function VarianForm({ serviceId, varian, harga, branches, onClose }: { serviceId: number; varian: Varian | null; harga: Harga[]; branches: CabangOpt[]; onClose: () => void }) {
     const { data, setData, post, put, processing, errors } = useForm({
-        name: varian?.name ?? '', duration_min: varian ? String(varian.duration_min) : '60', base_price: varian ? String(varian.base_price) : '', is_active: varian ? !!varian.is_active : true,
+        duration_min: varian ? String(varian.duration_min) : '60', base_price: varian ? String(varian.base_price) : '', is_active: varian ? !!varian.is_active : true,
         // satu baris per cabang; price kosong = ikut harga dasar
         prices: branches.map((b) => {
             const h = harga.find((x) => x.branch_id === b.id);
@@ -188,7 +186,6 @@ function VarianForm({ serviceId, varian, harga, branches, onClose }: { serviceId
     return (
         <Modal title={varian ? 'Edit durasi' : 'Durasi baru'} sub="Yang dijual, dijadwalkan, dan dihitung di kasir" onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
-                <Field label="Nama durasi" error={errors.name} hint="Contoh: Balinese 60"><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                 <div className="grid grid-cols-2 gap-4">
                     <Field label="Durasi (menit)" error={errors.duration_min}><input type="number" min="5" className={inputCls} value={data.duration_min} onChange={(e) => setData('duration_min', e.target.value)} /></Field>
                     <Field label="Harga dasar" error={errors.base_price}>
