@@ -24,15 +24,16 @@ class KasirController extends Controller
         $cabang = $this->cabang($u);
         $b = DB::selectOne('SELECT id, code, name, tax_enabled, tax_percent, service_enabled, service_percent, price_mode FROM branches WHERE id = ?', [$cabang]);
 
-        $grup = collect(DB::select('SELECT g.id, g.service_id, g.name, p.id AS pid, p.name AS pname, p.unit, COALESCE(ps.qty, 0) AS stok FROM service_option_groups g JOIN service_option_products op ON op.group_id = g.id JOIN products p ON p.id = op.product_id LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = ? ORDER BY g.name, p.name', [$cabang]))->groupBy('service_id');
+        // bahan pilihan per durasi di cabang ini (CS memilih satu saat kasir), lengkap dengan stok cabang
+        $pilihan = collect(DB::select('SELECT m.variant_id, p.id, p.name, p.unit, COALESCE(ps.qty, 0) AS stok FROM service_materials m JOIN products p ON p.id = m.product_id LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = m.branch_id WHERE m.branch_id = ? AND m.is_choice = 1 ORDER BY p.name', [$cabang]))->groupBy('variant_id');
         $layanan = collect(DB::select('SELECT s.id, s.name, k.name AS kategori, v.id AS vid, v.duration_min, COALESCE(p.price, v.base_price) AS price
             FROM services s JOIN service_categories k ON k.id = s.category_id JOIN service_variants v ON v.service_id = s.id
             LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ?
             WHERE s.is_active = 1 AND v.is_active = 1 AND COALESCE(p.is_available, 1) = 1 ORDER BY k.sort_order, s.name, v.duration_min', [$cabang]))
             ->groupBy('id')->map(fn ($rows) => [
                 'id' => $rows[0]->id, 'name' => $rows[0]->name, 'kategori' => $rows[0]->kategori,
-                'variants' => $rows->map(fn ($v) => ['id' => $v->vid, 'durasi' => (int) $v->duration_min, 'price' => (int) $v->price])->values(),
-                'grup' => ($grup[$rows[0]->id] ?? collect())->groupBy('id')->map(fn ($g) => ['id' => $g[0]->id, 'name' => $g[0]->name, 'produk' => $g->map(fn ($p) => ['id' => $p->pid, 'name' => $p->pname, 'stok' => (int) $p->stok, 'unit' => $p->unit])->values()])->values(),
+                'variants' => $rows->map(fn ($v) => ['id' => $v->vid, 'durasi' => (int) $v->duration_min, 'price' => (int) $v->price,
+                    'pilihan' => ($pilihan[$v->vid] ?? collect())->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'stok' => (int) $p->stok, 'unit' => $p->unit])->values()])->values(),
             ])->values();
 
         $membership = Setting::get('membership');
@@ -152,7 +153,7 @@ class KasirController extends Controller
             'jadwal' => 'nullable|date_format:Y-m-d\TH:i|after_or_equal:'.now(Jadwal::TZ)->format('Y-m-d').' 00:00|before_or_equal:+30 days',   // jam mulai layanan (WIB); kosong = sekarang; mundur paling jauh awal hari ini WIB
             'items' => 'nullable|array|max:40', 'items.*.type' => 'required|in:service,product,membership,voucher',
             'items.*.variant_id' => 'nullable|integer', 'items.*.product_id' => 'nullable|integer', 'items.*.voucher_id' => 'nullable|integer', 'items.*.qty' => 'nullable|integer',
-            'items.*.therapist_id' => 'nullable|integer', 'items.*.options' => 'nullable|array', 'items.*.options.*.group_id' => 'required|integer', 'items.*.options.*.product_id' => 'required|integer',
+            'items.*.therapist_id' => 'nullable|integer', 'items.*.options' => 'nullable|array', 'items.*.options.*.product_id' => 'required|integer',
             'items.*.discount' => 'nullable|array', 'items.*.discount.kind' => 'nullable|in:none,member,birthday,preset,manual',
             'items.*.discount.type_id' => 'nullable|integer', 'items.*.discount.mode' => 'nullable|in:percent,nominal', 'items.*.discount.value' => 'nullable|integer|min:0|max:1000000000', 'items.*.discount.reason' => 'nullable|string|max:255',
             'trx' => 'nullable|array', 'trx.kind' => 'nullable|in:none,preset,manual', 'trx.type_id' => 'nullable|integer', 'trx.mode' => 'nullable|in:percent,nominal', 'trx.value' => 'nullable|integer|min:0|max:1000000000', 'trx.reason' => 'nullable|string|max:255',

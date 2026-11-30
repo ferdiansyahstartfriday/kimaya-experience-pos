@@ -195,19 +195,18 @@ class AgendaTest extends TestCase
         $this->assertSame('AG-BBB-261126-0001', DB::table('appointments')->where('branch_id', $this->b)->value('number'));
     }
 
-    public function test_pilihan_produk_harus_milik_grup_layanan(): void
+    public function test_pilihan_bahan_harus_salah_satu_pilihan_resep_durasi_itu(): void
     {
         $this->as('cs');
         $p1 = DB::table('products')->insertGetId(['sku' => 'P1', 'name' => 'Gayo Coffee', 'unit' => 'gr', 'created_at' => now(), 'updated_at' => now()]);
         $p2 = DB::table('products')->insertGetId(['sku' => 'P2', 'name' => 'Avocado', 'unit' => 'gr', 'created_at' => now(), 'updated_at' => now()]);
-        $g = DB::table('service_option_groups')->insertGetId(['service_id' => $this->service, 'name' => 'Aroma']);
-        DB::table('service_option_products')->insert(['group_id' => $g, 'product_id' => $p1, 'qty' => 30]);
+        DB::table('service_materials')->insert(['variant_id' => $this->v60, 'branch_id' => $this->a, 'product_id' => $p1, 'qty' => 30, 'is_choice' => 1]);
 
-        $this->post('/agenda', $this->payload(['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'options' => [['group_id' => $g, 'product_id' => $p2]]]]]))
+        $this->post('/agenda', $this->payload(['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'options' => [['product_id' => $p2]]]]]))
             ->assertSessionHasErrors('items.0.options');
-        $this->post('/agenda', $this->payload(['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'options' => [['group_id' => $g, 'product_id' => $p1]]]]]))
+        $this->post('/agenda', $this->payload(['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'options' => [['product_id' => $p1]]]]]))
             ->assertSessionDoesntHaveErrors();
-        $this->assertSame([['group_id' => $g, 'product_id' => $p1]], json_decode(DB::table('appointment_items')->value('options'), true));
+        $this->assertSame([['product_id' => $p1]], json_decode(DB::table('appointment_items')->value('options'), true));
     }
 
     // ---------- status, batal, tambah layanan

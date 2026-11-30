@@ -329,7 +329,7 @@ class Penjualan
             } else {
                 $masalah[] = "Pilih terapis untuk {$l['name']}.";
             }
-            $l['options'] = self::opsi($i, $l, $it['options'] ?? [], $masalah);
+            $l['options'] = self::opsi($i, $l, $cabang, $it['options'] ?? [], $masalah);
         } elseif ($it['type'] === 'product') {
             $p = DB::selectOne('SELECT id, name, price FROM products WHERE id = ? AND is_active = 1 AND is_sellable = 1 AND price IS NOT NULL', [$it['product_id'] ?? 0]);
             if (! $p) {
@@ -372,32 +372,25 @@ class Penjualan
         return $l;
     }
 
-    // Grup pilihan produk layanan wajib dipilih; yang dikirim harus anggota grup layanan itu. Hasil disnapshot lengkap dengan nama.
-    private static function opsi(int $i, array $l, array $pilihan, array &$masalah): ?array
+    // Durasi yang punya baris "pilihan" di resep cabang ini wajib dipilih satu bahannya; yang dikirim harus salah satu pilihan itu. Hasil disnapshot dengan nama.
+    private static function opsi(int $i, array $l, int $cabang, array $pilihan, array &$masalah): ?array
     {
-        $grup = DB::select('SELECT id, name FROM service_option_groups WHERE service_id = ? ORDER BY id', [$l['service_id']]);
-        $dipilih = [];
-        foreach ($pilihan as $o) {
-            $dipilih[(int) $o['group_id']] = (int) $o['product_id'];
+        $ada = DB::select('SELECT p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.variant_id = ? AND m.branch_id = ? AND m.is_choice = 1 ORDER BY p.name', [$l['item_id'], $cabang]);
+        if (! $ada) {
+            return null;
         }
-        $out = [];
-        foreach ($grup as $g) {
-            $pid = $dipilih[$g->id] ?? null;
-            if (! $pid) {
-                $masalah[] = "Pilih {$g->name} untuk {$l['name']}.";
-                continue;
-            }
-            $p = DB::selectOne('SELECT p.id, p.name FROM service_option_products op JOIN products p ON p.id = op.product_id WHERE op.group_id = ? AND op.product_id = ?', [$g->id, $pid]);
-            if (! $p) {
-                throw ValidationException::withMessages(["items.$i.options" => 'Pilihan produk tidak valid untuk layanan ini.']);
-            }
-            $out[] = ['group_id' => (int) $g->id, 'product_id' => (int) $p->id, 'group' => $g->name, 'product' => $p->name];
-        }
-        if (array_diff_key($dipilih, array_column($grup, null, 'id'))) {
-            throw ValidationException::withMessages(["items.$i.options" => 'Pilihan produk tidak valid untuk layanan ini.']);
-        }
+        $pid = (int) ($pilihan[0]['product_id'] ?? 0);
+        if (! $pid) {
+            $masalah[] = "Pilih bahan untuk {$l['name']}.";
 
-        return $out ?: null;
+            return null;
+        }
+        foreach ($ada as $p) {
+            if ((int) $p->id === $pid) {
+                return [['product_id' => (int) $p->id, 'group' => 'Bahan', 'product' => $p->name]];
+            }
+        }
+        throw ValidationException::withMessages(["items.$i.options" => 'Pilihan bahan tidak valid untuk durasi ini.']);
     }
 
     // ---------------------------------------------------------------- diskon
@@ -625,12 +618,13 @@ class Penjualan
         if ($l['type'] !== 'service') {
             return;
         }
-        foreach (DB::select('SELECT product_id, qty FROM service_materials WHERE variant_id = ? AND branch_id = ?', [$l['item_id'], $cabang]) as $m) {
+        // baris tetap selalu terpotong; dari baris pilihan hanya bahan yang dipilih CS
+        $pilih = array_column($l['options'] ?? [], 'product_id');
+        foreach (DB::select('SELECT product_id, qty, is_choice FROM service_materials WHERE variant_id = ? AND branch_id = ?', [$l['item_id'], $cabang]) as $m) {
+            if ($m->is_choice && ! in_array((int) $m->product_id, $pilih, true)) {
+                continue;
+            }
             Stok::ubah($m->product_id, $cabang, 'usage', -$m->qty * $l['qty'], $user, "$invoice: {$l['name']}", null, $sale);
-        }
-        foreach ($l['options'] ?? [] as $o) {
-            $qty = (int) DB::selectOne('SELECT qty FROM service_option_products WHERE group_id = ? AND product_id = ?', [$o['group_id'], $o['product_id']])->qty;
-            Stok::ubah($o['product_id'], $cabang, 'usage', -$qty * $l['qty'], $user, "$invoice: {$l['name']} ({$o['product']})", null, $sale);
         }
     }
 }

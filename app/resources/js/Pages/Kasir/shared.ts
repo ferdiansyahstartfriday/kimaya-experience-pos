@@ -1,8 +1,7 @@
 import { num } from '@/lib/format';
 
-export type Varian = { id: number; durasi: number; price: number };
-export type Grup = { id: number; name: string; produk: { id: number; name: string; stok: number; unit: string }[] };
-export type Layanan = { id: number; name: string; kategori: string; variants: Varian[]; grup: Grup[] };
+export type Varian = { id: number; durasi: number; price: number; pilihan: { id: number; name: string; stok: number; unit: string }[] };   // pilihan = bahan yang wajib dipilih CS untuk durasi ini
+export type Layanan = { id: number; name: string; kategori: string; variants: Varian[] };
 export type Produk = { id: number; name: string; sku: string; price: number; unit: string; stok: number };
 export type Metode = { id: number; name: string; type: 'cash' | 'qris' | 'edc' | 'transfer' | 'point' };
 export type Diskon = { id: number; name: string; type: 'percent' | 'nominal'; value: number };
@@ -12,7 +11,7 @@ export type Cust = { id: number; name: string; phone: string | null; memberId: s
 export type Disc = { kind: 'none' | 'member' | 'birthday' | 'preset' | 'manual'; type_id?: number; mode?: 'percent' | 'nominal'; value?: number; reason?: string };
 export type Line = {
     key: string; type: 'service' | 'product' | 'membership' | 'voucher'; service?: Layanan; variant_id?: number; product_id?: number; voucher_id?: number; name: string;
-    qty: number; therapist_id: number | null; options: { group_id: number; product_id: number; label: string }[]; discount: Disc;
+    qty: number; therapist_id: number | null; options: { product_id: number; label: string }[]; discount: Disc;
 };
 export type VoucherJual = { id: number; name: string; type: 'nominal' | 'percent' | 'free_treatment'; value: number | null; max_discount: number | null; price: number; layanan: string; masa: string };
 export type VoucherInfo = { id: number | null; code: string; name: string | null; type: VoucherJual['type'] | null; value: number | null; expires_on: string | null; amount: number; hangus: number; error: string | null };
@@ -31,7 +30,7 @@ export type Props = {
     member: { price: number; percent: number; birthdayVariant: number | null; varian: number[] };
     poin: { enabled: boolean; redeem_step: number; redeem_value: number };
     voucher: VoucherJual[]; metodeVoucher: number | null;
-    prefill: { customer_id: number; appointment_id: number | null; items: { variant_id: number; therapist_id: number; options: { group_id: number; product_id: number }[] }[] } | null;
+    prefill: { customer_id: number; appointment_id: number | null; items: { variant_id: number; therapist_id: number; options: { product_id: number }[] }[] } | null;
 };
 
 export const digit = (s: string) => s.replace(/\D/g, '').replace(/^0+(?=\d)/, '');

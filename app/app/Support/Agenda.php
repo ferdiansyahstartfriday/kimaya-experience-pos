@@ -30,7 +30,7 @@ class Agenda
             $mulai = $t->toDateTimeString();
             $t = $t->copy()->addMinutes($v->duration_min);
             $out[] = [
-                'variant_id' => (int) $it['variant_id'], 'therapist_id' => (int) $it['therapist_id'], 'options' => self::opsi($v->service_id, $it['options'] ?? [], $i),
+                'variant_id' => (int) $it['variant_id'], 'therapist_id' => (int) $it['therapist_id'], 'options' => self::opsi((int) $it['variant_id'], $cabang, $it['options'] ?? [], $i),
                 'start' => $mulai, 'end' => $t->toDateTimeString(), 'status' => Jadwal::status((int) $it['therapist_id'], $mulai, $t->toDateTimeString(), $kecuali),
             ];
         }
@@ -38,18 +38,18 @@ class Agenda
         return $out;
     }
 
-    // Pilihan produk harus milik grup layanan itu; satu produk per grup
-    private static function opsi(int $service, array $pilihan, int $i): array
+    // Bahan pilihan (opsional di agenda, wajib di kasir) harus salah satu baris "pilihan" resep durasi itu di cabang ini
+    private static function opsi(int $variant, int $cabang, array $pilihan, int $i): array
     {
-        $out = [];
-        foreach ($pilihan as $o) {
-            if (! DB::selectOne('SELECT 1 AS x FROM service_option_groups g JOIN service_option_products p ON p.group_id = g.id WHERE g.id = ? AND g.service_id = ? AND p.product_id = ?', [$o['group_id'], $service, $o['product_id']])) {
-                throw ValidationException::withMessages(["items.$i.options" => 'Pilihan produk tidak valid untuk layanan ini.']);
-            }
-            $out[(int) $o['group_id']] = ['group_id' => (int) $o['group_id'], 'product_id' => (int) $o['product_id']];
+        $pid = (int) ($pilihan[0]['product_id'] ?? 0);
+        if (! $pid) {
+            return [];
+        }
+        if (! DB::selectOne('SELECT 1 AS x FROM service_materials WHERE variant_id = ? AND branch_id = ? AND product_id = ? AND is_choice = 1', [$variant, $cabang, $pid])) {
+            throw ValidationException::withMessages(["items.$i.options" => 'Pilihan bahan tidak valid untuk durasi ini.']);
         }
 
-        return array_values($out);
+        return [['product_id' => $pid]];
     }
 
     // Bentrok jam = memblokir. Libur / cuti / luar jam hanya peringatan di form (CS boleh tetap simpan).

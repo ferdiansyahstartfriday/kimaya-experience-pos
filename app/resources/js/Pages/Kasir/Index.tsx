@@ -65,7 +65,7 @@ export default function Kasir(props: Props) {
         setLines((ls) => [...ls, nilai({ key: key(), type: 'service', service: s, variant_id: v.id, name: s.name, qty: 1, therapist_id: terapisId, options, discount: { kind: 'none' } }, cust)]);
         info(`${s.name} (${v.durasi} menit) ditambahkan ke keranjang.`);
     };
-    const klikLayanan = (s: Layanan) => (s.variants.length === 1 && !s.grup.length ? tambahLayanan(s, s.variants[0], []) : setPilih(s));
+    const klikLayanan = (s: Layanan) => (s.variants.length === 1 && !s.variants[0].pilihan.length ? tambahLayanan(s, s.variants[0], []) : setPilih(s));
     const tambahProduk = (id: number) => {
         const p = produk.find((x) => x.id === id)!;
         setLines((ls) => (ls.some((l) => l.product_id === id) ? ls.map((l) => (l.product_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'product', product_id: id, name: p.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' } }]));
@@ -86,7 +86,7 @@ export default function Kasir(props: Props) {
             setLines(prefill.items.flatMap((i) => {
                 const s = layanan.find((x) => x.variants.some((v) => v.id === i.variant_id));
                 if (!s) return [];
-                const opsi = i.options.map((o) => ({ ...o, label: s.grup.find((g) => g.id === o.group_id)?.produk.find((p) => p.id === o.product_id)?.name ?? '' }));
+                const opsi = i.options.map((o) => ({ ...o, label: s.variants.find((v) => v.id === i.variant_id)?.pilihan.find((p) => p.id === o.product_id)?.name ?? '' }));
 
                 return [nilai({ key: key(), type: 'service', service: s, variant_id: i.variant_id, name: s.name, qty: 1, therapist_id: i.therapist_id, options: opsi, discount: { kind: 'none' } }, c)];
             }));
@@ -102,7 +102,7 @@ export default function Kasir(props: Props) {
     }, [cari]);
 
     // ---- kiriman ke server (pratinjau dan simpan memakai bentuk yang sama)
-    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, product_id: l.product_id, voucher_id: l.voucher_id, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ group_id: o.group_id, product_id: o.product_id })), discount: l.discount }));
+    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, product_id: l.product_id, voucher_id: l.voucher_id, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ product_id: o.product_id })), discount: l.discount }));
     const body = () => ({
         customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, note, jadwal: jadwal || null, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
         payments: [...(vch?.code.trim() && metodeVoucher ? [{ method_id: metodeVoucher, code: vch.code }] : []), ...bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
@@ -197,7 +197,7 @@ export default function Kasir(props: Props) {
                                 <div className="text-[17px] font-semibold">{s.name}</div>
                                 <span className="mt-1 inline-block rounded-full bg-[#F1F1F1] px-3 py-0.5 text-[12px] font-medium text-[#5F5F5F]">{s.kategori}</span>
                                 <div className="mt-4 text-[13px] text-[#5F5F5F]">{s.variants.length > 1 ? `${s.variants.length} varian · mulai ${rp(Math.min(...s.variants.map((v) => v.price)))}` : `${s.variants[0].durasi} menit · ${rp(s.variants[0].price)}`}</div>
-                                {s.grup.map((g) => <div key={g.id} className="text-[13px] text-pri">{g.produk.length} pilihan {g.name.toLowerCase()}</div>)}
+                                {s.variants.some((v) => v.pilihan.length > 0) && <div className="text-[13px] text-pri">Pilih bahan saat memesan</div>}
                             </button>
                         ))}
                         {tab === 'produk' && produk.filter((p) => cocok(p.name)).map((p) => (

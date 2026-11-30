@@ -135,11 +135,11 @@ function TambahLayanan({ s, form, onClose }: { s: Detail; form: FormData; onClos
 
 // ------------------------------------------------------------------ baris layanan (dipakai form baru dan tambah layanan)
 
-type Item = { variant_id: string; therapist_id: string; options: Record<number, string> };
-const kosong = (): Item => ({ variant_id: '', therapist_id: '', options: {} });
+type Item = { variant_id: string; therapist_id: string; bahan: string };   // bahan = pilihan bahan (opsional di agenda, wajib di kasir)
+const kosong = (): Item => ({ variant_id: '', therapist_id: '', bahan: '' });
 const payloadItem = (i: Item) => ({
     variant_id: Number(i.variant_id), therapist_id: Number(i.therapist_id),
-    options: Object.entries(i.options).filter(([, p]) => p).map(([g, p]) => ({ group_id: Number(g), product_id: Number(p) })),
+    options: i.bahan ? [{ product_id: Number(i.bahan) }] : [],
 });
 
 function LayananRow({ idx, it, variants, terapis, status, waktu, error, onChange, onRemove }: {
@@ -158,13 +158,13 @@ function LayananRow({ idx, it, variants, terapis, status, waktu, error, onChange
                 <span className="truncate">{v ? `${v.service} · ${v.durasi} menit · ${rp(v.harga)}` : 'Pilih layanan'}</span>
                 <Icon name="caret" className="size-5 shrink-0 text-[#5F5F5F]" />
             </button>
-            {pilih && <PilihLayanan variants={variants} onClose={() => setPilih(false)} onPilih={(id) => { onChange({ ...it, variant_id: String(id), options: {} }); setPilih(false); }} />}
-            {v?.grup.map((g) => (
-                <select key={g.id} className={`${inputCls} mt-2 h-10`} value={it.options[g.id] ?? ''} onChange={(e) => onChange({ ...it, options: { ...it.options, [g.id]: e.target.value } })}>
-                    <option value="">{g.name} (pilih nanti di kasir)</option>
-                    {g.produk.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {pilih && <PilihLayanan variants={variants} onClose={() => setPilih(false)} onPilih={(id) => { onChange({ ...it, variant_id: String(id), bahan: '' }); setPilih(false); }} />}
+            {v && v.pilihan.length > 0 && (
+                <select className={`${inputCls} mt-2 h-10`} value={it.bahan} onChange={(e) => onChange({ ...it, bahan: e.target.value })}>
+                    <option value="">Bahan (pilih nanti di kasir)</option>
+                    {v.pilihan.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
-            ))}
+            )}
             <div className="mt-2 flex items-center gap-3">
                 <select className={`${inputCls} h-10 flex-1 ${salah || peringatan ? 'border-[#E5483B] text-[#E5483B]' : ''}`} value={it.therapist_id} onChange={(e) => onChange({ ...it, therapist_id: e.target.value })}>
                     <option value="">Pilih terapis</option>

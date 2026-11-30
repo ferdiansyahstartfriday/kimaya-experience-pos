@@ -12,7 +12,7 @@ export type Detail = {
     logs: { status: Status; jam: string; oleh: string | null }[];
     wa: string | null; waJenis: 'konfirmasi' | 'pengingat';
 };
-export type Varian = { id: number; service: string; variant: string; durasi: number; harga: number; grup: { id: number; name: string; produk: { id: number; name: string }[] }[] };
+export type Varian = { id: number; service: string; variant: string; durasi: number; harga: number; pilihan: { id: number; name: string }[] };
 export type FormData = {
     variants: Varian[]; terapis: { id: number; name: string }[]; alasan: { id: number; name: string }[];
     customer: { id: number; name: string; phone: string | null; member: number | boolean; zenwel_visits: number } | null;

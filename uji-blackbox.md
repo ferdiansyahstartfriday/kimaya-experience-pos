@@ -30,7 +30,7 @@ Cara isi: kolom **Hasil** tulis `L` (lulus) atau `G` (gagal), kolom **Catatan** 
 | Member benefit (diskon 15%) | Balinese 60 dan 90, semua varian Traditional, Lymphatic, Body Scrub. Hot Stone **tidak** termasuk |
 | Voucher | Template: Gift Voucher 200K (jual 200rb), Gift Voucher 500K (jual 475rb), Free Balinese 60, Disc 20% Body Care, Kompensasi 100K. Kode aktif siap pakai: `KEV-5YTP-7XQJ` dan `KEV-49RN-VU43` (keduanya Kompensasi 100K) |
 | Produk | Lavender 30 ml (stok SBY **0**), Coffee Body Scrub (SBY 3), Nature Glow Magnolia (SBY 18) |
-| Grup pilihan produk | Body Scrub / Aroma Scrub (kasir wajib memilih satu) |
+| Pilihan bahan | Body Scrub 60: Scrub Avocado / Scrub Gayo Coffee (kasir wajib memilih satu) |
 | Metode bayar | Tunai, QRIS, Voucher, Poin, EDC BCA/Mandiri/BRI, Transfer BCA |
 | Agenda seed | 11 agenda SBY (booked, arrived, in_progress, done, cancelled) |
 
@@ -192,7 +192,7 @@ Login CS SBY kecuali disebut lain. Untuk tiap transaksi cek: total, rincian paja
 | KSR-02 | Terapis wajib | Tambah layanan tanpa pilih terapis, klik Bayar | Bayar tidak aktif, alasan tampil di daftar alasan tombol | | |
 | KSR-03 | Customer wajib untuk layanan | Layanan tanpa customer | Tidak bisa bayar. Produk saja tanpa customer boleh ("Umum") | | |
 | KSR-04 | Pilih varian | Klik layanan yang punya beberapa durasi | Muncul pilihan durasi sebelum masuk keranjang | | |
-| KSR-05 | Pilihan produk wajib | Tambah Body Scrub 60 | Wajib pilih satu aroma, tidak bisa bayar sebelum dipilih. Pilihan tercetak di struk | | |
+| KSR-05 | Pilihan bahan wajib | Tambah Body Scrub 60 | Wajib pilih satu bahan, tidak bisa bayar sebelum dipilih. Pilihan tercetak di struk | | |
 | KSR-06 | Pembayaran pas | Bayar Tunai kurang Rp1 dari total, lalu lebih (non-tunai) | Kurang ditolak. Lebih di metode non-tunai ditolak | | |
 | KSR-07 | Kembalian tunai | Bayar Tunai lebih besar dari total | Kembalian dihitung benar | | |
 | KSR-08 | Bayar gabungan | Tunai sebagian + QRIS sisanya | Total pas, faktur mencatat 2 baris pembayaran | | |
