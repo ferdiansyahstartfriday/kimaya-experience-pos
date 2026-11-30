@@ -88,13 +88,6 @@ Route::middleware('auth')->group(function () {
             Route::post('{id}/reset', [AkunController::class, 'reset'])->whereNumber('id');
         });
 
-        // sub-menu yang belum dibangun
-        foreach (config('permissions.pengaturan') as $key => $sub) {
-            if (! in_array($key, ['cabang', 'akun', 'metode', 'diskon', 'alasan', 'membership', 'wa'], true)) {
-                Route::get($key, fn () => Inertia::render('Segera', ['title' => $sub['label'], 'pengaturan' => true]))
-                    ->middleware('akses:pengaturan.'.$key);
-            }
-        }
     });
 
     // ---- Layanan, Terapis, Void: dulu sub-menu Pengaturan, kini menu utama. Baca = Admin + Owner, ubah = Admin (pengaturan_ubah)

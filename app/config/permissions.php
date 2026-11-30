@@ -30,7 +30,6 @@ return [
         'diskon'     => ['label' => 'Tipe diskon',        'icon' => 'tag',    'roles' => ['admin']],
         'alasan'     => ['label' => 'Alasan pembatalan',  'icon' => 'close',  'roles' => ['admin']],
         'wa'         => ['label' => 'Template WhatsApp',  'icon' => 'agenda', 'roles' => ['admin']],
-        'migrasi'    => ['label' => 'Migrasi Zenwel',     'icon' => 'arrow',  'roles' => ['admin']],
     ],
 
     // Izin aksi di luar menu. Dipakai middleware `akses:<kunci>` dan dikirim ke UI sebagai `can`.
