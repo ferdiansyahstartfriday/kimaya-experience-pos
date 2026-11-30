@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -163,6 +164,9 @@ class Penjualan
                     DB::insert('INSERT INTO birthday_claims (customer_id, year, sale_id) VALUES (?, ?, ?)', [$custId, $l['birthday_year'], $sale]);
                 }
             }
+            if (! $agenda && $custId) {
+                self::agendaDariKasir($user, $cabang, (int) $custId, $sale, $in);
+            }
             if ($agenda) {
                 DB::update("UPDATE appointments SET status = 'done', updated_at = NOW() WHERE id = ?", [$agenda->id]);
                 DB::insert("INSERT INTO appointment_logs (appointment_id, status, user_id, created_at) VALUES (?, 'done', ?, NOW())", [$agenda->id, $user->id]);
@@ -174,6 +178,45 @@ class Penjualan
 
             return $sale;
         });
+    }
+
+    // Layanan yang dibayar langsung di kasir otomatis tercatat di Agenda dan tertaut ke faktur. Syarat: ada customer (agenda wajib punya customer)
+    // dan semua layanan sudah ada terapisnya; selain itu faktur tetap jadi tanpa agenda. Jam mulai = isian kasir (kosong = sekarang), layanan berurutan.
+    // Jam sudah lewat atau sekarang = Selesai; jam di depan = Dipesan (sudah dibayar, ditandai dari faktur lunas). Bentrok terapis menggagalkan transaksi.
+    private static function agendaDariKasir(User $user, int $cabang, int $customer, int $sale, array $in): void
+    {
+        $items = [];
+        foreach ($in['items'] ?? [] as $it) {
+            if (($it['type'] ?? '') !== 'service') {
+                continue;
+            }
+            if (empty($it['therapist_id'])) {
+                return;
+            }
+            for ($n = 0; $n < max(1, (int) ($it['qty'] ?? 1)); $n++) {
+                $items[] = ['variant_id' => $it['variant_id'], 'therapist_id' => $it['therapist_id'], 'options' => $it['options'] ?? []];
+            }
+        }
+        if (! $items) {
+            return;
+        }
+
+        $mulai = ($j = $in['jadwal'] ?? null) ? Carbon::createFromFormat('Y-m-d\TH:i', $j, Jadwal::TZ)->utc() : now()->startOfMinute();
+        Jadwal::kunci(array_column($items, 'therapist_id'));
+        $rows = Agenda::susun($cabang, $mulai->toDateTimeString(), $items);
+        Agenda::tolakSibuk($rows);
+
+        $selesai = $mulai->lte(now());
+        $kode = DB::selectOne('SELECT code FROM branches WHERE id = ?', [$cabang])->code;
+        DB::insert('INSERT INTO appointments (number, branch_id, customer_id, start_at, status, source, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, \'kasir\', ?, NOW(), NOW())', [
+            Nomor::buat('AG-'.$kode.'-'.now(Jadwal::TZ)->format('ymd')), $cabang, $customer, $rows[0]['start'], $selesai ? 'done' : 'booked', $user->id,
+        ]);
+        $id = (int) DB::getPdo()->lastInsertId();
+        Agenda::simpanItems($id, $rows);
+        foreach ($selesai ? ['booked', 'arrived', 'done'] : ['booked'] as $st) {
+            Agenda::catat($id, $st, $user->id);
+        }
+        DB::update('UPDATE sales SET appointment_id = ? WHERE id = ?', [$id, $sale]);
     }
 
     // ---------------------------------------------------------------- void
@@ -206,7 +249,9 @@ class Penjualan
             $out[] = 'Status member (Magic Card) dicabut';
         }
         if ($s->appointment_id) {
-            $out[] = 'Agenda kembali ke status Hadir, bisa dibayar ulang';
+            $out[] = DB::selectOne("SELECT 1 AS x FROM appointments WHERE id = ? AND source = 'kasir'", [$s->appointment_id])
+                ? 'Agenda dari kasir dibatalkan, jadwal terapis dilepas'
+                : 'Agenda kembali ke status Hadir, bisa dibayar ulang';
         }
 
         return [...$out, ...Voucher::dampak($id)];
@@ -243,7 +288,10 @@ class Penjualan
                 DB::update('UPDATE customers SET member_id = NULL, member_since = NULL, member_sale_id = NULL, updated_at = NOW() WHERE id = ? AND member_sale_id = ?', [$s->customer_id, $id]);
             }
 
-            if ($s->appointment_id && DB::selectOne("SELECT 1 AS x FROM appointments WHERE id = ? AND status = 'done'", [$s->appointment_id])) {
+            if ($s->appointment_id && DB::selectOne("SELECT 1 AS x FROM appointments WHERE id = ? AND source = 'kasir' AND status NOT IN ('cancelled', 'no_show')", [$s->appointment_id])) {
+                DB::update("UPDATE appointments SET status = 'cancelled', cancelled_by = ?, updated_at = NOW() WHERE id = ?", [$userId, $s->appointment_id]);
+                DB::insert("INSERT INTO appointment_logs (appointment_id, status, user_id, created_at) VALUES (?, 'cancelled', ?, NOW())", [$s->appointment_id, $userId]);
+            } elseif ($s->appointment_id && DB::selectOne("SELECT 1 AS x FROM appointments WHERE id = ? AND status = 'done'", [$s->appointment_id])) {
                 DB::update("UPDATE appointments SET status = 'arrived', updated_at = NOW() WHERE id = ?", [$s->appointment_id]);
                 DB::insert("INSERT INTO appointment_logs (appointment_id, status, user_id, created_at) VALUES (?, 'arrived', ?, NOW())", [$s->appointment_id, $userId]);
             }

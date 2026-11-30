@@ -63,7 +63,7 @@ Cara pindah akun: klik avatar bulat di kiri bawah (Keluar), lalu login lagi.
 
 **Harus ditolak (403 atau 404)**
 - [ ] Ketik di URL: `/komisi`, `/pengaturan`, `/layanan`, `/terapis`, `/void` semuanya 403
-- [ ] `/produk/opname`, `/voucher/template`, `/voucher/kode` semuanya 403
+- [ ] `/voucher/template`, `/voucher/kode` 403 (opname boleh untuk CS di cabangnya)
 - [ ] Buka faktur Malang atau Denpasar lewat URL: 404
 
 ### A2. CS Malang (`fajar@kimaya.test`)

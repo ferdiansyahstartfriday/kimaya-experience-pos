@@ -2,11 +2,11 @@ import { router } from '@inertiajs/react';
 import type { CabangOpt } from '@/Components/CabangScope';
 
 export type Terapis = { id: number; name: string; aktif: boolean; tipe: 'kerja' | 'libur' | 'cuti'; alasan: string | null; mulai: number | null; selesai: number | null };
-export type Blok = { id: number; agenda: number; terapis: number; status: Status; customer: string; layanan: string; bayar: boolean; s: number; e: number };
+export type Blok = { id: number; agenda: number; terapis: number; status: Status; customer: string; layanan: string; bayar: boolean; dibayar: boolean; s: number; e: number };
 export type Baris = { id: number; customer: string; jam: string; layanan: string; terapis: string; total: number; wa?: string | null; jenis?: 'konfirmasi' | 'pengingat'; terkirim?: string | null };
 export type Status = 'booked' | 'arrived' | 'in_progress' | 'done' | 'cancelled' | 'no_show';
 export type Detail = {
-    id: number; number: string; status: Status; source: string; notes: string | null; total: number; bayar: boolean; alasan: string | null;
+    id: number; number: string; status: Status; source: string; notes: string | null; total: number; bayar: boolean; dibayar: boolean; alasan: string | null;
     customer: { id: number; name: string; phone: string | null; member: boolean; notes: string | null; kunjungan: number };
     items: { id: number; service: string; durasi: number; terapis: string; price: number; jam: string; opsi: string[] }[];
     logs: { status: Status; jam: string; oleh: string | null }[];

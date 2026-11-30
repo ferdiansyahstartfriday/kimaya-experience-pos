@@ -22,8 +22,11 @@ class AgendaController extends Controller
     // mengubahnya, saat agenda dibayar (PRD M4: agenda hanya bisa done setelah dibayar).
     private const LANJUT = ['booked' => 'arrived', 'arrived' => 'in_progress'];
 
-    // Agenda yang sudah hadir tetapi belum dibayar. TODO Kasir: tambahkan 'done' dan "AND NOT EXISTS (faktur lunas)" di sini dan di belumBayar().
-    private const BELUM_BAYAR = "a.status IN ('arrived','in_progress')";
+    // Agenda dianggap dibayar bila ada faktur lunas yang tertaut (dari kasir langsung maupun dari tombol Bayar di agenda).
+    private const DIBAYAR = "EXISTS (SELECT 1 FROM sales sl WHERE sl.appointment_id = a.id AND sl.status = 'completed')";
+
+    // Agenda yang sudah hadir tetapi belum dibayar
+    private const BELUM_BAYAR = "a.status IN ('arrived','in_progress') AND NOT EXISTS (SELECT 1 FROM sales sl WHERE sl.appointment_id = a.id AND sl.status = 'completed')";
 
     public function index(Request $request)
     {
@@ -46,9 +49,9 @@ class AgendaController extends Controller
 
         $blok = array_map(fn ($i) => [
             'id' => $i->id, 'agenda' => $i->appointment_id, 'terapis' => $i->therapist_id, 'status' => $i->status, 'customer' => $i->customer,
-            'layanan' => $i->service.' '.$i->duration_min, 'bayar' => $this->belumBayar($i->status),
+            'layanan' => $i->service.' '.$i->duration_min, 'bayar' => $this->belumBayar($i->status) && ! $i->dibayar, 'dibayar' => (bool) $i->dibayar,
             's' => $this->menitUtc($i->start_at), 'e' => $this->menitUtc($i->end_at),
-        ], DB::select('SELECT i.id, i.appointment_id, i.therapist_id, i.start_at, i.end_at, a.status, c.name AS customer, s.name AS service, v.duration_min
+        ], DB::select('SELECT i.id, i.appointment_id, i.therapist_id, i.start_at, i.end_at, a.status, c.name AS customer, s.name AS service, v.duration_min, '.self::DIBAYAR.' AS dibayar
             FROM appointment_items i JOIN appointments a ON a.id = i.appointment_id JOIN customers c ON c.id = a.customer_id
             JOIN service_variants v ON v.id = i.variant_id JOIN services s ON s.id = v.service_id
             WHERE a.branch_id = ? AND i.start_at >= ? AND i.start_at < ? ORDER BY i.start_at', [$cabang, $dari, $sampai]));
@@ -122,6 +125,9 @@ class AgendaController extends Controller
     {
         $a = $this->milik($request, $id);
         $next = self::LANJUT[$a->status] ?? null;
+        if ($a->status === 'in_progress' && $this->dibayar($id)) {
+            $next = 'done';   // sudah dibayar dari kasir: tidak ada pembayaran lagi yang menutupnya
+        }
         abort_unless($next, 422, 'Status agenda ini tidak bisa dimajukan.');
 
         // WHERE status = lama: klik ganda atau dua CS sekaligus tidak melompati status
@@ -143,6 +149,7 @@ class AgendaController extends Controller
 
         $boleh = $d['status'] === 'no_show' ? ['booked'] : ['booked', 'arrived'];
         abort_unless(in_array($a->status, $boleh, true), 422, 'Agenda dengan status ini tidak bisa dibatalkan.');
+        abort_if($this->dibayar($id), 422, 'Agenda ini sudah dibayar. Void fakturnya dulu bila memang dibatalkan.');
 
         DB::transaction(function () use ($d, $a, $id, $request) {
             if (DB::update('UPDATE appointments SET status = ?, cancel_reason_id = ?, cancelled_by = ?, updated_at = NOW() WHERE id = ? AND status = ?', [$d['status'], $d['reason_id'], $request->user()->id, $id, $a->status])) {
@@ -159,6 +166,7 @@ class AgendaController extends Controller
     {
         $a = $this->milik($request, $id);
         abort_unless(in_array($a->status, ['booked', 'arrived', 'in_progress'], true), 422, 'Agenda ini sudah ditutup.');
+        abort_if($this->dibayar($id), 422, 'Agenda ini sudah dibayar, layanan tambahan dibuat sebagai transaksi baru.');
         $d = $request->validate(['items' => 'required|array|size:1', ...$this->aturanItems()]);
 
         DB::transaction(function () use ($d, $a, $id) {
@@ -238,7 +246,7 @@ class AgendaController extends Controller
     private function ringkas(string $where, array $bind): array
     {
         return DB::select("SELECT a.id, a.number, a.start_at, a.status, a.source, a.notes, a.branch_id, a.confirmation_sent_at, a.reminder_sent_at,
-                c.id AS customer_id, c.name AS customer, c.phone,
+                c.id AS customer_id, c.name AS customer, c.phone, ".self::DIBAYAR." AS dibayar,
                 GROUP_CONCAT(CONCAT(s.name, ' ', v.duration_min, ' menit') ORDER BY i.start_at, i.id SEPARATOR ' + ') AS layanan,
                 GROUP_CONCAT(DISTINCT t.name ORDER BY t.name SEPARATOR ', ') AS terapis,
                 CAST(SUM(COALESCE(p.price, v.base_price)) AS SIGNED) AS total
@@ -290,7 +298,7 @@ class AgendaController extends Controller
 
         return [
             'id' => $a->id, 'number' => $a->number, 'status' => $a->status, 'source' => $a->source, 'notes' => $a->notes, 'total' => (int) $a->total,
-            'bayar' => $this->belumBayar($a->status), 'alasan' => $alasan,
+            'bayar' => $this->belumBayar($a->status) && ! $a->dibayar, 'dibayar' => (bool) $a->dibayar, 'alasan' => $alasan,
             'customer' => ['id' => $a->customer_id, 'name' => $a->customer, 'phone' => $a->phone, 'member' => (bool) $c->member_id, 'notes' => $c->notes, 'kunjungan' => (int) $c->zenwel_visits + $selesai + 1],
             'items' => array_map(fn ($i) => [
                 'id' => $i->id, 'service' => $i->service, 'durasi' => (int) $i->duration_min, 'terapis' => $i->terapis, 'price' => (int) $i->price,
@@ -324,6 +332,11 @@ class AgendaController extends Controller
             'alasan' => DB::select('SELECT id, name FROM cancellation_reasons WHERE is_active = 1 ORDER BY name'),
             'customer' => ($id = (int) $request->query('customer')) ? DB::selectOne('SELECT id, name, phone, member_id IS NOT NULL AS member, zenwel_visits FROM customers WHERE id = ?', [$id]) : null,
         ];
+    }
+
+    private function dibayar(int $id): bool
+    {
+        return (bool) DB::selectOne("SELECT 1 AS x FROM sales WHERE appointment_id = ? AND status = 'completed'", [$id]);
     }
 
     private function belumBayar(string $status): bool

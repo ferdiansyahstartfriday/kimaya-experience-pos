@@ -5,12 +5,12 @@ import { InputRp, Badge, Btn, Field, inputCls, Modal, Th, zebra } from '@/Compon
 import AppLayout from '@/Layouts/AppLayout';
 import { jamWib } from '@/Pages/Kasir/shared';
 import { StateBadge, type State } from '@/Pages/Voucher/shared';
-import { num, rp, tgl } from '@/lib/format';
+import { num, rp, tgl, tglPendek } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
-type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; therapist_id: number | null; commission_amount: number; commission_label: string | null; commission_corrected: number };
+type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; mulai: string | null; selesai: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; therapist_id: number | null; commission_amount: number; commission_label: string | null; commission_corrected: number };
 type Props = {
-    sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; cashier: string; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number };
+    sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; branch_address: string | null; cashier: string; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number };
     items: Item[]; customer: { id: number; name: string; member_id: string | null } | null;
     payments: { name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null }[];
     poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
@@ -98,7 +98,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
             subtitle={<span className="flex items-center gap-2"><Badge tone={lunas ? 'green' : 'red'}>{lunas ? 'Lunas' : 'Void'}</Badge>{menunggu && <Badge tone="gold">Menunggu persetujuan {pengajuan!.type}</Badge>}{sale.refund_status === 'pending' && <Badge tone="gold">Refund menunggu uang kembali</Badge>}{sale.refund_status === 'refunded' && <Badge tone="green">Refund selesai</Badge>}{tgl(sale.sold_at)} &middot; {sale.branch} &middot; dibuat oleh {sale.cashier}</span>}
             action={<>{lunas && can.saleAjukan && !menunggu && <Btn tone="line" className="!border-0 !bg-[#FDE8E6] !text-[#E5483B]" onClick={() => setAjukan(true)}>Ajukan void</Btn>}<Btn onClick={() => window.print()}>Cetak struk</Btn></>}
         >
-            <style>{`@media print { body * { visibility: hidden; } #struk, #struk * { visibility: visible; } #struk { display: block !important; position: absolute; left: 0; top: 0; width: 80mm; } @page { size: 80mm auto; margin: 4mm; } }`}</style>
+            <style>{`@media print { body * { visibility: hidden; } #struk, #struk * { visibility: visible; } #struk { display: block !important; position: absolute; left: 0; top: 0; width: 80mm; } @page { size: 80mm auto; margin: 4mm; } #struk { width: 72mm; } }`}</style>
 
             <div className="grid grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
                 <section className="rounded-3xl bg-white p-6">
@@ -200,28 +200,35 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
             {ajukan && <Ajukan saleId={sale.id} onClose={() => setAjukan(false)} />}
             {koreksi && <KoreksiKomisi saleId={sale.id} item={koreksi} terapis={terapisCabang} onClose={() => setKoreksi(null)} />}
 
-            {/* Struk thermal 80mm: tersembunyi di layar, satu-satunya yang tampil saat dicetak */}
+            {/* Struk thermal 80mm (area cetak 72mm), susunan sama dengan Kimaya Reserve: kop, nomor faktur, layanan + jam + terapis, total, bayar, poin */}
             <div id="struk" className="hidden font-mono text-[11px] leading-snug text-black">
-                <div className="text-center"><b className="text-[14px]">Kimaya Experience</b><div>{sale.branch}</div></div>
-                <div className="my-2 border-t border-dashed border-black" />
-                <div>{sale.invoice_no}</div><div>{tgl(sale.sold_at)}</div><div>Kasir: {sale.cashier}</div><div>Customer: {customer?.name ?? 'Umum'}</div>
-                <div className="my-2 border-t border-dashed border-black" />
+                <div className="text-center">
+                    <img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="mx-auto mb-1 h-12 w-auto brightness-0" />
+                    <b className="text-[12px]">{sale.branch}</b>
+                    {sale.branch_address && <div>{sale.branch_address}</div>}
+                </div>
+                {sale.status === 'void' && <div className="my-2 border border-black py-1 text-center font-bold">VOID</div>}
+                <div className="my-2 border-y border-dashed border-black py-2 text-center"><b className="text-[12px]">{sale.invoice_no}</b><div>{tgl(sale.sold_at)}</div></div>
+                <div className="mb-2">Customer : <b>{customer?.name ?? 'Umum'}</b></div>
                 {items.map((i) => (
-                    <div key={i.id} className="mb-1">
-                        <div>{i.item_name}{i.options.length > 0 && ` (${i.options.map((o) => o.product).join(', ')})`}</div>
-                        <div className="flex justify-between"><span>{i.qty} x {num(i.price)}</span><span>{num(i.price * i.qty)}</span></div>
+                    <div key={i.id} className="mb-2">
+                        <div className="flex justify-between gap-2"><span>{i.qty} {i.item_name}{i.options.length > 0 && ` (${i.options.map((o) => o.product).join(', ')})`}</span><span className="whitespace-nowrap">{num(i.price * i.qty)}</span></div>
+                        {i.mulai && i.selesai && <div>{tglPendek(i.mulai)} - {jamWib(i.selesai)}</div>}
+                        {i.therapist && <div>with {i.therapist}</div>}
                         {i.discount > 0 && <div className="flex justify-between"><span>{LABEL_DISKON[i.discount_kind]}</span><span>-{num(i.discount)}</span></div>}
                     </div>
                 ))}
-                <div className="my-2 border-t border-dashed border-black" />
-                <div className="flex justify-between"><span>Subtotal</span><span>{num(sale.subtotal)}</span></div>
-                {sale.discount_total > 0 && <div className="flex justify-between"><span>Diskon</span><span>-{num(sale.discount_total)}</span></div>}
-                {pctSvc > 0 && <div className="flex justify-between"><span>Service {pctSvc}%</span><span>{num(sale.service_total)}</span></div>}
-                {pctTax > 0 && <div className="flex justify-between"><span>Pajak {pctTax}%</span><span>{num(sale.tax_total)}</span></div>}
-                {sale.unique_code > 0 && <div className="flex justify-between"><span>Kode unik</span><span>{num(sale.unique_code)}</span></div>}
-                <div className="flex justify-between text-[13px] font-bold"><span>TOTAL</span><span>{num(sale.grand_total)}</span></div>
-                <div className="my-2 border-t border-dashed border-black" />
-                {payments.map((p, i) => <div key={i}><div className="flex justify-between"><span>{p.name}{p.type === 'point' && ` (${num(p.points_used)} poin)`}</span><span>{num(p.amount)}</span></div>{p.type === 'cash' && p.tendered && p.tendered > p.amount && <div className="flex justify-between"><span>Kembali</span><span>{num(p.tendered - p.amount)}</span></div>}</div>)}
+                <div className="space-y-0.5 border-t border-black pt-2">
+                    <div className="flex justify-between"><span>Subtotal</span><span>{num(sale.subtotal)}</span></div>
+                    {sale.discount_total > 0 && <div className="flex justify-between"><span>Diskon</span><span>-{num(sale.discount_total)}</span></div>}
+                    {pctSvc > 0 && <div className="flex justify-between"><span>Service {pctSvc}%</span><span>{num(sale.service_total)}</span></div>}
+                    {pctTax > 0 && <div className="flex justify-between"><span>Pajak {pctTax}%</span><span>{num(sale.tax_total)}</span></div>}
+                    {sale.unique_code > 0 && <div className="flex justify-between"><span>Kode unik</span><span>{num(sale.unique_code)}</span></div>}
+                    <div className="flex justify-between text-[13px] font-bold"><span>Total</span><span>{num(sale.grand_total)}</span></div>
+                </div>
+                <div className="mt-2 space-y-1 border-t border-dashed border-black pt-2">
+                    {payments.map((p, i) => <div key={i}><div className="flex justify-between"><span>{p.name}{p.type === 'point' && ` (${num(p.points_used)} poin)`}</span><span>{num(p.amount)}</span></div>{p.type === 'cash' && p.tendered && p.tendered > p.amount && <div className="flex justify-between"><span>Kembali</span><span>{num(p.tendered - p.amount)}</span></div>}</div>)}
+                </div>
                 {vouchers.map((v) => (
                     <div key={v.code} className="mt-3 text-center">
                         <div className="my-2 border-t border-dashed border-black" />
@@ -230,8 +237,17 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                         <b className="text-[13px]">{v.code}</b><div>Berlaku s/d {v.berlaku} di {v.cabang}</div><div>Sekali pakai. Tunjukkan kode atau QR ke kasir.</div>
                     </div>
                 ))}
-                {poin && customer?.member_id && <div className="mt-2">Poin +{num(poin.earned)} &middot; saldo {num(poin.balance)}</div>}
-                <div className="mt-3 text-center">Terima kasih</div>
+                {poin && customer?.member_id && (
+                    <div className="mt-2 space-y-0.5 border-t border-dashed border-black pt-2">
+                        <div className="flex justify-between"><span>Poin didapat</span><span>+{num(poin.earned)}</span></div>
+                        <div className="flex justify-between"><span>Saldo poin</span><span>{num(poin.balance)}</span></div>
+                    </div>
+                )}
+                {sale.note && <div className="mt-2">Catatan: {sale.note}</div>}
+                <div className="mt-3 border-t border-dashed border-black pt-2 text-center">
+                    <div>Dilayani oleh {sale.cashier}</div>
+                    <b>Terima kasih telah memilih Kimaya Experience</b>
+                </div>
             </div>
         </AppLayout>
     );

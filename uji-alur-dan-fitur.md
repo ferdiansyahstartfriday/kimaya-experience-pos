@@ -77,7 +77,7 @@ Tujuan: jalur utama harian.
 - [ ] 2. Restock 2 produk sekaligus sebagai CS (STK-03).
 - [ ] 3. Jual produk melebihi stok: tetap jalan, stok minus merah (STK-07).
 - [ ] 4. Admin Opname: ubah stok fisik, simpan, lihat di Pergerakan (STK-06).
-- [ ] 5. CS buka `/produk/opname`: 403 (STK-05).
+- [ ] 5. Owner buka `/produk/opname`: 403; CS bisa membuka dan hanya cabangnya (STK-05).
 
 ### Alur H. Komisi
 - [ ] 1. Admin > Komisi > Aturan: buat aturan per terapis + layanan. Buat duplikat: ditolak (KOM-04).

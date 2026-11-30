@@ -27,6 +27,7 @@ export default function Kasir(props: Props) {
     const [trx, setTrx] = useState<Disc>({ kind: 'none' });
     const [bayar, setBayar] = useState<Bayar[]>([]);
     const [note, setNote] = useState('');
+    const [jadwal, setJadwal] = useState('');   // jam mulai layanan (WIB, 'YYYY-MM-DDTHH:mm'); kosong = sekarang
     const [hasil, setHasil] = useState<Hasil | null>(null);
     // hasil cek kode muncul di bawah area gulir: gulirkan supaya kasir langsung melihatnya
     useEffect(() => { kotakVoucher.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [hasil?.voucher?.code, hasil?.voucher?.error, hasil?.voucher?.amount]);
@@ -103,7 +104,7 @@ export default function Kasir(props: Props) {
     // ---- kiriman ke server (pratinjau dan simpan memakai bentuk yang sama)
     const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, product_id: l.product_id, voucher_id: l.voucher_id, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ group_id: o.group_id, product_id: o.product_id })), discount: l.discount }));
     const body = () => ({
-        customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, note, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
+        customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, note, jadwal: jadwal || null, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
         payments: [...(vch?.code.trim() && metodeVoucher ? [{ method_id: metodeVoucher, code: vch.code }] : []), ...bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
             method_id: b.method_id, amount: Number(b.amount), tendered: b.type === 'cash' && b.tendered ? Number(b.tendered) : undefined,
             points: b.type === 'point' ? Math.round((Number(b.amount) / poin.redeem_value) * poin.redeem_step) : undefined,
@@ -166,6 +167,7 @@ export default function Kasir(props: Props) {
     // ---- katalog
     const cocok = (n: string) => n.toLowerCase().includes(q.toLowerCase());
     const jmlTerapisLengkap = lines.every((l) => l.type !== 'service' || l.therapist_id);
+    const adaLayanan = lines.some((l) => l.type === 'service');
     const bolehNanti = !!cust && lines.length > 0 && lines.every((l) => l.type === 'service') && jmlTerapisLengkap && !proses;
     const bolehBayar = !!hasil && lines.length > 0 && hasil.problems.length === 0 && !galat && !proses;
     const card = 'rounded-[20px] bg-white p-5 text-left shadow-[0_1px_2px_#0000000A] transition hover:ring-2 hover:ring-pri/40';
@@ -362,6 +364,13 @@ export default function Kasir(props: Props) {
                         {lines.length > 0 && (galat || hasil?.problems[0]
                             ? <div className="pt-1 text-[12px] text-[#B7791F]">&bull; {galat || hasil?.problems[0]}</div>
                             : <div className="pt-1 text-[13px] font-semibold text-[#2EAE74]">Pembayaran pas.</div>)}
+                        {adaLayanan && !prefill?.appointment_id && (
+                            <div className="mt-2 rounded-xl bg-[#F8F8F8] p-3">
+                                <div className="flex items-center justify-between"><span className="text-[12px] font-semibold">Jadwal layanan (masuk Agenda)</span>{jadwal && <button type="button" onClick={() => setJadwal('')} className="text-[12px] font-semibold text-pri">Sekarang</button>}</div>
+                                <input type="datetime-local" value={jadwal} onChange={(e) => setJadwal(e.target.value)} className={`${inputCls} mt-1 !h-10 text-[13px]`} />
+                                <div className="mt-1 text-[11px] text-[#8C8C8C]">Kosong = mulai sekarang. Jam di depan tercatat sebagai agenda yang sudah dibayar.</div>
+                            </div>
+                        )}
                         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Catatan (opsional)" className={`${inputCls} mt-2 !h-10 text-[13px]`} />
                     </div>
                     </div>

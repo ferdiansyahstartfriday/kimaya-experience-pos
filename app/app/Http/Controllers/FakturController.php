@@ -16,12 +16,25 @@ class FakturController extends Controller
     public function show(Request $request, int $id)
     {
         $u = $request->user();
-        $s = DB::selectOne('SELECT s.*, b.name AS branch, u.name AS cashier FROM sales s JOIN branches b ON b.id = s.branch_id JOIN users u ON u.id = s.cashier_id WHERE s.id = ?', [$id]);
+        $s = DB::selectOne('SELECT s.*, b.name AS branch, b.address AS branch_address, u.name AS cashier FROM sales s JOIN branches b ON b.id = s.branch_id JOIN users u ON u.id = s.cashier_id WHERE s.id = ?', [$id]);
         abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
 
         $items = DB::select('SELECT i.*, t.name AS therapist FROM sale_items i LEFT JOIN therapists t ON t.id = i.therapist_id WHERE i.sale_id = ? ORDER BY i.id', [$id]);
         foreach ($items as $i) {
             $i->options = $i->options ? json_decode($i->options, true) : [];
+            $i->mulai = $i->selesai = null;
+        }
+        // jam tiap layanan untuk struk: dari agenda yang tertaut, dipasangkan berurutan (satu baris agenda per unit qty)
+        if ($s->appointment_id) {
+            $slot = DB::select('SELECT start_at, end_at FROM appointment_items WHERE appointment_id = ? ORDER BY start_at, id', [$s->appointment_id]);
+            $layanan = array_values(array_filter($items, fn ($i) => $i->item_type === 'service'));
+            if (array_sum(array_column($layanan, 'qty')) === count($slot)) {
+                foreach ($layanan as $i) {
+                    $pakai = array_splice($slot, 0, (int) $i->qty);
+                    $i->mulai = $pakai[0]->start_at;
+                    $i->selesai = end($pakai)->end_at;
+                }
+            }
         }
         $bayar = DB::select('SELECT p.amount, p.tendered, p.points_used, p.reference, m.name, m.type FROM sale_payments p JOIN payment_methods m ON m.id = p.payment_method_id WHERE p.sale_id = ? ORDER BY p.id', [$id]);
         $cust = $s->customer_id ? DB::selectOne('SELECT id, name, member_id, member_sale_id FROM customers WHERE id = ?', [$s->customer_id]) : null;
@@ -44,7 +57,8 @@ class FakturController extends Controller
             $riwayat[] = ['at' => $s->sold_at, 'text' => "{$cust->name} menjadi member ({$cust->member_id})"];
         }
         if ($s->appointment_id) {
-            $riwayat[] = ['at' => $s->sold_at, 'text' => 'Agenda '.DB::table('appointments')->where('id', $s->appointment_id)->value('number').' selesai'];
+            $ag = DB::table('appointments')->where('id', $s->appointment_id)->first(['number', 'status']);
+            $riwayat[] = ['at' => $s->sold_at, 'text' => "Agenda {$ag->number} ".['booked' => 'dijadwalkan', 'arrived' => 'hadir', 'in_progress' => 'sedang dikerjakan', 'done' => 'selesai', 'cancelled' => 'dibatalkan', 'no_show' => 'tidak datang'][$ag->status]];
         }
         // pengajuan void/refund beserta keputusannya
         $pengajuan = DB::select('SELECT r.*, u.name AS requester, d.name AS decider, m.name AS refund_method FROM sale_requests r JOIN users u ON u.id = r.requested_by LEFT JOIN users d ON d.id = r.decided_by LEFT JOIN payment_methods m ON m.id = r.refund_method_id WHERE r.sale_id = ? ORDER BY r.id', [$id]);

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Support\Jadwal;
+use App\Support\Penjualan;
 use App\Support\Poin;
 use App\Support\Setting;
 use Carbon\Carbon;
@@ -64,6 +65,11 @@ class KasirTest extends TestCase
     {
         Carbon::setTestNow();
         parent::tearDown();
+    }
+
+    protected function alasanBatal(): int
+    {
+        return (int) (DB::table('cancellation_reasons')->value('id') ?? DB::table('cancellation_reasons')->insertGetId(['name' => 'Lainnya', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]));
     }
 
     protected function metode(string $type): int
@@ -225,6 +231,7 @@ class KasirTest extends TestCase
     public function test_nomor_faktur_berurutan(): void
     {
         $this->bayarLayananTunai();
+        Carbon::setTestNow(now()->addHours(2));   // layanan kasir masuk Agenda; terapis yang sama tidak bisa dibayar dua kali di jam yang sama
         $this->bayarLayananTunai();
         $this->assertSame(['KE-AAA-261126-0001', 'KE-AAA-261126-0002'], DB::table('sales')->orderBy('id')->pluck('invoice_no')->all());
     }
@@ -257,6 +264,7 @@ class KasirTest extends TestCase
             ->assertOk()->assertJsonFragment(['problems' => ['Saldo poin tidak cukup, saldo 200.', 'Pembayaran masih kurang Rp 226.000.']]);
 
         Poin::ubah($this->member, 'adjust', 300, null, 'bonus');   // saldo 500
+        Carbon::setTestNow(now()->addHours(2));   // terapis sudah terpakai oleh agenda pembayaran pertama
         $this->post('/kasir/bayar', ['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [
             ['method_id' => $this->metode('point'), 'points' => 500], ['method_id' => $this->metode('cash'), 'amount' => 221000, 'tendered' => 221000],
         ]])->assertRedirect()->assertSessionDoesntHaveErrors();
@@ -507,6 +515,7 @@ class KasirTest extends TestCase
         // poin dipakai kembali: member bayar sebagian dengan 500 poin lalu void
         Poin::ubah($this->member, 'adjust', 500, null, 'bonus');
         $this->actingAs($this->cs);
+        Carbon::setTestNow(now()->addHours(3));   // lewat dari agenda pembayaran sebelumnya
         $this->post('/kasir/bayar', ['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [
             ['method_id' => $this->metode('point'), 'points' => 500], ['method_id' => $this->metode('cash'), 'amount' => 221000, 'tendered' => 221000]]])->assertRedirect();
         $this->assertSame(200, Poin::saldo($this->member));   // 500 - 500 + 200 dapat
@@ -561,5 +570,87 @@ class KasirTest extends TestCase
             ->where('selected.dampak', fn ($d) => collect($d)->contains(fn ($x) => str_starts_with($x, 'Komisi Aya')) && collect($d)->contains(fn ($x) => str_contains($x, '200 poin'))));
         $this->actingAs($this->cs);
         $this->get('/void')->assertForbidden();
+    }
+
+    // ---------- layanan kasir otomatis masuk Agenda
+
+    public function test_layanan_dibayar_langsung_otomatis_masuk_agenda_selesai_dan_tertaut_faktur(): void
+    {
+        $this->bayarLayananTunai()->assertSessionDoesntHaveErrors();
+
+        $sale = DB::table('sales')->first();
+        $a = DB::table('appointments')->first();
+        $this->assertSame((int) $a->id, (int) $sale->appointment_id);
+        $this->assertSame('done', $a->status);
+        $this->assertSame($this->cust, (int) $a->customer_id);
+        $this->assertSame('2026-11-26 03:00:00', $a->start_at);
+        $i = DB::table('appointment_items')->where('appointment_id', $a->id)->first();
+        $this->assertSame($this->aya, (int) $i->therapist_id);
+        $this->assertSame('2026-11-26 04:00:00', $i->end_at);
+        $this->assertSame(['booked', 'arrived', 'done'], DB::table('appointment_logs')->where('appointment_id', $a->id)->orderBy('id')->pluck('status')->all());
+
+        $this->get("/agenda?buka={$a->id}&cabang={$this->a}")->assertInertia(fn ($p) => $p->where('selected.dibayar', true)->where('selected.bayar', false));
+
+        // struk membawa jam dan terapis tiap layanan serta alamat cabang
+        $this->get("/customer/faktur/{$sale->id}")->assertInertia(fn ($p) => $p->where('items.0.mulai', '2026-11-26 03:00:00')->where('items.0.selesai', '2026-11-26 04:00:00')->where('items.0.therapist', 'Aya')->has('sale.branch_address'));
+    }
+
+    public function test_jam_di_depan_jadi_agenda_dipesan_sudah_dibayar_dan_bisa_diselesaikan_tanpa_bayar_ulang(): void
+    {
+        $this->bayarLayananTunai(['jadwal' => '2026-11-27T14:30'])->assertSessionDoesntHaveErrors();
+
+        $a = DB::table('appointments')->first();
+        $this->assertSame('booked', $a->status);
+        $this->assertSame('2026-11-27 07:30:00', $a->start_at);   // 14.30 WIB
+        $this->assertSame((int) $a->id, (int) DB::table('sales')->value('appointment_id'));
+
+        // tidak muncul sebagai "belum dibayar" dan tidak bisa dibatalkan selagi fakturnya lunas
+        $this->get("/agenda?buka={$a->id}&cabang={$this->a}")->assertInertia(fn ($p) => $p->where('selected.dibayar', true)->where('selected.bayar', false));
+        $this->post("/agenda/{$a->id}/batal", ['status' => 'cancelled', 'reason_id' => $this->alasanBatal()])->assertStatus(422);
+
+        $this->post("/agenda/{$a->id}/maju")->assertRedirect();
+        $this->post("/agenda/{$a->id}/maju")->assertRedirect();
+        $this->assertSame('in_progress', DB::table('appointments')->where('id', $a->id)->value('status'));
+        $this->get("/agenda?buka={$a->id}&cabang={$this->a}")->assertInertia(fn ($p) => $p->where('selected.bayar', false));
+        $this->post("/agenda/{$a->id}/maju")->assertRedirect();
+        $this->assertSame('done', DB::table('appointments')->where('id', $a->id)->value('status'));
+        $this->assertSame(1, DB::table('sales')->count());   // tidak ada pembayaran kedua
+    }
+
+    public function test_bentrok_terapis_menggagalkan_transaksi_tanpa_sisa_dan_jam_di_luar_rentang_ditolak(): void
+    {
+        $this->bayarLayananTunai()->assertSessionDoesntHaveErrors();      // Aya terpakai 10.00-11.00 WIB
+
+        $this->bayarLayananTunai(['jadwal' => '2026-11-26T10:30'])->assertSessionHasErrors();
+        $this->assertSame(1, DB::table('sales')->count());
+        $this->assertSame(1, DB::table('appointments')->count());
+        $this->assertSame(95, (int) DB::table('product_stocks')->where(['product_id' => $this->bahan, 'branch_id' => $this->a])->value('qty'));   // stok dari transaksi gagal dikembalikan
+
+        $this->bayarLayananTunai(['jadwal' => '2026-12-31T10:00'])->assertSessionHasErrors('jadwal');   // lebih dari 30 hari
+        $this->bayarLayananTunai(['jadwal' => '2026-11-26 10:00'])->assertSessionHasErrors('jadwal');   // format salah
+        $this->assertSame(1, DB::table('sales')->count());
+    }
+
+    public function test_qty_dua_membuat_dua_layanan_berurutan_di_agenda(): void
+    {
+        $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'items' => [$this->layanan(['qty' => 2])], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 462000, 'tendered' => 462000]]])->assertSessionDoesntHaveErrors();
+        $this->assertSame(['2026-11-26 03:00:00', '2026-11-26 04:00:00'], DB::table('appointment_items')->orderBy('id')->pluck('start_at')->all());
+    }
+
+    public function test_void_faktur_membatalkan_agenda_dari_kasir_dan_melepas_terapis(): void
+    {
+        $this->bayarLayananTunai()->assertSessionDoesntHaveErrors();
+        $sale = (int) DB::table('sales')->value('id');
+        $agenda = (int) DB::table('sales')->value('appointment_id');
+        $this->assertSame('kasir', DB::table('appointments')->where('id', $agenda)->value('source'));
+        $this->assertContains('Agenda dari kasir dibatalkan, jadwal terapis dilepas', Penjualan::dampakVoid($sale));
+
+        Penjualan::batalkan($sale, $this->cs->id);
+        $this->assertSame('cancelled', DB::table('appointments')->where('id', $agenda)->value('status'));
+        $this->assertSame('cancelled', DB::table('appointment_logs')->where('appointment_id', $agenda)->orderByDesc('id')->value('status'));
+
+        // jam dan terapis yang sama bebas lagi: input ulang di kasir tidak bentrok dengan agenda faktur yang di-void
+        $this->bayarLayananTunai()->assertSessionDoesntHaveErrors();
+        $this->assertSame(2, DB::table('sales')->count());
     }
 }

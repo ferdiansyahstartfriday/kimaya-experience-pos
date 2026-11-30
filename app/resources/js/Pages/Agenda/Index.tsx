@@ -96,6 +96,7 @@ export default function AgendaIndex(props: Props) {
                                                 <span className={`block truncate text-[13px] font-bold ${b.status === 'cancelled' || b.status === 'no_show' ? 'text-[#8C8C8C] line-through' : ''}`}>{b.customer}</span>
                                                 <span className="block truncate text-[11px] text-[#5F5F5F]">{b.layanan}</span>
                                                 {b.bayar && <span className="mt-1 inline-block whitespace-nowrap rounded-full bg-white px-2 text-[10px] font-semibold text-[#E5483B]">Belum bayar</span>}
+                                                {b.dibayar && <span className="mt-1 inline-block whitespace-nowrap rounded-full bg-white px-2 text-[10px] font-semibold text-[#2EAE74]">Sudah dibayar</span>}
                                             </button>
                                         );
                                     })}

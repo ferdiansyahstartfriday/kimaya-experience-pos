@@ -57,9 +57,12 @@ class SettlementTest extends TestCase
     }
 
     // Jual satu layanan Rp200.000 dengan metode $metode; kembalikan id faktur
+    // tiap penjualan layanan masuk Agenda; jam mulai digeser 2 jam supaya terapis yang sama tidak bentrok antar penjualan
+    private int $urutJual = 0;
+
     protected function jual(?int $metode = null): int
     {
-        $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'items' => [['type' => 'service', 'variant_id' => $this->v60, 'therapist_id' => $this->aya, 'qty' => 1]],
+        $this->post('/kasir/bayar', ['jadwal' => now()->timezone('Asia/Jakarta')->addHours(2 * ++$this->urutJual)->format('Y-m-d\TH:i'), 'customer_id' => $this->cust, 'items' => [['type' => 'service', 'variant_id' => $this->v60, 'therapist_id' => $this->aya, 'qty' => 1]],
             'payments' => [['method_id' => $metode ?? $this->cash, 'amount' => 200000, 'tendered' => 200000]]])->assertRedirect()->assertSessionDoesntHaveErrors();
 
         return (int) DB::table('sales')->max('id');

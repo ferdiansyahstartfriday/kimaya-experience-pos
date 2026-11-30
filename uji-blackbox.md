@@ -129,7 +129,7 @@ Catatan: aturan bisnis inti (harga, diskon, pajak, poin, stok, komisi, void) sud
 | STK-02 | Cari dan filter | Cari "scrub", filter jenis dan status | Hasil sesuai | | |
 | STK-03 | Restock | CS buka Restock, tambah 2 produk sekaligus, simpan | Stok bertambah, tercatat di Pergerakan stok (jenis restock) | | |
 | STK-04 | Restock cabang lain | CS SBY coba restock ke cabang lain (ubah isian cabang di URL/form) | Tetap masuk SBY atau ditolak, tidak boleh ke cabang lain | | |
-| STK-05 | Opname hanya Admin | Login CS, buka `/produk/opname` | 403, tab Opname tersembunyi | | |
+| STK-05 | Opname: Admin semua cabang, CS cabangnya saja, Owner ditolak | Login Owner, buka `/produk/opname` | 403, tab Opname tersembunyi | | |
 | STK-06 | Opname | Admin isi stok fisik beda dari sistem | Stok jadi sama dengan isian, selisih tercatat jenis opname. Selisih 0 tidak dicatat | | |
 | STK-07 | Stok minus | Jual produk melebihi stok (kasir) | Transaksi tetap jalan, stok jadi minus, ditandai merah | | |
 | STK-08 | Hapus produk berriwayat | Hapus produk yang punya riwayat stok | Ditolak, saran nonaktifkan | | |

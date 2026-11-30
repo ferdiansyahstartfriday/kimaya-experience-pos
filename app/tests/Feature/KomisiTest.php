@@ -62,9 +62,12 @@ class KomisiTest extends TestCase
     }
 
     // Jual satu baris tunai pas; kembalikan id faktur
+    // tiap penjualan layanan masuk Agenda; jam mulai digeser 2 jam supaya terapis yang sama tidak bentrok antar penjualan
+    private int $urutJual = 0;
+
     protected function jual(array $baris, int $harga): int
     {
-        $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'items' => [$baris], 'payments' => [['method_id' => (int) DB::table('payment_methods')->where('type', 'cash')->value('id'), 'amount' => $harga, 'tendered' => $harga]]])
+        $this->post('/kasir/bayar', ['jadwal' => now()->timezone('Asia/Jakarta')->addHours(2 * ++$this->urutJual)->format('Y-m-d\TH:i'), 'customer_id' => $this->cust, 'items' => [$baris], 'payments' => [['method_id' => (int) DB::table('payment_methods')->where('type', 'cash')->value('id'), 'amount' => $harga, 'tendered' => $harga]]])
             ->assertRedirect()->assertSessionDoesntHaveErrors();
 
         return (int) DB::table('sales')->max('id');

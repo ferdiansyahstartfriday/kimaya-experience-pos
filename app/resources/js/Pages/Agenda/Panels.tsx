@@ -20,7 +20,7 @@ const Panel = ({ title, sub, onClose, children }: { title: string; sub?: string;
     </div>
 );
 
-const sumberLabel = (s: string) => SUMBER.find(([k]) => k === s)?.[1] ?? s;
+const sumberLabel = (s: string) => (s === 'kasir' ? 'Kasir' : SUMBER.find(([k]) => k === s)?.[1] ?? s);
 
 // ------------------------------------------------------------------ detail agenda (desain 03b)
 
@@ -29,13 +29,13 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
     const [modal, setModal] = useState<'batal' | 'layanan' | null>(null);
     const buka = s.status === 'booked' || s.status === 'arrived' || s.status === 'in_progress';
     const tutup = s.status === 'cancelled' || s.status === 'no_show';
-    const maju = { booked: 'Tandai hadir', arrived: 'Mulai dikerjakan' }[s.status as 'booked'];
+    const maju = s.status === 'booked' ? 'Tandai hadir' : s.status === 'arrived' ? 'Mulai dikerjakan' : s.status === 'in_progress' && s.dibayar ? 'Tandai selesai' : null;
     const langkah = tutup ? s.logs.map((l) => l.status) : (['booked', 'arrived', 'in_progress', 'done'] as const);
     const catatWa = () => router.post(`/agenda/${s.id}/wa`, { jenis: s.waJenis }, { preserveScroll: true, preserveState: true });
 
     return (
         <Panel title="Detail agenda" sub={`${s.number} · ${sumberLabel(s.source)}`} onClose={onClose}>
-            <div className="mt-2 flex gap-2"><Badge tone={ST[s.status].tone}>{ST[s.status].label}</Badge>{s.bayar && <Badge tone="red">Belum dibayar</Badge>}</div>
+            <div className="mt-2 flex gap-2"><Badge tone={ST[s.status].tone}>{ST[s.status].label}</Badge>{s.bayar && <Badge tone="red">Belum dibayar</Badge>}{s.dibayar && <Badge tone="green">Sudah dibayar</Badge>}</div>
 
             <div className="mt-4 rounded-2xl bg-[#F8F8F8] p-4">
                 <div className="flex items-center gap-2"><span className="text-[17px] font-semibold">{s.customer.name}</span>{s.customer.member && <Badge tone="gold">Member</Badge>}</div>
@@ -79,8 +79,8 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                     {s.wa && <a href={s.wa} target="_blank" rel="noreferrer" onClick={catatWa} className="grid h-12 place-items-center rounded-2xl bg-[#E3F6EC] text-[14px] font-semibold text-[#2EAE74]">{s.waJenis === 'konfirmasi' ? 'Kirim WA konfirmasi' : 'Kirim WA pengingat'}</a>}
                     {buka && (
                         <div className="grid grid-cols-2 gap-3">
-                            {form && <button onClick={() => setModal('layanan')} className="h-12 rounded-full border border-[#DADADA] text-[14px] font-semibold">Tambah layanan</button>}
-                            {s.status !== 'in_progress' && <button onClick={() => setModal('batal')} className="h-12 rounded-full bg-[#FDE8E6] text-[14px] font-semibold text-[#E5483B]">Batalkan agenda</button>}
+                            {form && !s.dibayar && <button onClick={() => setModal('layanan')} className="h-12 rounded-full border border-[#DADADA] text-[14px] font-semibold">Tambah layanan</button>}
+                            {s.status !== 'in_progress' && !s.dibayar && <button onClick={() => setModal('batal')} className="h-12 rounded-full bg-[#FDE8E6] text-[14px] font-semibold text-[#E5483B]">Batalkan agenda</button>}
                         </div>
                     )}
                     <div className="grid grid-cols-2 gap-3">
