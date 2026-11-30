@@ -1,10 +1,10 @@
 import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
-import { Btn, Field, inputCls, Modal, Pager, Th, zebra } from '@/Components/ui';
+import { Badge, Btn, Field, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import { num } from '@/lib/format';
 import type { Paged } from '@/types';
 
-export type Bahan = { id: number; product_id: number; product: string; sku: string; unit: string; qty: number };
+export type Bahan = { id: number; product_id: number; product: string; sku: string; unit: string; qty: number; is_choice: boolean | number };
 export type ProdukOpt = { id: number; sku: string; name: string; unit: string };
 
 const linkCls = 'whitespace-nowrap text-[13px] font-semibold text-pri';
@@ -34,20 +34,21 @@ export function ResepSection({ serviceId, materials, products, canEdit }: { serv
     return (
         <div className="mt-6 border-t border-[#EEE] pt-5">
             <div className="flex items-center justify-between">
-                <div><div className="text-[14px] font-semibold">Bahan</div><div className="text-[11px] text-[#8C8C8C]">Dipotong dari stok cabang saat dibayar. Lebih dari 1 bahan: CS memilih satu di kasir.</div></div>
+                <div><div className="text-[14px] font-semibold">Bahan</div><div className="text-[11px] text-[#8C8C8C]">Dipotong dari stok cabang saat dibayar. Bahan tetap selalu terpotong; dari bahan pilihan, CS memilih satu di kasir.</div></div>
                 {canEdit && <button onClick={() => setForm('baru')} className={linkCls}>+ Bahan</button>}
             </div>
 
             <div className="mt-3 overflow-x-auto">
                 <table className="w-full border-separate border-spacing-0 text-[13px]">
-                    <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Bahan</Th><Th className="!px-3">Qty</Th>{canEdit && <Th className="!px-3">Aksi</Th>}</tr></thead>
+                    <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Bahan</Th><Th className="!px-3">Qty</Th><Th className="!px-3">Dipilih di kasir</Th>{canEdit && <Th className="!px-3">Aksi</Th>}</tr></thead>
                     <tbody>
-                        {materials.rows.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-[#8C8C8C]">Belum ada bahan untuk layanan ini.</td></tr>}
+                        {materials.rows.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-[#8C8C8C]">Belum ada bahan untuk layanan ini.</td></tr>}
                         {materials.rows.map((m, i) => (
                             <tr key={m.id} className={zebra(i)}>
                                 <td className="px-3 py-3 text-[#8C8C8C]">{(materials.page - 1) * materials.per + i + 1}</td>
                                 <td className="px-3 py-3 font-semibold">{m.product}</td>
                                 <td className="whitespace-nowrap px-3 py-3 font-semibold">{num(m.qty)} {m.unit}</td>
+                                <td className="px-3 py-3">{m.is_choice ? <Badge tone="blue">Pilihan</Badge> : <span className="text-[#8C8C8C]">Tetap</span>}</td>
                                 {canEdit && <td className="px-3 py-3"><div className="flex gap-1.5"><button onClick={() => setForm(m)} className={mini}>Edit</button><button onClick={() => setHapus(m)} className={miniHapus}>Hapus</button></div></td>}
                             </tr>
                         ))}
@@ -63,7 +64,7 @@ export function ResepSection({ serviceId, materials, products, canEdit }: { serv
 }
 
 function BahanForm({ serviceId, bahan, products, onClose }: { serviceId: number; bahan: Bahan | null; products: ProdukOpt[]; onClose: () => void }) {
-    const { data, setData, post, put, processing, errors } = useForm({ product_id: bahan ? String(bahan.product_id) : '', qty: bahan ? String(bahan.qty) : '' });
+    const { data, setData, post, put, processing, errors } = useForm({ product_id: bahan ? String(bahan.product_id) : '', qty: bahan ? String(bahan.qty) : '', is_choice: !!bahan?.is_choice });
     const unit = products.find((p) => String(p.id) === data.product_id)?.unit;
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
@@ -78,6 +79,10 @@ function BahanForm({ serviceId, bahan, products, onClose }: { serviceId: number;
                 <Field label={`Qty per treatment${unit ? ` (${unit})` : ''}`} error={errors.qty} hint="Dalam satuan produk, mis. 100 untuk 100 ml.">
                     <input type="number" min="1" className={inputCls} value={data.qty} onChange={(e) => setData('qty', e.target.value)} />
                 </Field>
+                <label className="flex items-center justify-between gap-4 rounded-xl bg-[#F7F7F7] px-4 py-3">
+                    <span><span className="block text-[14px] font-semibold">Dipilih di kasir</span><span className="block text-[12px] text-[#8C8C8C]">Mati = bahan tetap, selalu terpotong. Nyala = salah satu pilihan (mis. jenis oil), CS memilih satu.</span></span>
+                    <Toggle on={data.is_choice} onChange={(v) => setData('is_choice', v)} />
+                </label>
                 <div className="grid grid-cols-2 gap-3 pt-2"><Btn type="button" tone="line" onClick={onClose}>Batal</Btn><Btn disabled={processing}>{bahan ? 'Simpan perubahan' : 'Simpan bahan'}</Btn></div>
             </form>
         </Modal>

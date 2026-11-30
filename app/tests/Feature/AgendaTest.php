@@ -202,8 +202,8 @@ class AgendaTest extends TestCase
         $p2 = DB::table('products')->insertGetId(['sku' => 'P2', 'name' => 'Avocado', 'unit' => 'gr', 'created_at' => now(), 'updated_at' => now()]);
         $p3 = DB::table('products')->insertGetId(['sku' => 'P3', 'name' => 'Aloe', 'unit' => 'gr', 'created_at' => now(), 'updated_at' => now()]);
         DB::table('service_materials')->insert([
-            ['service_id' => $this->service, 'product_id' => $p1, 'qty' => 30],
-            ['service_id' => $this->service, 'product_id' => $p3, 'qty' => 30],
+            ['service_id' => $this->service, 'product_id' => $p1, 'qty' => 30, 'is_choice' => 1],
+            ['service_id' => $this->service, 'product_id' => $p3, 'qty' => 30, 'is_choice' => 1],
         ]);
 
         $this->post('/agenda', $this->payload(['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'options' => [['product_id' => $p2]]]]]))

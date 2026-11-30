@@ -188,12 +188,12 @@ class KasirTest extends TestCase
 
     public function test_layanan_dengan_banyak_bahan_wajib_pilih_satu_dan_hanya_itu_terpotong(): void
     {
-        // layanan ini kini 3 bahan: Minyak Pijat 5 (dari setUp), Body Lotion 3, Olive Oil 7
+        // layanan ini kini 3 bahan: Minyak Pijat 5 (dari setUp, tetap), Body Lotion 3 dan Olive Oil 7 (pilihan)
         $lain = DB::table('products')->insertGetId(['sku' => 'B-2', 'name' => 'Olive Oil', 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
         $asing = DB::table('products')->insertGetId(['sku' => 'B-3', 'name' => 'Lain', 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
         DB::table('service_materials')->insert([
-            ['service_id' => $this->service, 'product_id' => $this->produk, 'qty' => 3],
-            ['service_id' => $this->service, 'product_id' => $lain, 'qty' => 7],
+            ['service_id' => $this->service, 'product_id' => $this->produk, 'qty' => 3, 'is_choice' => 1],
+            ['service_id' => $this->service, 'product_id' => $lain, 'qty' => 7, 'is_choice' => 1],
         ]);
 
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()]]);
@@ -205,11 +205,11 @@ class KasirTest extends TestCase
         // bahan di luar layanan ini ditolak
         $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan(['options' => [['product_id' => $asing]]])]])->assertStatus(422);
 
-        // bayar: hanya Olive Oil (7) yang terpotong
+        // bayar: bahan tetap Minyak Pijat (5) + pilihan Olive Oil (7); Body Lotion tidak
         $stok = fn (int $p) => (int) DB::table('product_stocks')->where(['product_id' => $p, 'branch_id' => $this->a])->value('qty');
         $sebelum = [$stok($this->bahan), $stok($lain), $stok($this->produk)];
         $this->bayarLayananTunai(['items' => [$this->layanan(['options' => [['product_id' => $lain]]])]])->assertSessionDoesntHaveErrors();
-        $this->assertSame([0, -7, 0], [$stok($this->bahan) - $sebelum[0], $stok($lain) - $sebelum[1], $stok($this->produk) - $sebelum[2]]);
+        $this->assertSame([-5, -7, 0], [$stok($this->bahan) - $sebelum[0], $stok($lain) - $sebelum[1], $stok($this->produk) - $sebelum[2]]);
     }
 
     // ---------- simpan

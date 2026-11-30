@@ -375,10 +375,10 @@ class Penjualan
         return $l;
     }
 
-    // Layanan dengan 2+ bahan: CS wajib memilih satu (harus salah satu bahan layanan itu). 1 bahan = otomatis, tanpa dipilih. Hasil disnapshot dengan nama.
+    // Layanan dengan 2+ bahan pilihan: CS wajib memilih satu (harus salah satunya). Bahan tetap tidak dipilih. Hasil disnapshot dengan nama.
     private static function opsi(int $i, array $l, int $cabang, array $pilihan, array &$masalah): ?array
     {
-        $ada = DB::select('SELECT p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ? ORDER BY p.name', [$l['service_id']]);
+        $ada = DB::select('SELECT p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ? AND m.is_choice = 1 ORDER BY p.name', [$l['service_id']]);
         if (count($ada) < 2) {
             return null;
         }
@@ -621,11 +621,12 @@ class Penjualan
         if ($l['type'] !== 'service') {
             return;
         }
-        // 1 bahan = terpotong otomatis; 2+ bahan = hanya yang dipilih CS
+        // bahan tetap selalu terpotong; bahan pilihan: kalau 2+ hanya yang dipilih CS, kalau cuma 1 dianggap tetap
         $pilih = array_column($l['options'] ?? [], 'product_id');
-        $resep = DB::select('SELECT product_id, qty FROM service_materials WHERE service_id = ?', [$l['service_id']]);
+        $resep = DB::select('SELECT product_id, qty, is_choice FROM service_materials WHERE service_id = ?', [$l['service_id']]);
+        $nPilihan = count(array_filter($resep, fn ($m) => $m->is_choice));
         foreach ($resep as $m) {
-            if (count($resep) > 1 && ! in_array((int) $m->product_id, $pilih, true)) {
+            if ($m->is_choice && $nPilihan > 1 && ! in_array((int) $m->product_id, $pilih, true)) {
                 continue;
             }
             Stok::ubah($m->product_id, $cabang, 'usage', -$m->qty * $l['qty'], $user, "$invoice: {$l['name']}", null, $sale);

@@ -50,9 +50,9 @@ class LayananController extends Controller
 
             // bahan layanan (berlaku di semua cabang)
             $materials = Page::of(
-                'm.id, m.product_id, p.name AS product, p.sku, p.unit, m.qty',
+                'm.id, m.product_id, p.name AS product, p.sku, p.unit, m.qty, m.is_choice',
                 'FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ?',
-                [$id], 'p.name', (int) $request->query('rpage', 1), 10,
+                [$id], 'm.is_choice, p.name', (int) $request->query('rpage', 1), 10,
             );
         }
 
