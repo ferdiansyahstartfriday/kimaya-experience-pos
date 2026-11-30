@@ -627,8 +627,11 @@ class KasirTest extends TestCase
         $this->assertSame(95, (int) DB::table('product_stocks')->where(['product_id' => $this->bahan, 'branch_id' => $this->a])->value('qty'));   // stok dari transaksi gagal dikembalikan
 
         $this->bayarLayananTunai(['jadwal' => '2026-12-31T10:00'])->assertSessionHasErrors('jadwal');   // lebih dari 30 hari
+        $this->bayarLayananTunai(['jadwal' => '2026-11-25T23:59'])->assertSessionHasErrors('jadwal');   // kemarin WIB ditolak
         $this->bayarLayananTunai(['jadwal' => '2026-11-26 10:00'])->assertSessionHasErrors('jadwal');   // format salah
         $this->assertSame(1, DB::table('sales')->count());
+        $this->bayarLayananTunai(['jadwal' => '2026-11-26T00:00'])->assertSessionDoesntHaveErrors();   // awal hari ini WIB diterima
+        $this->assertSame(2, DB::table('sales')->count());
     }
 
     public function test_qty_dua_membuat_dua_layanan_berurutan_di_agenda(): void

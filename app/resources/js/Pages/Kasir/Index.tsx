@@ -368,7 +368,7 @@ export default function Kasir(props: Props) {
                             <div className="mt-2 rounded-xl bg-[#F8F8F8] p-3">
                                 <div className="flex items-center justify-between"><span className="text-[12px] font-semibold">Jadwal layanan (masuk Agenda)</span>{jadwal && <button type="button" onClick={() => setJadwal('')} className="text-[12px] font-semibold text-pri">Sekarang</button>}</div>
                                 <input type="datetime-local" value={jadwal} onChange={(e) => setJadwal(e.target.value)} className={`${inputCls} mt-1 !h-10 text-[13px]`} />
-                                <div className="mt-1 text-[11px] text-[#8C8C8C]">Kosong = mulai sekarang. Jam di depan tercatat sebagai agenda yang sudah dibayar.</div>
+                                <div className="mt-1 text-[11px] text-[#8C8C8C]">Kosong = mulai sekarang. Isi jam sebenarnya bila treatment sudah berjalan (paling awal hari ini). Jam di depan tercatat sebagai agenda yang sudah dibayar.</div>
                             </div>
                         )}
                         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Catatan (opsional)" className={`${inputCls} mt-2 !h-10 text-[13px]`} />
