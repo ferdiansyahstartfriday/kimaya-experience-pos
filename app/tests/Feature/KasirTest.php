@@ -668,4 +668,61 @@ class KasirTest extends TestCase
         $this->bayarLayananTunai()->assertSessionDoesntHaveErrors();
         $this->assertSame(2, DB::table('sales')->count());
     }
+
+    // ---------- paket layanan
+
+    protected function paket(): array
+    {
+        $v90 = DB::table('service_variants')->insertGetId(['service_id' => $this->service, 'name' => 'Balinese 90', 'duration_min' => 90, 'base_price' => 300000, 'created_at' => now(), 'updated_at' => now()]);
+        $p = DB::table('service_packages')->insertGetId(['name' => 'Paket Santai', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $i1 = DB::table('service_package_items')->insertGetId(['package_id' => $p, 'variant_id' => $this->v, 'price' => 150000]);
+        $i2 = DB::table('service_package_items')->insertGetId(['package_id' => $p, 'variant_id' => $v90, 'price' => 200000]);
+
+        return [$p, $this->layanan(['package_item_id' => $i1]), $this->layanan(['variant_id' => $v90, 'package_item_id' => $i2])];
+    }
+
+    public function test_paket_memakai_harga_bagian_harus_utuh_dan_tidak_bisa_didiskon_lagi(): void
+    {
+        [$p, $a, $b] = $this->paket();
+        $r = $this->hitung(['customer_id' => $this->member, 'items' => [$a, $b]]);
+        $this->assertSame([150000, 200000], array_column($r['lines'], 'gross'));
+        $this->assertStringContainsString('(Paket Santai)', $r['lines'][0]['name']);
+        $this->assertSame(350000, $r['subtotal']);
+
+        // qty dipaksa 1 per isi; dua paket utuh boleh
+        $this->assertSame(700000, $this->hitung(['customer_id' => $this->cust, 'items' => [$a, $b, $a, $b]])['subtotal']);
+        $this->assertSame(150000, $this->hitung(['customer_id' => $this->cust, 'items' => [[...$a, 'qty' => 5], $b]])['lines'][0]['gross']);
+
+        // isi tidak lengkap, diskon di baris paket, paket nonaktif: ditolak
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$a]])->assertStatus(422)->assertJsonValidationErrors('items');
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$a, $b, $a]])->assertStatus(422);
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [[...$a, 'discount' => ['kind' => 'member']], $b]])->assertStatus(422)->assertJsonValidationErrors('items.0.discount');
+        DB::table('service_packages')->where('id', $p)->update(['is_active' => 0]);
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$a, $b]])->assertStatus(422)->assertJsonValidationErrors('items.0.package_item_id');
+    }
+
+    public function test_paket_bayar_nanti_membawa_harga_paket_sampai_kasir(): void
+    {
+        [, $a, $b] = $this->paket();
+        $this->post('/kasir/bayar-nanti', ['customer_id' => $this->cust, 'items' => [$a, $b]])->assertRedirect();
+        $ag = DB::table('appointments')->value('id');
+        $this->assertSame([$a['package_item_id'], $b['package_item_id']], DB::table('appointment_items')->orderBy('start_at')->pluck('package_item_id')->map(fn ($x) => (int) $x)->all());
+        $this->get("/kasir?agenda=$ag")->assertInertia(fn ($pg) => $pg->where('prefill.items.0.package_item_id', $a['package_item_id'])->where('prefill.items.1.package_item_id', $b['package_item_id'])->has('paket', 1));
+    }
+
+    public function test_admin_kelola_paket_minimal_dua_isi_dan_bahan_harus_pilihan_layanan(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->get('/layanan/paket')->assertOk();
+        $this->post('/paket', ['name' => 'Solo', 'items' => [['variant_id' => $this->v, 'price' => 1000]]])->assertSessionHasErrors('items');
+        $this->post('/paket', ['name' => 'Salah', 'items' => [['variant_id' => $this->v, 'product_id' => $this->produk, 'price' => 1000], ['variant_id' => $this->v, 'price' => 1000]]])->assertSessionHasErrors('items.0.product_id');
+        $this->post('/paket', ['name' => 'Duo', 'items' => [['variant_id' => $this->v, 'price' => 90000], ['variant_id' => $this->v, 'price' => 80000]]])->assertSessionHasNoErrors();
+        $id = DB::table('service_packages')->where('name', 'Duo')->value('id');
+        $this->put("/paket/$id", ['name' => 'Duo', 'is_active' => false, 'items' => [['variant_id' => $this->v, 'price' => 1], ['variant_id' => $this->v, 'price' => 2], ['variant_id' => $this->v, 'price' => 3]]])->assertSessionHasNoErrors();
+        $this->assertSame(3, DB::table('service_package_items')->where('package_id', $id)->count());
+        $this->delete("/paket/$id")->assertRedirect();
+        $this->assertSame(0, DB::table('service_package_items')->count());
+        $this->actingAs($this->cs);
+        $this->post('/paket', ['name' => 'X', 'items' => []])->assertForbidden();
+    }
 }

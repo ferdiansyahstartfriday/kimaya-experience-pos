@@ -7,16 +7,16 @@ import { hpTampil, num, rp, tglLokal } from '@/lib/format';
 import { CustomerForm } from '../Customer/Modals';
 import { nilaiTeks, TIPE } from '../Voucher/shared';
 import { PilihCabang, PilihLayanan } from './Modals';
-import { digit, pesanPertama, postJson, uang, type Bayar, type Cust, type Disc, type Hasil, type Layanan, type Line, type Metode, type Props, type Varian } from './shared';
+import { digit, pesanPertama, postJson, uang, type Bayar, type Cust, type Disc, type Hasil, type Layanan, type Line, type Metode, type Paket, type Props, type Varian } from './shared';
 
 const key = () => Math.random().toString(36).slice(2);
 const sel = 'h-10 w-full rounded-xl border border-[#E4E4E4] bg-white px-3 text-[13px] outline-none focus:border-pri';
 const hariIni = () => new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Kasir(props: Props) {
-    const { cabang, branches, layanan, produk, terapis, metode, diskon, member, poin, voucher, metodeVoucher, prefill } = props;
+    const { cabang, branches, layanan, paket, produk, terapis, metode, diskon, member, poin, voucher, metodeVoucher, prefill } = props;
 
-    const [tab, setTab] = useState<'layanan' | 'produk' | 'voucher' | 'magic'>('layanan');
+    const [tab, setTab] = useState<'layanan' | 'paket' | 'produk' | 'voucher' | 'magic'>('layanan');
     const [vch, setVch] = useState<{ code: string } | null>(null);   // baris kode voucher di pembayaran (maks satu)
     const [scan, setScan] = useState(false);
     const kotakVoucher = useRef<HTMLDivElement>(null);
@@ -46,7 +46,7 @@ export default function Kasir(props: Props) {
     // ---- diskon otomatis: member untuk layanan yang berhak; dicabut bila customer bukan member
     const nilai = (l: Line, c: Cust | null): Line => {
         const d = l.discount;
-        if (l.type !== 'service') return l;
+        if (l.type !== 'service' || l.package_item_id) return l;
         if (d.kind === 'birthday' && !(c?.birthday && !c.birthday.claimed && l.variant_id === c.birthday.variantId)) return { ...l, discount: { kind: 'none' } };
         if (d.kind === 'member' && !(c?.memberId && eligible(l.variant_id))) return { ...l, discount: { kind: 'none' } };
         if (d.kind === 'none' && c?.memberId && eligible(l.variant_id)) return { ...l, discount: { kind: 'member' } };
@@ -64,6 +64,19 @@ export default function Kasir(props: Props) {
     const tambahLayanan = (s: Layanan, v: Varian, options: Line['options'], terapisId: number | null = null) => {
         setLines((ls) => [...ls, nilai({ key: key(), type: 'service', service: s, variant_id: v.id, name: s.name, qty: 1, therapist_id: terapisId, options, discount: { kind: 'none' } }, cust)]);
         info(`${s.name} (${v.durasi} menit) ditambahkan ke keranjang.`);
+    };
+    const cariVarian = (id: number) => { const s = layanan.find((x) => x.variants.some((v) => v.id === id)); return s ? { s, v: s.variants.find((v) => v.id === id)! } : null; };
+    const barisPaket = (p: Paket, i: Paket['items'][number], grup: string, therapist: number | null = null, opsi?: { product_id: number }[]): Line[] => {
+        const f = cariVarian(i.variant_id);
+        if (!f) return [];
+        const pilih = opsi ?? (i.product_id ? [{ product_id: i.product_id }] : []);
+        return [{ key: key(), type: 'service', service: f.s, variant_id: f.v.id, name: f.s.name, qty: 1, therapist_id: therapist, discount: { kind: 'none' }, package_item_id: i.id, paket: { key: grup, name: p.name },
+            options: pilih.map((o) => ({ product_id: o.product_id, label: f.v.pilihan.find((x) => x.id === o.product_id)?.name ?? '' })) }];
+    };
+    const tambahPaket = (p: Paket) => {
+        const grup = key();
+        setLines((ls) => [...ls, ...p.items.flatMap((i) => barisPaket(p, i, grup))]);
+        info(`${p.name} ditambahkan ke keranjang.`);
     };
     const klikLayanan = (s: Layanan) => (s.variants.length === 1 && !s.variants[0].pilihan.length ? tambahLayanan(s, s.variants[0], []) : setPilih(s));
     const tambahProduk = (id: number) => {
@@ -84,6 +97,8 @@ export default function Kasir(props: Props) {
         ambilCust(prefill.customer_id).then((c) => {
             setCust(c);
             setLines(prefill.items.flatMap((i) => {
+                const p = i.package_item_id ? paket.find((x) => x.items.some((y) => y.id === i.package_item_id)) : undefined;
+                if (p) return barisPaket(p, p.items.find((y) => y.id === i.package_item_id)!, `pf-${p.id}`, i.therapist_id, i.options);
                 const s = layanan.find((x) => x.variants.some((v) => v.id === i.variant_id));
                 if (!s) return [];
                 const opsi = i.options.map((o) => ({ ...o, label: s.variants.find((v) => v.id === i.variant_id)?.pilihan.find((p) => p.id === o.product_id)?.name ?? '' }));
@@ -102,7 +117,7 @@ export default function Kasir(props: Props) {
     }, [cari]);
 
     // ---- kiriman ke server (pratinjau dan simpan memakai bentuk yang sama)
-    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, product_id: l.product_id, voucher_id: l.voucher_id, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ product_id: o.product_id })), discount: l.discount }));
+    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, package_item_id: l.package_item_id, product_id: l.product_id, voucher_id: l.voucher_id, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ product_id: o.product_id })), discount: l.discount }));
     const body = () => ({
         customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, note, jadwal: jadwal || null, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
         payments: [...(vch?.code.trim() && metodeVoucher ? [{ method_id: metodeVoucher, code: vch.code }] : []), ...bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
@@ -183,12 +198,12 @@ export default function Kasir(props: Props) {
                 <div>
                     <div className="flex flex-wrap items-center gap-3">
                         <div className="flex max-w-full overflow-x-auto rounded-full bg-white p-1">
-                            {([['layanan', 'Layanan'], ['produk', 'Produk'], ['voucher', 'Voucher'], ['magic', 'Magic Card']] as const).map(([k, t]) => (
+                            {([['layanan', 'Layanan'], ['paket', 'Paket'], ['produk', 'Produk'], ['voucher', 'Voucher'], ['magic', 'Magic Card']] as const).map(([k, t]) => (
                                 <button key={k} onClick={() => setTab(k)} className={`h-10 shrink-0 whitespace-nowrap rounded-full px-4 text-[14px] sm:px-5 ${tab === k ? 'bg-pri font-semibold text-white' : 'text-[#2B2B2B]'}`}>{t}</button>
                             ))}
                         </div>
                         {tab === 'layanan' && <select value={kat} onChange={(e) => setKat(e.target.value)} className="h-12 rounded-full bg-white px-5 text-[14px] outline-none"><option value="">Semua kategori</option>{kategori.map((k) => <option key={k}>{k}</option>)}</select>}
-                        {tab !== 'magic' && tab !== 'voucher' && <label className="flex h-12 flex-1 items-center gap-2 rounded-full bg-white px-5"><Icon name="search" className="size-5 text-[#8C8C8C]" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari..." className="w-full bg-transparent text-[14px] outline-none" /></label>}
+                        {(tab === 'layanan' || tab === 'produk') && <label className="flex h-12 flex-1 items-center gap-2 rounded-full bg-white px-5"><Icon name="search" className="size-5 text-[#8C8C8C]" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari..." className="w-full bg-transparent text-[14px] outline-none" /></label>}
                     </div>
 
                     <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
@@ -200,6 +215,19 @@ export default function Kasir(props: Props) {
                                 {s.variants.some((v) => v.pilihan.length > 0) && <div className="text-[13px] text-pri">Pilih bahan saat memesan</div>}
                             </button>
                         ))}
+                        {tab === 'paket' && paket.map((p) => {
+                            const isi = p.items.map((i) => ({ i, f: cariVarian(i.variant_id) }));
+                            const normal = isi.reduce((n, x) => n + (x.f?.v.price ?? 0), 0);
+                            const harga = p.items.reduce((n, i) => n + i.price, 0);
+                            return (
+                                <button key={p.id} onClick={() => tambahPaket(p)} className={card}>
+                                    <div className="text-[17px] font-semibold">{p.name}</div>
+                                    <ul className="mt-2 space-y-0.5 text-[12px] text-[#5F5F5F]">{isi.map(({ i, f }) => <li key={i.id}>{f?.s.name} {f?.v.durasi} mnt{i.product_id && f ? ` - ${f.v.pilihan.find((x) => x.id === i.product_id)?.name ?? ''}` : ''}</li>)}</ul>
+                                    <div className="mt-3 flex items-baseline gap-2"><b className="text-[15px]">{rp(harga)}</b>{normal > harga && <s className="text-[12px] text-[#8C8C8C]">{rp(normal)}</s>}</div>
+                                </button>
+                            );
+                        })}
+                        {tab === 'paket' && !paket.length && <div className="col-span-full grid h-40 place-items-center text-[13px] text-[#8C8C8C]">Belum ada paket aktif. Buat di menu Layanan &gt; Paket.</div>}
                         {tab === 'produk' && produk.filter((p) => cocok(p.name)).map((p) => (
                             <button key={p.id} onClick={() => tambahProduk(p.id)} className={card}>
                                 <div className="text-[17px] font-semibold">{p.name}</div>
@@ -270,12 +298,15 @@ export default function Kasir(props: Props) {
                             return (
                                 <div key={l.key} className="rounded-2xl border border-[#E4E4E4] p-4">
                                     <div className="flex items-start justify-between">
-                                        <div><div className="text-[15px] font-semibold"><span className="mr-2 text-[#8C8C8C]">{i + 1}.</span>{l.name}</div>{l.options.length > 0 && <div className="ml-6 text-[12px] text-[#8C8C8C]">{l.options.map((o) => o.label).join(', ')}</div>}</div>
-                                        <button onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="text-[#E5483B]"><Icon name="trash" className="size-5" /></button>
+                                        <div><div className="text-[15px] font-semibold"><span className="mr-2 text-[#8C8C8C]">{i + 1}.</span>{l.name}</div>{l.options.length > 0 && <div className="ml-6 text-[12px] text-[#8C8C8C]">{l.options.map((o) => o.label).join(', ')}</div>}{l.paket && <div className="ml-6 mt-1"><Badge tone="blue">Paket: {l.paket.name}</Badge></div>}</div>
+                                        <button onClick={() => setLines((ls) => ls.filter((x) => (l.paket ? x.paket?.key !== l.paket.key : x.key !== l.key)))} title={l.paket ? 'Hapus seluruh paket' : 'Hapus'} className="text-[#E5483B]"><Icon name="trash" className="size-5" /></button>
                                     </div>
-                                    {l.type === 'service' && row('Durasi', <select value={l.variant_id} onChange={(e) => ubah(l.key, { variant_id: Number(e.target.value) })} className={sel}>{l.service!.variants.map((v) => <option key={v.id} value={v.id}>{v.durasi} menit - {rp(v.price)}</option>)}</select>)}
+                                    {l.paket && row('Durasi', <span className="font-semibold">{l.service!.variants.find((v) => v.id === l.variant_id)?.durasi} menit</span>)}
+                                    {l.paket && !l.options.length && (l.service!.variants.find((v) => v.id === l.variant_id)?.pilihan.length ?? 0) > 0 && row('Bahan', <select value="" onChange={(e) => ubah(l.key, { options: [{ product_id: Number(e.target.value), label: e.target.selectedOptions[0].text }] })} className={sel}><option value="">Pilih bahan</option>{l.service!.variants.find((v) => v.id === l.variant_id)!.pilihan.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>)}
+                                    {l.type === 'service' && !l.paket && row('Durasi', <select value={l.variant_id} onChange={(e) => ubah(l.key, { variant_id: Number(e.target.value) })} className={sel}>{l.service!.variants.map((v) => <option key={v.id} value={v.id}>{v.durasi} menit - {rp(v.price)}</option>)}</select>)}
                                     {(l.type === 'service' || l.type === 'membership') && row(l.type === 'membership' ? 'Penjual' : 'Terapis', <select value={l.therapist_id ?? ''} onChange={(e) => ubah(l.key, { therapist_id: e.target.value ? Number(e.target.value) : null })} className={sel}><option value="">{l.type === 'membership' ? 'Pilih penjual (opsional)' : 'Pilih terapis'}</option>{terapis.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>)}
-                                    {l.type !== 'membership' && row('Jumlah', (
+                                    {l.paket && row('Harga', <b className="text-right text-[15px]">{hr ? rp(hr.gross) : ''}</b>)}
+                                    {l.type !== 'membership' && !l.paket && row('Jumlah', (
                                         <div className="flex items-center justify-between">
                                             <div className="flex h-10 items-center gap-4 rounded-xl border border-[#E4E4E4] px-3 text-[15px]">
                                                 <button onClick={() => ubah(l.key, { qty: Math.max(1, l.qty - 1) })} className="text-[18px]">&minus;</button><b>{l.qty}</b><button onClick={() => ubah(l.key, { qty: Math.min(99, l.qty + 1) })} className="text-[18px] text-pri">+</button>
@@ -284,7 +315,7 @@ export default function Kasir(props: Props) {
                                         </div>
                                     ))}
                                     {l.type === 'membership' && row('Harga', <b className="text-right text-[15px]">{rp(member.price)}</b>)}
-                                    {(l.type === 'service' || l.type === 'product') && row('Diskon', (
+                                    {(l.type === 'service' || l.type === 'product') && !l.paket && row('Diskon', (
                                         <div>
                                             <select value={nilaiDiskon(l.discount)} onChange={(e) => ubah(l.key, { discount: pilihDiskon(e.target.value) })} className={`${sel} ${l.discount.kind === 'member' || l.discount.kind === 'birthday' ? 'text-[#2EAE74]' : ''}`}>
                                                 {opsiDiskon(l).map((o) => <option key={o.v} value={o.v} disabled={o.off}>{o.t}</option>)}

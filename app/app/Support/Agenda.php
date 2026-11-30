@@ -27,10 +27,15 @@ class Agenda
                 throw ValidationException::withMessages(["items.$i.therapist_id" => 'Terapis tidak ditemukan di cabang ini.']);
             }
 
+            // isi paket (dari kasir) dibawa supaya saat dibayar harganya tetap harga paket
+            $pk = (int) ($it['package_item_id'] ?? 0) ?: null;
+            if ($pk && ! DB::table('service_package_items')->where(['id' => $pk, 'variant_id' => $v->id])->exists()) {
+                throw ValidationException::withMessages(["items.$i.package_item_id" => 'Paket ini sudah tidak tersedia.']);
+            }
             $mulai = $t->toDateTimeString();
             $t = $t->copy()->addMinutes($v->duration_min);
             $out[] = [
-                'variant_id' => (int) $it['variant_id'], 'therapist_id' => (int) $it['therapist_id'], 'options' => self::opsi((int) $v->service_id, $it['options'] ?? [], $i),
+                'variant_id' => (int) $it['variant_id'], 'package_item_id' => $pk, 'therapist_id' => (int) $it['therapist_id'], 'options' => self::opsi((int) $v->service_id, $it['options'] ?? [], $i),
                 'start' => $mulai, 'end' => $t->toDateTimeString(), 'status' => Jadwal::status((int) $it['therapist_id'], $mulai, $t->toDateTimeString(), $kecuali),
             ];
         }
@@ -67,8 +72,8 @@ class Agenda
     public static function simpanItems(int $id, array $rows): void
     {
         foreach ($rows as $r) {
-            DB::insert('INSERT INTO appointment_items (appointment_id, variant_id, therapist_id, options, start_at, end_at) VALUES (?, ?, ?, ?, ?, ?)', [
-                $id, $r['variant_id'], $r['therapist_id'], $r['options'] ? json_encode($r['options']) : null, $r['start'], $r['end'],
+            DB::insert('INSERT INTO appointment_items (appointment_id, variant_id, package_item_id, therapist_id, options, start_at, end_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+                $id, $r['variant_id'], $r['package_item_id'] ?? null, $r['therapist_id'], $r['options'] ? json_encode($r['options']) : null, $r['start'], $r['end'],
             ]);
         }
     }

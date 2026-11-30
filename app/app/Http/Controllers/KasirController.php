@@ -36,6 +36,13 @@ class KasirController extends Controller
                     'pilihan' => ($pilihan[$rows[0]->id] ?? collect())->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'stok' => (int) $p->stok, 'unit' => $p->unit])->values()])->values(),
             ])->values();
 
+        // paket aktif yang semua isinya tersedia di cabang ini
+        $isi = collect(DB::select('SELECT i.id, i.package_id, i.variant_id, i.product_id, i.price FROM service_package_items i JOIN service_packages p ON p.id = i.package_id WHERE p.is_active = 1 ORDER BY i.id'))->groupBy('package_id');
+        $vid = $layanan->flatMap(fn ($s) => collect($s['variants'])->pluck('id'))->all();
+        $paket = collect(DB::select('SELECT id, name FROM service_packages WHERE is_active = 1 ORDER BY name'))
+            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'items' => ($isi[$p->id] ?? collect())->map(fn ($i) => ['id' => $i->id, 'variant_id' => $i->variant_id, 'product_id' => $i->product_id, 'price' => (int) $i->price])->values()])
+            ->filter(fn ($p) => $p['items']->isNotEmpty() && $p['items']->every(fn ($i) => in_array($i['variant_id'], $vid)))->values();
+
         $membership = Setting::get('membership');
         $prefill = $this->prefill($request, $cabang);
 
@@ -43,6 +50,7 @@ class KasirController extends Controller
             'cabang' => $b,
             'branches' => $u->role === 'cs' ? [] : DB::select('SELECT id, name FROM branches WHERE is_active = 1 AND kind = \'outlet\' ORDER BY name'),
             'layanan' => $layanan,
+            'paket' => $paket,
             'produk' => DB::select('SELECT p.id, p.name, p.sku, p.price, p.unit, COALESCE(ps.qty, 0) AS stok FROM products p LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = ? WHERE p.is_active = 1 AND p.is_sellable = 1 AND p.price IS NOT NULL ORDER BY p.name', [$cabang]),
             'terapis' => DB::select('SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 ORDER BY name', [$cabang]),
             'metode' => DB::select("SELECT id, name, type FROM payment_methods WHERE is_active = 1 AND type <> 'voucher' AND (NOT EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id) OR EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id AND x.branch_id = ?)) ORDER BY FIELD(type, 'cash', 'qris', 'edc', 'transfer', 'point'), name", [$cabang]),
@@ -153,7 +161,7 @@ class KasirController extends Controller
             'jadwal' => 'nullable|date_format:Y-m-d\TH:i|after_or_equal:'.now(Jadwal::TZ)->format('Y-m-d').' 00:00|before_or_equal:+30 days',   // jam mulai layanan (WIB); kosong = sekarang; mundur paling jauh awal hari ini WIB
             'items' => 'nullable|array|max:40', 'items.*.type' => 'required|in:service,product,membership,voucher',
             'items.*.variant_id' => 'nullable|integer', 'items.*.product_id' => 'nullable|integer', 'items.*.voucher_id' => 'nullable|integer', 'items.*.qty' => 'nullable|integer',
-            'items.*.therapist_id' => 'nullable|integer', 'items.*.options' => 'nullable|array', 'items.*.options.*.product_id' => 'required|integer',
+            'items.*.therapist_id' => 'nullable|integer', 'items.*.package_item_id' => 'nullable|integer', 'items.*.options' => 'nullable|array', 'items.*.options.*.product_id' => 'required|integer',
             'items.*.discount' => 'nullable|array', 'items.*.discount.kind' => 'nullable|in:none,member,birthday,preset,manual',
             'items.*.discount.type_id' => 'nullable|integer', 'items.*.discount.mode' => 'nullable|in:percent,nominal', 'items.*.discount.value' => 'nullable|integer|min:0|max:1000000000', 'items.*.discount.reason' => 'nullable|string|max:255',
             'trx' => 'nullable|array', 'trx.kind' => 'nullable|in:none,preset,manual', 'trx.type_id' => 'nullable|integer', 'trx.mode' => 'nullable|in:percent,nominal', 'trx.value' => 'nullable|integer|min:0|max:1000000000', 'trx.reason' => 'nullable|string|max:255',
@@ -185,8 +193,8 @@ class KasirController extends Controller
         if ($aid = (int) $request->query('agenda')) {
             $a = DB::selectOne("SELECT id, customer_id FROM appointments WHERE id = ? AND branch_id = ? AND status IN ('arrived', 'in_progress')", [$aid, $cabang]);
             abort_unless($a, 404);
-            $items = array_map(fn ($i) => ['type' => 'service', 'variant_id' => (int) $i->variant_id, 'therapist_id' => (int) $i->therapist_id, 'qty' => 1, 'options' => json_decode($i->options ?? '[]', true)],
-                DB::select('SELECT variant_id, therapist_id, options FROM appointment_items WHERE appointment_id = ? ORDER BY start_at, id', [$aid]));
+            $items = array_map(fn ($i) => ['type' => 'service', 'variant_id' => (int) $i->variant_id, 'package_item_id' => $i->package_item_id ? (int) $i->package_item_id : null, 'therapist_id' => (int) $i->therapist_id, 'qty' => 1, 'options' => json_decode($i->options ?? '[]', true)],
+                DB::select('SELECT variant_id, package_item_id, therapist_id, options FROM appointment_items WHERE appointment_id = ? ORDER BY start_at, id', [$aid]));
 
             return ['customer_id' => (int) $a->customer_id, 'appointment_id' => (int) $a->id, 'items' => $items];
         }

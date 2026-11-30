@@ -11,6 +11,7 @@ use App\Http\Controllers\Pengaturan\DiskonController;
 use App\Http\Controllers\Pengaturan\LayananController;
 use App\Http\Controllers\Pengaturan\MembershipController;
 use App\Http\Controllers\Pengaturan\MetodeController;
+use App\Http\Controllers\Pengaturan\PaketController;
 use App\Http\Controllers\Pengaturan\PersetujuanController;
 use App\Http\Controllers\Pengaturan\ResepController;
 use App\Http\Controllers\Pengaturan\TerapisController;
@@ -92,6 +93,7 @@ Route::middleware('auth')->group(function () {
 
     // ---- Layanan, Terapis, Void: dulu sub-menu Pengaturan, kini menu utama. Baca = Admin + Owner, ubah = Admin (pengaturan_ubah)
     Route::get('layanan', [LayananController::class, 'index'])->middleware('akses:layanan');
+    Route::get('layanan/paket', [PaketController::class, 'index'])->middleware('akses:layanan');
     Route::get('terapis', [TerapisController::class, 'index'])->middleware('akses:terapis');
     Route::get('void', [PersetujuanController::class, 'index'])->middleware('akses:void');
     Route::middleware('akses:sale_putuskan')->group(function () {
@@ -107,6 +109,9 @@ Route::middleware('auth')->group(function () {
         Route::post('layanan/{id}/bahan', [ResepController::class, 'storeBahan'])->whereNumber('id');
         Route::put('bahan/{id}', [ResepController::class, 'updateBahan'])->whereNumber('id');
         Route::delete('bahan/{id}', [ResepController::class, 'destroyBahan'])->whereNumber('id');
+        Route::post('paket', [PaketController::class, 'store']);
+        Route::put('paket/{id}', [PaketController::class, 'update'])->whereNumber('id');
+        Route::delete('paket/{id}', [PaketController::class, 'destroy'])->whereNumber('id');
         Route::post('terapis', [TerapisController::class, 'store']);
         Route::put('terapis/{id}', [TerapisController::class, 'update'])->whereNumber('id');
     });

@@ -44,6 +44,7 @@ class Penjualan
             throw ValidationException::withMessages(['items' => 'Magic Card hanya boleh satu per transaksi.']);
         }
 
+        self::cekPaket($lines);
         self::diskonBaris($lines, $items, $cabang, $cust, $member, $mem);
         self::diskonTransaksi($lines, $trx, $cabang, $lines && array_filter($lines, fn ($l) => $l['kind'] === 'member'));
 
@@ -197,7 +198,7 @@ class Penjualan
                 return;
             }
             for ($n = 0; $n < max(1, (int) ($it['qty'] ?? 1)); $n++) {
-                $items[] = ['variant_id' => $it['variant_id'], 'therapist_id' => $it['therapist_id'], 'options' => $it['options'] ?? []];
+                $items[] = ['variant_id' => $it['variant_id'], 'therapist_id' => $it['therapist_id'], 'options' => $it['options'] ?? [], 'package_item_id' => $it['package_item_id'] ?? null];
             }
         }
         if (! $items) {
@@ -322,7 +323,15 @@ class Penjualan
             if (! $v) {
                 throw ValidationException::withMessages(["items.$i.variant_id" => 'Layanan tidak tersedia di cabang ini.']);
             }
-            $l = [...$l, 'item_id' => (int) $v->id, 'name' => "{$v->service} {$v->duration_min} menit", 'price' => (int) $v->price, 'service_id' => (int) $v->service_id];
+            $pk = null;
+            if ($pid = (int) ($it['package_item_id'] ?? 0)) {
+                $pk = DB::selectOne('SELECT i.id, i.package_id, i.price, p.name FROM service_package_items i JOIN service_packages p ON p.id = i.package_id WHERE i.id = ? AND i.variant_id = ? AND p.is_active = 1', [$pid, $v->id]);
+                if (! $pk) {
+                    throw ValidationException::withMessages(["items.$i.package_item_id" => 'Paket ini sudah tidak tersedia. Hapus lalu tambahkan lagi.']);
+                }
+            }
+            $l = [...$l, 'item_id' => (int) $v->id, 'name' => "{$v->service} {$v->duration_min} menit".($pk ? " ({$pk->name})" : ''), 'price' => $pk ? (int) $pk->price : (int) $v->price,
+                'service_id' => (int) $v->service_id, 'package_item_id' => $pk ? (int) $pk->id : null, 'package_id' => $pk ? (int) $pk->package_id : null, 'qty' => $pk ? 1 : $qty];
 
             if ($tid = (int) ($it['therapist_id'] ?? 0)) {
                 if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1', [$tid, $cabang])) {
@@ -396,6 +405,23 @@ class Penjualan
         throw ValidationException::withMessages(["items.$i.options" => 'Pilihan bahan tidak valid untuk layanan ini.']);
     }
 
+    // Paket harus utuh: tiap isi paket muncul sama banyak (2 paket yang sama = tiap isi 2 kali), supaya harga paket tidak dipakai sebagian
+    private static function cekPaket(array $lines): void
+    {
+        $ada = [];
+        foreach ($lines as $l) {
+            if (! empty($l['package_item_id'])) {
+                $ada[$l['package_id']][$l['package_item_id']] = ($ada[$l['package_id']][$l['package_item_id']] ?? 0) + 1;
+            }
+        }
+        foreach ($ada as $pid => $n) {
+            $jml = array_map(fn ($x) => $n[(int) $x->id] ?? 0, DB::select('SELECT id FROM service_package_items WHERE package_id = ?', [$pid]));
+            if (count(array_unique($jml)) !== 1) {
+                throw ValidationException::withMessages(['items' => 'Isi paket tidak lengkap. Hapus paketnya lalu tambahkan lagi.']);
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- diskon
 
     private static function diskonBaris(array &$lines, array $items, int $cabang, ?object $cust, bool $member, array $mem): void
@@ -412,6 +438,9 @@ class Penjualan
             }
             if ($l['type'] === 'membership' || $l['type'] === 'voucher') {
                 throw $e($l['type'] === 'voucher' ? 'Voucher tidak bisa didiskon.' : 'Magic Card tidak bisa didiskon.');
+            }
+            if (! empty($l['package_item_id'])) {
+                throw $e('Harga paket sudah termasuk potongan, tidak bisa didiskon lagi.');
             }
 
             if ($kind === 'member') {

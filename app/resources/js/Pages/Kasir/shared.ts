@@ -12,7 +12,9 @@ export type Disc = { kind: 'none' | 'member' | 'birthday' | 'preset' | 'manual';
 export type Line = {
     key: string; type: 'service' | 'product' | 'membership' | 'voucher'; service?: Layanan; variant_id?: number; product_id?: number; voucher_id?: number; name: string;
     qty: number; therapist_id: number | null; options: { product_id: number; label: string }[]; discount: Disc;
+    package_item_id?: number; paket?: { key: string; name: string };   // isi paket: harga dari paket, durasi & diskon terkunci, dihapus sepaket
 };
+export type Paket = { id: number; name: string; items: { id: number; variant_id: number; product_id: number | null; price: number }[] };
 export type VoucherJual = { id: number; name: string; type: 'nominal' | 'percent' | 'free_treatment'; value: number | null; max_discount: number | null; price: number; layanan: string; masa: string };
 export type VoucherInfo = { id: number | null; code: string; name: string | null; type: VoucherJual['type'] | null; value: number | null; expires_on: string | null; amount: number; hangus: number; error: string | null };
 export type Bayar = { key: string; method_id: number; type: Metode['type']; name: string; amount: string; tendered: string };
@@ -26,11 +28,11 @@ export type Hasil = {
 export type Props = {
     cabang: { id: number; code: string; name: string } | null;   // null = Admin belum memilih cabang
     branches: { id: number; name: string }[];   // pilihan cabang untuk Admin; kosong untuk CS
-    layanan: Layanan[]; produk: Produk[]; terapis: { id: number; name: string }[]; metode: Metode[]; diskon: Diskon[];
+    layanan: Layanan[]; paket: Paket[]; produk: Produk[]; terapis: { id: number; name: string }[]; metode: Metode[]; diskon: Diskon[];
     member: { price: number; percent: number; birthdayVariant: number | null; varian: number[] };
     poin: { enabled: boolean; redeem_step: number; redeem_value: number };
     voucher: VoucherJual[]; metodeVoucher: number | null;
-    prefill: { customer_id: number; appointment_id: number | null; items: { variant_id: number; therapist_id: number; options: { product_id: number }[] }[] } | null;
+    prefill: { customer_id: number; appointment_id: number | null; items: { variant_id: number; package_item_id: number | null; therapist_id: number; options: { product_id: number }[] }[] } | null;
 };
 
 export const digit = (s: string) => s.replace(/\D/g, '').replace(/^0+(?=\d)/, '');

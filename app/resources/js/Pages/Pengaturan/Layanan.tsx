@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { Cari, visit } from '@/Components/Filter';
@@ -45,7 +45,7 @@ export default function LayananPage({ services, service, variants, prices, mater
         <KartuLayout
             title="Layanan & durasi"
             sub="Yang dijual dan dijadwalkan adalah durasi. Harga cabang kosong = harga dasar."
-            action={can.pengaturanUbah && <Btn onClick={() => setLayanan('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Layanan baru</Btn>}
+            action={<><Link href="/layanan/paket" className="flex h-11 items-center rounded-full border border-[#DADADA] bg-white px-6 text-[14px] font-semibold">Paket</Link>{can.pengaturanUbah && <Btn onClick={() => setLayanan('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Layanan baru</Btn>}</>}
         >
             <Head title="Layanan & durasi" />
             <div className="grid grid-cols-1 lg:grid-cols-[264px_1fr] gap-5 border-t border-[#EEE] pt-5">
