@@ -36,7 +36,6 @@ class LayananController extends Controller
         $variants = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 5];
         $prices = [];
         $materials = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 5];
-        $choices = $materials;
         $variantList = [];
         if ($service) {
             // price_here = harga di cabang terpilih (null = ikut harga dasar), available_here = 0 bila dimatikan di cabang itu
@@ -50,13 +49,13 @@ class LayananController extends Controller
                 $prices = collect(DB::select('SELECT variant_id, branch_id, price, is_available FROM variant_branch_prices WHERE variant_id IN ('.implode(',', array_map('intval', $ids)).')'))->groupBy('variant_id');
             }
 
-            // resep bahan di cabang terpilih: baris tetap dan baris pilihan, masing-masing satu tabel berhalaman
+            // resep bahan di cabang terpilih
             $variantList = DB::select('SELECT id, name FROM service_variants WHERE service_id = ? ORDER BY duration_min, id', [$id]);
-            [$materials, $choices] = array_map(fn ($pilihan, $param) => Page::of(
-                'm.id, m.variant_id, v.name AS variant, m.product_id, p.name AS product, p.sku, p.unit, m.qty, m.is_choice',
-                'FROM service_materials m JOIN service_variants v ON v.id = m.variant_id JOIN products p ON p.id = m.product_id WHERE v.service_id = ? AND m.branch_id = ? AND m.is_choice = '.$pilihan,
-                [$id, $cabang], 'v.duration_min, v.id, p.name', (int) $request->query($param, 1), 5,
-            ), [0, 1], ['rpage', 'cpage']);
+            $materials = Page::of(
+                'm.id, m.variant_id, v.name AS variant, m.product_id, p.name AS product, p.sku, p.unit, m.qty',
+                'FROM service_materials m JOIN service_variants v ON v.id = m.variant_id JOIN products p ON p.id = m.product_id WHERE v.service_id = ? AND m.branch_id = ?',
+                [$id, $cabang], 'v.duration_min, v.id, p.name', (int) $request->query('rpage', 1), 10,
+            );
         }
 
         return Inertia::render('Pengaturan/Layanan', [
@@ -65,7 +64,6 @@ class LayananController extends Controller
             'variants' => $variants,
             'prices' => $prices,
             'materials' => $materials,
-            'choices' => $choices,
             'variantList' => $variantList,
             'products' => DB::select('SELECT id, sku, name, unit FROM products WHERE is_active = 1 ORDER BY name'),
             'branches' => $branches,

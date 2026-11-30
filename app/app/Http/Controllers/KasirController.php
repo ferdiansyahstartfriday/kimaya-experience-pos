@@ -24,8 +24,8 @@ class KasirController extends Controller
         $cabang = $this->cabang($u);
         $b = DB::selectOne('SELECT id, code, name, tax_enabled, tax_percent, service_enabled, service_percent, price_mode FROM branches WHERE id = ?', [$cabang]);
 
-        // bahan pilihan per durasi di cabang ini (CS memilih satu saat kasir), lengkap dengan stok cabang
-        $pilihan = collect(DB::select('SELECT m.variant_id, p.id, p.name, p.unit, COALESCE(ps.qty, 0) AS stok FROM service_materials m JOIN products p ON p.id = m.product_id LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = m.branch_id WHERE m.branch_id = ? AND m.is_choice = 1 ORDER BY p.name', [$cabang]))->groupBy('variant_id');
+        // durasi dengan 2+ bahan di resep cabang ini = CS memilih satu saat kasir (lengkap dengan stok cabang); 1 bahan terpotong otomatis
+        $pilihan = collect(DB::select('SELECT m.variant_id, p.id, p.name, p.unit, COALESCE(ps.qty, 0) AS stok FROM service_materials m JOIN products p ON p.id = m.product_id LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = m.branch_id WHERE m.branch_id = ? ORDER BY p.name', [$cabang]))->groupBy('variant_id')->filter(fn ($g) => $g->count() > 1);
         $layanan = collect(DB::select('SELECT s.id, s.name, k.name AS kategori, v.id AS vid, v.duration_min, COALESCE(p.price, v.base_price) AS price
             FROM services s JOIN service_categories k ON k.id = s.category_id JOIN service_variants v ON v.service_id = s.id
             LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ?

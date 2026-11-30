@@ -372,11 +372,11 @@ class Penjualan
         return $l;
     }
 
-    // Durasi yang punya baris "pilihan" di resep cabang ini wajib dipilih satu bahannya; yang dikirim harus salah satu pilihan itu. Hasil disnapshot dengan nama.
+    // Durasi dengan 2+ bahan di resep cabang ini: CS wajib memilih satu (harus salah satu bahan resep itu). 1 bahan = otomatis, tanpa dipilih. Hasil disnapshot dengan nama.
     private static function opsi(int $i, array $l, int $cabang, array $pilihan, array &$masalah): ?array
     {
-        $ada = DB::select('SELECT p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.variant_id = ? AND m.branch_id = ? AND m.is_choice = 1 ORDER BY p.name', [$l['item_id'], $cabang]);
-        if (! $ada) {
+        $ada = DB::select('SELECT p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.variant_id = ? AND m.branch_id = ? ORDER BY p.name', [$l['item_id'], $cabang]);
+        if (count($ada) < 2) {
             return null;
         }
         $pid = (int) ($pilihan[0]['product_id'] ?? 0);
@@ -618,10 +618,11 @@ class Penjualan
         if ($l['type'] !== 'service') {
             return;
         }
-        // baris tetap selalu terpotong; dari baris pilihan hanya bahan yang dipilih CS
+        // 1 bahan = terpotong otomatis; 2+ bahan = hanya yang dipilih CS
         $pilih = array_column($l['options'] ?? [], 'product_id');
-        foreach (DB::select('SELECT product_id, qty, is_choice FROM service_materials WHERE variant_id = ? AND branch_id = ?', [$l['item_id'], $cabang]) as $m) {
-            if ($m->is_choice && ! in_array((int) $m->product_id, $pilih, true)) {
+        $resep = DB::select('SELECT product_id, qty FROM service_materials WHERE variant_id = ? AND branch_id = ?', [$l['item_id'], $cabang]);
+        foreach ($resep as $m) {
+            if (count($resep) > 1 && ! in_array((int) $m->product_id, $pilih, true)) {
                 continue;
             }
             Stok::ubah($m->product_id, $cabang, 'usage', -$m->qty * $l['qty'], $user, "$invoice: {$l['name']}", null, $sale);

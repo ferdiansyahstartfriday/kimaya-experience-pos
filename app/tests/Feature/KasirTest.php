@@ -186,12 +186,14 @@ class KasirTest extends TestCase
         $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan(['therapist_id' => $this->cici])]])->assertStatus(422);
     }
 
-    public function test_pilihan_bahan_wajib_dan_hanya_yang_dipilih_terpotong(): void
+    public function test_durasi_dengan_banyak_bahan_wajib_pilih_satu_dan_hanya_itu_terpotong(): void
     {
+        // resep durasi ini kini 3 bahan: Minyak Pijat 5 (dari setUp), Body Lotion 3, Olive Oil 7
         $lain = DB::table('products')->insertGetId(['sku' => 'B-2', 'name' => 'Olive Oil', 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
+        $asing = DB::table('products')->insertGetId(['sku' => 'B-3', 'name' => 'Lain', 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
         DB::table('service_materials')->insert([
-            ['variant_id' => $this->v, 'branch_id' => $this->a, 'product_id' => $this->produk, 'qty' => 3, 'is_choice' => 1],
-            ['variant_id' => $this->v, 'branch_id' => $this->a, 'product_id' => $lain, 'qty' => 7, 'is_choice' => 1],
+            ['variant_id' => $this->v, 'branch_id' => $this->a, 'product_id' => $this->produk, 'qty' => 3],
+            ['variant_id' => $this->v, 'branch_id' => $this->a, 'product_id' => $lain, 'qty' => 7],
         ]);
 
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()]]);
@@ -200,14 +202,14 @@ class KasirTest extends TestCase
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan(['options' => [['product_id' => $lain]]])]]);
         $this->assertStringNotContainsString('Pilih bahan', implode(' ', $r['problems']));
 
-        // produk yang bukan pilihan durasi ini ditolak
-        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan(['options' => [['product_id' => $this->bahan]]])]])->assertStatus(422);
+        // bahan di luar resep durasi ini ditolak
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan(['options' => [['product_id' => $asing]]])]])->assertStatus(422);
 
-        // bayar: bahan tetap (5) dan pilihan terpilih (7) terpotong, pilihan lain (3) tidak
+        // bayar: hanya Olive Oil (7) yang terpotong
         $stok = fn (int $p) => (int) DB::table('product_stocks')->where(['product_id' => $p, 'branch_id' => $this->a])->value('qty');
         $sebelum = [$stok($this->bahan), $stok($lain), $stok($this->produk)];
         $this->bayarLayananTunai(['items' => [$this->layanan(['options' => [['product_id' => $lain]]])]])->assertSessionDoesntHaveErrors();
-        $this->assertSame([-5, -7, 0], [$stok($this->bahan) - $sebelum[0], $stok($lain) - $sebelum[1], $stok($this->produk) - $sebelum[2]]);
+        $this->assertSame([0, -7, 0], [$stok($this->bahan) - $sebelum[0], $stok($lain) - $sebelum[1], $stok($this->produk) - $sebelum[2]]);
     }
 
     // ---------- simpan

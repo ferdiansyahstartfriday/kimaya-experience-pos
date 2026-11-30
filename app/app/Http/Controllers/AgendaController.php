@@ -315,7 +315,7 @@ class AgendaController extends Controller
     // Data form agenda baru: layanan yang dijual di cabang (harga cabang) + pilihan bahan per durasi, terapis aktif, alasan batal
     private function formData(int $cabang, Request $request): array
     {
-        $pilihan = collect(DB::select('SELECT m.variant_id, p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.branch_id = ? AND m.is_choice = 1 ORDER BY p.name', [$cabang]))->groupBy('variant_id');
+        $pilihan = collect(DB::select('SELECT m.variant_id, p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.branch_id = ? ORDER BY p.name', [$cabang]))->groupBy('variant_id')->filter(fn ($g) => $g->count() > 1);
 
         $variants = array_map(fn ($v) => [
             'id' => $v->id, 'service' => $v->service, 'variant' => $v->variant, 'durasi' => (int) $v->duration_min, 'harga' => (int) $v->price,

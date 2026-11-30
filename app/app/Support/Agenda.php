@@ -38,14 +38,15 @@ class Agenda
         return $out;
     }
 
-    // Bahan pilihan (opsional di agenda, wajib di kasir) harus salah satu baris "pilihan" resep durasi itu di cabang ini
+    // Pilihan bahan (opsional di agenda, wajib di kasir) hanya untuk durasi dengan 2+ bahan di resep cabang ini, dan harus salah satunya
     private static function opsi(int $variant, int $cabang, array $pilihan, int $i): array
     {
         $pid = (int) ($pilihan[0]['product_id'] ?? 0);
         if (! $pid) {
             return [];
         }
-        if (! DB::selectOne('SELECT 1 AS x FROM service_materials WHERE variant_id = ? AND branch_id = ? AND product_id = ? AND is_choice = 1', [$variant, $cabang, $pid])) {
+        $resep = array_map('intval', array_column(DB::select('SELECT product_id FROM service_materials WHERE variant_id = ? AND branch_id = ?', [$variant, $cabang]), 'product_id'));
+        if (count($resep) < 2 || ! in_array($pid, $resep, true)) {
             throw ValidationException::withMessages(["items.$i.options" => 'Pilihan bahan tidak valid untuk durasi ini.']);
         }
 

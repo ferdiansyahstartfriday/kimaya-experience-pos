@@ -107,27 +107,6 @@ class ResepOpnameTest extends TestCase
         $this->post("/layanan/{$this->svc}/resep/salin", ['from' => $this->a, 'to' => [$this->b]])->assertSessionHasErrors('from');
     }
 
-    public function test_pilihan_bahan_dipisah_dari_bahan_tetap_dan_ikut_tersalin(): void
-    {
-        $this->as('admin');
-        $this->bahan($this->handuk, 1, $this->a)->assertSessionHasNoErrors();
-        $this->post("/layanan/{$this->svc}/bahan", ['branch_id' => $this->a, 'variant_id' => $this->var, 'product_id' => $this->minyak, 'qty' => 50, 'jenis' => 'pilihan'])->assertSessionHasNoErrors();
-
-        $this->get("/layanan?id={$this->svc}&cabang={$this->a}")->assertInertia(fn (Assert $p) => $p
-            ->has('materials.rows', 1)->where('materials.rows.0.product_id', $this->handuk)
-            ->has('choices.rows', 1)->where('choices.rows.0.product_id', $this->minyak)->where('choices.rows.0.is_choice', 1));
-
-        // ubah jenis lewat edit
-        $id = (int) DB::table('service_materials')->where('product_id', $this->handuk)->value('id');
-        $this->put("/bahan/$id", ['variant_id' => $this->var, 'product_id' => $this->handuk, 'qty' => 1, 'jenis' => 'pilihan'])->assertSessionHasNoErrors();
-        $this->assertSame(2, DB::table('service_materials')->where('is_choice', 1)->count());
-
-        // jenis salah ditolak; salin membawa jenisnya
-        $this->post("/layanan/{$this->svc}/bahan", ['branch_id' => $this->a, 'variant_id' => $this->var, 'product_id' => $this->minyak, 'qty' => 1, 'jenis' => 'lain'])->assertSessionHasErrors('jenis');
-        $this->post("/layanan/{$this->svc}/resep/salin", ['from' => $this->a, 'to' => [$this->b]])->assertSessionHasNoErrors();
-        $this->assertSame(2, DB::table('service_materials')->where(['branch_id' => $this->b, 'is_choice' => 1])->count());
-    }
-
     public function test_opname_mencatat_selisih_dan_stok_mengikuti_hasil_hitung(): void
     {
         $admin = $this->as('admin');

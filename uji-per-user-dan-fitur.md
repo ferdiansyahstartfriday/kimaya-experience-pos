@@ -93,7 +93,7 @@ Cara pindah akun: klik avatar bulat di kiri bawah (Keluar), lalu login lagi.
 - [ ] Customer: tambah, ubah, hapus, gabung duplikat, sesuaikan poin manual
 - [ ] Voucher: tab Template (buat, ubah, hapus), Terbit gratis banyak kode, daftar Kode, batalkan kode, Cek Voucher
 - [ ] Produk: tambah, ubah, nonaktifkan, Restock semua cabang, **Opname**, Pergerakan stok
-- [ ] Layanan: layanan, varian, harga per cabang, resep bahan (bahan tetap + pilihan bahan), salin resep
+- [ ] Layanan: layanan, varian, harga per cabang, resep bahan (2+ bahan per durasi = pilih satu di kasir), salin resep
 - [ ] Terapis: daftar, jadwal mingguan, libur/cuti
 - [ ] Komisi: laporan per terapis, rincian, ekspor, aturan komisi (tambah/ubah/hapus)
 - [ ] Void: antrean Menunggu; setujui dan tolak (tolak wajib catatan); tandai refund selesai

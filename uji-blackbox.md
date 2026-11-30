@@ -30,7 +30,7 @@ Cara isi: kolom **Hasil** tulis `L` (lulus) atau `G` (gagal), kolom **Catatan** 
 | Member benefit (diskon 15%) | Balinese 60 dan 90, semua varian Traditional, Lymphatic, Body Scrub. Hot Stone **tidak** termasuk |
 | Voucher | Template: Gift Voucher 200K (jual 200rb), Gift Voucher 500K (jual 475rb), Free Balinese 60, Disc 20% Body Care, Kompensasi 100K. Kode aktif siap pakai: `KEV-5YTP-7XQJ` dan `KEV-49RN-VU43` (keduanya Kompensasi 100K) |
 | Produk | Lavender 30 ml (stok SBY **0**), Coffee Body Scrub (SBY 3), Nature Glow Magnolia (SBY 18) |
-| Pilihan bahan | Body Scrub 60: Scrub Avocado / Scrub Gayo Coffee (kasir wajib memilih satu) |
+| Resep 2+ bahan | Body Scrub 60: Scrub Avocado / Scrub Gayo Coffee (kasir wajib memilih satu) |
 | Metode bayar | Tunai, QRIS, Voucher, Poin, EDC BCA/Mandiri/BRI, Transfer BCA |
 | Agenda seed | 11 agenda SBY (booked, arrived, in_progress, done, cancelled) |
 
