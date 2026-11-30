@@ -45,11 +45,11 @@ export default function LayananPage({ services, service, variants, prices, mater
 
     return (
         <KartuLayout
-            title="Layanan & varian"
-            sub="Yang dijual dan dijadwalkan adalah varian. Harga cabang kosong = harga dasar."
+            title="Layanan & durasi"
+            sub="Yang dijual dan dijadwalkan adalah durasi. Harga cabang kosong = harga dasar."
             action={can.pengaturanUbah && <Btn onClick={() => setLayanan('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Layanan baru</Btn>}
         >
-            <Head title="Layanan & varian" />
+            <Head title="Layanan & durasi" />
             <div className="grid grid-cols-[264px_1fr] gap-5 border-t border-[#EEE] pt-5">
                 <div className="min-w-0">
                     <Cari initial={filter.q} placeholder="Cari layanan" />
@@ -59,7 +59,7 @@ export default function LayananPage({ services, service, variants, prices, mater
                             <button key={s.id} onClick={() => pilih(s.id)} className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left ${service?.id === s.id ? 'bg-pri-tint' : 'hover:bg-[#F7F7F7]'}`}>
                                 <span>
                                     <span className={`block text-[14px] font-semibold ${service?.id === s.id ? 'text-pri' : s.is_active ? '' : 'text-[#8C8C8C]'}`}>{s.name}</span>
-                                    <span className="text-[11px] text-[#8C8C8C]">{s.category} · {s.variants} varian{s.option_group ? ` · pilihan ${s.option_group.toLowerCase()}` : ''}</span>
+                                    <span className="text-[11px] text-[#8C8C8C]">{s.category} · {s.variants} durasi{s.option_group ? ` · pilihan ${s.option_group.toLowerCase()}` : ''}</span>
                                 </span>
                                 {!s.is_active && <Badge tone="grey">Nonaktif</Badge>}
                             </button>
@@ -83,19 +83,19 @@ export default function LayananPage({ services, service, variants, prices, mater
                             </div>
 
                             <div className="mb-2 mt-3 flex items-center justify-between">
-                                <span className="text-[14px] font-semibold">Varian</span>
+                                <span className="text-[14px] font-semibold">Durasi</span>
                                 <div className="flex items-center gap-4">
                                     <select value={cabang} onChange={(e) => visit({ cabang: e.target.value })} className="h-9 rounded-full bg-[#F4F4F4] px-4 text-[13px] font-medium outline-none">
                                         {branches.map((b) => <option key={b.id} value={b.id}>Harga di {shortName(b.name)}</option>)}
                                     </select>
-                                    {can.pengaturanUbah && <button onClick={() => setVarian('baru')} className={linkCls}>+ Varian</button>}
+                                    {can.pengaturanUbah && <button onClick={() => setVarian('baru')} className={linkCls}>+ Durasi</button>}
                                 </div>
                             </div>
 
                             <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
-                                <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Varian</Th><Th className="!px-3">Durasi</Th><Th className="!px-3">Harga dasar</Th><Th className="!px-3">Harga {namaCabang}</Th>{can.pengaturanUbah && <Th className="!px-3">Aksi</Th>}</tr></thead>
+                                <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Nama</Th><Th className="!px-3">Lama</Th><Th className="!px-3">Harga dasar</Th><Th className="!px-3">Harga {namaCabang}</Th>{can.pengaturanUbah && <Th className="!px-3">Aksi</Th>}</tr></thead>
                                 <tbody>
-                                    {variants.rows.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-[#8C8C8C]">Belum ada varian.</td></tr>}
+                                    {variants.rows.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-[#8C8C8C]">Belum ada durasi.</td></tr>}
                                     {variants.rows.map((v, i) => (
                                         <tr key={v.id} className={zebra(i)}>
                                             <td className="px-3 py-3 text-[#8C8C8C]">{(variants.page - 1) * variants.per + i + 1}</td>
@@ -117,7 +117,7 @@ export default function LayananPage({ services, service, variants, prices, mater
                                     ))}
                                 </tbody>
                             </table></div>
-                            <Pager total={variants.total} page={variants.page} per={variants.per} noun="varian" param="vpage" />
+                            <Pager total={variants.total} page={variants.page} per={variants.per} noun="durasi" param="vpage" />
                             <ResepSection serviceId={service.id} cabang={cabang} branches={branches} variants={variantList} materials={materials} products={products} canEdit={!!can.pengaturanUbah} />
                             <PilihanSection serviceId={service.id} groups={groups} products={products} canEdit={!!can.pengaturanUbah} />
                         </>
@@ -128,9 +128,9 @@ export default function LayananPage({ services, service, variants, prices, mater
             {layanan && <LayananForm layanan={layanan === 'baru' ? null : layanan} categories={categories} onClose={() => setLayanan(null)} />}
             {varian && service && <VarianForm key={varian === 'baru' ? 'baru' : varian.id} serviceId={service.id} varian={varian === 'baru' ? null : varian} harga={varian === 'baru' ? [] : prices[varian.id] ?? []} branches={branches} onClose={() => setVarian(null)} />}
             {hapus && (
-                <Modal title="Hapus varian?" sub={`${service?.name} · ${hapus.name}`} onClose={() => setHapus(null)}>
+                <Modal title="Hapus durasi?" sub={`${service?.name} · ${hapus.name}`} onClose={() => setHapus(null)}>
                     {errors.hapus && <p className="mb-3 rounded-xl bg-[#FDE8E6] p-3 text-[13px] text-[#E5483B]">{errors.hapus}</p>}
-                    <p className="text-[14px] text-[#5F5F5F]">Varian yang sudah dipakai agenda atau transaksi tidak bisa dihapus, nonaktifkan lewat Edit.</p>
+                    <p className="text-[14px] text-[#5F5F5F]">Durasi yang sudah dipakai agenda atau transaksi tidak bisa dihapus, nonaktifkan lewat Edit.</p>
                     <div className="mt-5 grid grid-cols-2 gap-3">
                         <Btn tone="line" onClick={() => setHapus(null)}>Batal</Btn>
                         <Btn tone="danger" onClick={() => router.delete(`/varian/${hapus.id}`, { preserveScroll: true, onSuccess: () => setHapus(null) })}>Hapus</Btn>
@@ -150,7 +150,7 @@ function LayananForm({ layanan, categories, onClose }: { layanan: Layanan | null
     };
 
     return (
-        <Modal title={layanan ? 'Edit layanan' : 'Layanan baru'} sub="Varian ditambahkan setelah layanan disimpan" onClose={onClose}>
+        <Modal title={layanan ? 'Edit layanan' : 'Layanan baru'} sub="Durasi ditambahkan setelah layanan disimpan" onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
                 <Field label="Nama layanan" error={errors.name}><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                 <Field label="Kategori" error={errors.category} hint="Pilih yang ada atau ketik nama baru, kategori baru otomatis dibuat.">
@@ -188,9 +188,9 @@ function VarianForm({ serviceId, varian, harga, branches, onClose }: { serviceId
     };
 
     return (
-        <Modal title={varian ? 'Edit varian' : 'Varian baru'} sub="Yang dijual, dijadwalkan, dan dihitung di kasir" onClose={onClose}>
+        <Modal title={varian ? 'Edit durasi' : 'Durasi baru'} sub="Yang dijual, dijadwalkan, dan dihitung di kasir" onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
-                <Field label="Nama varian" error={errors.name} hint="Contoh: Balinese 60"><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
+                <Field label="Nama durasi" error={errors.name} hint="Contoh: Balinese 60"><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                 <div className="grid grid-cols-2 gap-4">
                     <Field label="Durasi (menit)" error={errors.duration_min}><input type="number" min="5" className={inputCls} value={data.duration_min} onChange={(e) => setData('duration_min', e.target.value)} /></Field>
                     <Field label="Harga dasar" error={errors.base_price}>
@@ -200,7 +200,7 @@ function VarianForm({ serviceId, varian, harga, branches, onClose }: { serviceId
 
                 <div>
                     <span className="text-[13px] font-medium">Harga per cabang</span>
-                    <p className="text-[11px] text-[#8C8C8C]">Kosongkan harga = ikut harga dasar. Matikan Tersedia bila varian tidak dijual di cabang itu.</p>
+                    <p className="text-[11px] text-[#8C8C8C]">Kosongkan harga = ikut harga dasar. Matikan Tersedia bila durasi ini tidak dijual di cabang itu.</p>
                     <div className="mt-2 max-h-56 space-y-2 overflow-y-auto rounded-xl border border-[#E4E4E4] p-3">
                         {data.prices.map((p, i) => (
                             <div key={p.branch_id} className="grid grid-cols-[1fr_130px_110px] items-center gap-3">
@@ -220,7 +220,7 @@ function VarianForm({ serviceId, varian, harga, branches, onClose }: { serviceId
                 </div>
                 <div className="grid grid-cols-2 gap-3 pt-2">
                     <Btn type="button" tone="line" onClick={onClose}>Batal</Btn>
-                    <Btn disabled={processing}>{varian ? 'Simpan perubahan' : 'Simpan varian'}</Btn>
+                    <Btn disabled={processing}>{varian ? 'Simpan perubahan' : 'Simpan durasi'}</Btn>
                 </div>
             </form>
         </Modal>

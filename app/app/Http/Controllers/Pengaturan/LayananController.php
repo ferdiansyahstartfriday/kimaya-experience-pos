@@ -129,7 +129,7 @@ class LayananController extends Controller
         try {
             DB::delete('DELETE FROM service_variants WHERE id = ?', [$id]);
         } catch (QueryException) {
-            return back()->withErrors(['hapus' => 'Varian ini sudah dipakai (agenda atau transaksi), nonaktifkan saja.']);
+            return back()->withErrors(['hapus' => 'Durasi ini sudah dipakai (agenda atau transaksi), nonaktifkan saja.']);
         }
 
         return back();

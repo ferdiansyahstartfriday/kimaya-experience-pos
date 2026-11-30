@@ -123,7 +123,7 @@ class ResepController extends Controller
         // satu bahan hanya satu baris per varian per cabang
         $ada = DB::table('service_materials')->where(['variant_id' => $d['variant_id'], 'branch_id' => $branchId, 'product_id' => $d['product_id']])->when($id, fn ($q) => $q->where('id', '!=', $id))->exists();
         if ($ada) {
-            throw ValidationException::withMessages(['product_id' => 'Bahan ini sudah ada di resep varian tersebut, ubah takarannya saja.']);
+            throw ValidationException::withMessages(['product_id' => 'Bahan ini sudah ada di resep durasi tersebut, ubah takarannya saja.']);
         }
 
         return ['variant_id' => (int) $d['variant_id'], 'branch_id' => $branchId, 'product_id' => (int) $d['product_id'], 'qty' => (int) $d['qty']];

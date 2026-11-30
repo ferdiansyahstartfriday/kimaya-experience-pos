@@ -30,7 +30,7 @@ const SelectProduk = ({ products, value, onChange }: { products: ProdukOpt[]; va
     </select>
 );
 
-// ---------- Resep bahan: per varian, per cabang
+// ---------- Resep bahan: per durasi, per cabang
 export function ResepSection({ serviceId, cabang, branches, variants, materials, products, canEdit }: {
     serviceId: number; cabang: number; branches: CabangOpt[]; variants: Varian[]; materials: Paged<Bahan>; products: ProdukOpt[]; canEdit: boolean;
 }) {
@@ -51,7 +51,7 @@ export function ResepSection({ serviceId, cabang, branches, variants, materials,
 
             <div className="mt-3 overflow-x-auto">
                 <table className="w-full border-separate border-spacing-0 text-[13px]">
-                    <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Varian</Th><Th className="!px-3">Bahan</Th><Th className="!px-3">Takaran</Th>{canEdit && <Th className="!px-3">Aksi</Th>}</tr></thead>
+                    <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Durasi</Th><Th className="!px-3">Bahan</Th><Th className="!px-3">Takaran</Th>{canEdit && <Th className="!px-3">Aksi</Th>}</tr></thead>
                     <tbody>
                         {materials.rows.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-[#8C8C8C]">Belum ada resep di cabang ini.</td></tr>}
                         {materials.rows.map((m, i) => (
@@ -89,7 +89,7 @@ function BahanForm({ serviceId, cabang, bahan, variants, products, onClose }: { 
     return (
         <Modal title={bahan ? 'Edit bahan' : 'Bahan baru'} sub="Resep berlaku untuk cabang yang sedang dipilih" onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
-                <Field label="Varian" error={errors.variant_id}><select className={inputCls} value={data.variant_id} onChange={(e) => setData('variant_id', e.target.value)}>{variants.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>
+                <Field label="Durasi" error={errors.variant_id}><select className={inputCls} value={data.variant_id} onChange={(e) => setData('variant_id', e.target.value)}>{variants.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>
                 <Field label="Bahan" error={errors.product_id}><SelectProduk products={products} value={data.product_id} onChange={(v) => setData('product_id', v)} /></Field>
                 <Field label={`Takaran per treatment${unit ? ` (${unit})` : ''}`} error={errors.qty} hint="Dalam satuan produk, mis. 30 untuk 30 ml.">
                     <input type="number" min="1" className={inputCls} value={data.qty} onChange={(e) => setData('qty', e.target.value)} />
@@ -106,7 +106,7 @@ function SalinForm({ serviceId, cabang, branches, onClose }: { serviceId: number
     const toggle = (id: number) => setData('to', data.to.includes(id) ? data.to.filter((x) => x !== id) : [...data.to, id]);
 
     return (
-        <Modal title="Salin resep ke cabang lain" sub={`Dari ${shortName(branches.find((b) => b.id === cabang)?.name ?? '')}, semua varian layanan ini`} onClose={onClose}>
+        <Modal title="Salin resep ke cabang lain" sub={`Dari ${shortName(branches.find((b) => b.id === cabang)?.name ?? '')}, semua durasi layanan ini`} onClose={onClose}>
             <form onSubmit={(e) => { e.preventDefault(); post(`/layanan/${serviceId}/resep/salin`, { preserveScroll: true, onSuccess: onClose }); }} className="space-y-3">
                 <Field label="Cabang tujuan" error={errors.from ?? errors.to} hint="Resep layanan ini di cabang tujuan akan diganti dengan resep cabang asal.">
                     <div className="grid max-h-52 grid-cols-3 gap-2 overflow-y-auto rounded-xl border border-[#E4E4E4] p-3">
