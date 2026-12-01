@@ -27,7 +27,7 @@ class ResepOpnameTest extends TestCase
             $this->$k = DB::table('branches')->insertGetId(['code' => $code, 'name' => "Kimaya Experience $code", 'created_at' => now(), 'updated_at' => now()]);
         }
         $cat = DB::table('service_categories')->insertGetId(['name' => 'Body', 'sort_order' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        $this->svc = DB::table('services')->insertGetId(['category_id' => $cat, 'name' => 'Body Scrub', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $this->svc = DB::table('services')->insertGetId(['branch_id' => $this->a, 'category_id' => $cat, 'name' => 'Body Scrub', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $this->var = DB::table('service_variants')->insertGetId(['service_id' => $this->svc, 'name' => 'Body Scrub 60', 'duration_min' => 60, 'base_price' => 300000, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $this->minyak = $this->produk('MINYAK', 'Minyak Pijat', 'ml');
         $this->handuk = $this->produk('HANDUK', 'Handuk Sekali Pakai', 'pcs');
@@ -51,15 +51,15 @@ class ResepOpnameTest extends TestCase
         return $this->post("/layanan/{$this->svc}/bahan", ['product_id' => $product, 'qty' => $qty]);
     }
 
-    public function test_bahan_layanan_tambah_ubah_hapus_dan_sama_di_semua_cabang(): void
+    public function test_bahan_layanan_tambah_ubah_hapus_dan_ikut_cabang_layanan(): void
     {
         $this->as('admin');
         $this->bahan($this->minyak)->assertSessionHasNoErrors();
         $this->bahan($this->handuk, 1)->assertSessionHasNoErrors();
 
-        // bahan menempel ke layanan: cabang mana pun yang dipilih, daftarnya sama
+        // bahan menempel ke layanan, layanan milik cabang A: di cabang B layanan ini (dan bahannya) tidak tampil
         $this->get("/layanan?id={$this->svc}&cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->where('materials.total', 2));
-        $this->get("/layanan?id={$this->svc}&cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('materials.total', 2));
+        $this->get("/layanan?id={$this->svc}&cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('service', null)->where('materials.total', 0));
 
         $id = DB::table('service_materials')->where('product_id', $this->minyak)->value('id');
         $this->put("/bahan/$id", ['product_id' => $this->minyak, 'qty' => 45])->assertSessionHasNoErrors();

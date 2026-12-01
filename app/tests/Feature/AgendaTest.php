@@ -44,7 +44,7 @@ class AgendaTest extends TestCase
             DB::table('therapist_schedules')->insert(['therapist_id' => $this->cici, 'weekday' => $w, 'start_time' => '10:00', 'end_time' => '18:00']);
         }
         $cat = DB::table('service_categories')->insertGetId(['name' => 'Massage', 'created_at' => now(), 'updated_at' => now()]);
-        $this->service = DB::table('services')->insertGetId(['category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $this->service = DB::table('services')->insertGetId(['branch_id' => $this->a, 'category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
         foreach (['v60' => [60, 200000], 'v90' => [90, 300000]] as $k => [$min, $harga]) {
             $this->$k = DB::table('service_variants')->insertGetId(['service_id' => $this->service, 'name' => "Balinese $min", 'duration_min' => $min, 'base_price' => $harga, 'created_at' => now(), 'updated_at' => now()]);
         }
@@ -178,12 +178,12 @@ class AgendaTest extends TestCase
         DB::table('services')->where('id', $this->service)->update(['is_active' => false]);
         $this->post('/agenda', $this->payload())->assertSessionHasErrors('items.0.variant_id');             // layanan nonaktif
         DB::table('services')->where('id', $this->service)->update(['is_active' => true]);
-        DB::table('variant_branch_prices')->insert(['variant_id' => $this->v60, 'branch_id' => $this->a, 'price' => null, 'is_available' => false]);
-        $this->post('/agenda', $this->payload())->assertSessionHasErrors('items.0.variant_id');             // dimatikan di cabang ini
+        $svcB = DB::table('services')->insertGetId(['branch_id' => $this->b, 'category_id' => DB::table('services')->where('id', $this->service)->value('category_id'), 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $vB = DB::table('service_variants')->insertGetId(['service_id' => $svcB, 'name' => 'Balinese Massage 60 menit', 'duration_min' => 60, 'base_price' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $this->post('/agenda', $this->payload(['items' => [['variant_id' => $vB, 'therapist_id' => $this->aya]]]))->assertSessionHasErrors('items.0.variant_id');   // layanan milik cabang lain
         $this->assertSame(0, DB::table('appointments')->count());
 
         // CS: branch_id kiriman diabaikan, selalu cabangnya
-        DB::table('variant_branch_prices')->truncate();
         $this->post('/agenda', $this->payload(['branch_id' => $this->b]));
         $this->assertSame($this->a, (int) DB::table('appointments')->value('branch_id'));
 
@@ -191,7 +191,7 @@ class AgendaTest extends TestCase
         $this->as('admin');
         $this->post('/agenda', $this->payload(['jam' => '14:00']))->assertForbidden();
         $this->as('cs', $this->b);
-        $this->post('/agenda', $this->payload(['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->cici]]]))->assertSessionDoesntHaveErrors();
+        $this->post('/agenda', $this->payload(['items' => [['variant_id' => $vB, 'therapist_id' => $this->cici]]]))->assertSessionDoesntHaveErrors();
         $this->assertSame('AG-BBB-261126-0001', DB::table('appointments')->where('branch_id', $this->b)->value('number'));
     }
 

@@ -17,13 +17,15 @@ class MembershipTest extends TestCase
     private int $v60;
     private int $v90;
     private int $svc2;
+    private int $a;
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->a = DB::table('branches')->insertGetId(['code' => 'AAA', 'name' => 'Kimaya A', 'created_at' => now(), 'updated_at' => now()]);
         $cat = DB::table('service_categories')->insertGetId(['name' => 'Massage', 'sort_order' => 1, 'created_at' => now(), 'updated_at' => now()]);
         foreach (['svc' => 'Balinese', 'svc2' => 'Scrub'] as $k => $n) {
-            $this->$k = DB::table('services')->insertGetId(['category_id' => $cat, 'name' => $n, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+            $this->$k = DB::table('services')->insertGetId(['branch_id' => $this->a, 'category_id' => $cat, 'name' => $n, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
         }
         foreach (['v60' => 60, 'v90' => 90] as $k => $m) {
             $this->$k = DB::table('service_variants')->insertGetId(['service_id' => $this->svc, 'name' => "Balinese $m", 'duration_min' => $m, 'base_price' => 100000, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);

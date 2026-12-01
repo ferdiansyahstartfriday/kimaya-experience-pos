@@ -102,6 +102,7 @@ Route::middleware('auth')->group(function () {
     });
     Route::middleware('akses:pengaturan_ubah')->group(function () {
         Route::post('layanan', [LayananController::class, 'store']);
+        Route::post('layanan/salin', [LayananController::class, 'salin']);
         Route::put('layanan/{id}', [LayananController::class, 'update'])->whereNumber('id');
         Route::post('layanan/{id}/varian', [LayananController::class, 'storeVarian'])->whereNumber('id');
         Route::put('varian/{id}', [LayananController::class, 'updateVarian'])->whereNumber('id');

@@ -17,6 +17,7 @@ class BerandaTest extends TestCase
     protected int $a;
     protected int $b;
     protected int $v;
+    protected int $vB;
     protected int $cust;
     protected int $ter;
     protected User $cs;
@@ -29,9 +30,11 @@ class BerandaTest extends TestCase
         $this->a = DB::table('branches')->insertGetId(['code' => 'AAA', 'name' => 'Kimaya A', 'created_at' => now(), 'updated_at' => now()]);
         $this->b = DB::table('branches')->insertGetId(['code' => 'BBB', 'name' => 'Kimaya B', 'created_at' => now(), 'updated_at' => now()]);
         $cat = DB::table('service_categories')->insertGetId(['name' => 'Massage', 'created_at' => now(), 'updated_at' => now()]);
-        $svc = DB::table('services')->insertGetId(['category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $svc = DB::table('services')->insertGetId(['branch_id' => $this->a, 'category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
         $this->v = DB::table('service_variants')->insertGetId(['service_id' => $svc, 'name' => 'Balinese 60', 'duration_min' => 60, 'base_price' => 200000, 'created_at' => now(), 'updated_at' => now()]);
-        DB::table('variant_branch_prices')->insert(['variant_id' => $this->v, 'branch_id' => $this->b, 'price' => 300000]);   // cabang B lebih mahal
+        // cabang B punya layanan sendiri dengan harga lebih mahal
+        $svcB = DB::table('services')->insertGetId(['branch_id' => $this->b, 'category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $this->vB = DB::table('service_variants')->insertGetId(['service_id' => $svcB, 'name' => 'Balinese 60', 'duration_min' => 60, 'base_price' => 300000, 'created_at' => now(), 'updated_at' => now()]);
         $this->ter = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'name' => 'Aya', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         $this->cust = DB::table('customers')->insertGetId(['name' => 'Sari Test', 'phone' => '6281234567890', 'created_at' => now(), 'updated_at' => now()]);
         $this->cs = User::factory()->create(['role' => 'cs', 'branch_id' => $this->a]);
@@ -47,7 +50,7 @@ class BerandaTest extends TestCase
     protected function agenda(int $cabang, string $status, string $waktuUtc): int
     {
         $id = DB::table('appointments')->insertGetId(['number' => 'AG-'.uniqid(), 'branch_id' => $cabang, 'customer_id' => $this->cust, 'start_at' => $waktuUtc, 'status' => $status, 'created_by' => $this->cs->id, 'created_at' => now(), 'updated_at' => now()]);
-        DB::table('appointment_items')->insert(['appointment_id' => $id, 'variant_id' => $this->v, 'therapist_id' => $this->ter, 'start_at' => $waktuUtc, 'end_at' => Carbon::parse($waktuUtc)->addHour()]);
+        DB::table('appointment_items')->insert(['appointment_id' => $id, 'variant_id' => $cabang === $this->b ? $this->vB : $this->v, 'therapist_id' => $this->ter, 'start_at' => $waktuUtc, 'end_at' => Carbon::parse($waktuUtc)->addHour()]);
 
         return $id;
     }

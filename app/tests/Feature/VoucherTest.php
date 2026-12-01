@@ -41,10 +41,10 @@ class VoucherTest extends TestCase
             DB::table('therapist_schedules')->insert(['therapist_id' => $this->aya, 'weekday' => $w, 'start_time' => '00:00', 'end_time' => '23:59']);
         }
         $cat = DB::table('service_categories')->insertGetId(['name' => 'Massage', 'created_at' => now(), 'updated_at' => now()]);
-        $this->balinese = DB::table('services')->insertGetId(['category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $this->balinese = DB::table('services')->insertGetId(['branch_id' => $this->a, 'category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
         $this->v60 = DB::table('service_variants')->insertGetId(['service_id' => $this->balinese, 'name' => 'Balinese 60', 'duration_min' => 60, 'base_price' => 200000, 'created_at' => now(), 'updated_at' => now()]);
         $this->v90 = DB::table('service_variants')->insertGetId(['service_id' => $this->balinese, 'name' => 'Balinese 90', 'duration_min' => 90, 'base_price' => 300000, 'created_at' => now(), 'updated_at' => now()]);
-        $this->scrub = DB::table('services')->insertGetId(['category_id' => $cat, 'name' => 'Body Scrub', 'created_at' => now(), 'updated_at' => now()]);
+        $this->scrub = DB::table('services')->insertGetId(['branch_id' => $this->a, 'category_id' => $cat, 'name' => 'Body Scrub', 'created_at' => now(), 'updated_at' => now()]);
         $this->vScrub = DB::table('service_variants')->insertGetId(['service_id' => $this->scrub, 'name' => 'Scrub 60', 'duration_min' => 60, 'base_price' => 150000, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('member_benefit_services')->insert(['service_id' => $this->balinese, 'variant_id' => null]);
         $this->produk = DB::table('products')->insertGetId(['sku' => 'P-1', 'name' => 'Body Lotion', 'unit' => 'pcs', 'price' => 50000, 'is_sellable' => true, 'created_at' => now(), 'updated_at' => now()]);

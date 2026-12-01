@@ -3,52 +3,39 @@
 namespace App\Http\Controllers\Pengaturan;
 
 use App\Http\Controllers\Controller;
+use App\Support\Cabang;
 use App\Support\Page;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
-// Layanan + varian + harga per cabang. Resep bahan & grup pilihan produk menyusul setelah Produk dibangun.
+// Layanan milik satu cabang: tiap cabang punya daftar layanan, durasi (harga), dan bahannya sendiri. Dropdown cabang = ?cabang=.
 class LayananController extends Controller
 {
     public function index(Request $request)
     {
+        [$branches, $cabang] = Cabang::pilih($request);
         $q = trim((string) $request->query('q', ''));
-        $where = $q === '' ? '1=1' : 's.name LIKE ?';
         $list = Page::of(
             's.id, s.name, s.is_active, c.name AS category, (SELECT COUNT(*) FROM service_variants v WHERE v.service_id = s.id) AS variants',
-            "FROM services s JOIN service_categories c ON c.id = s.category_id WHERE $where",
-            $q === '' ? [] : ["%$q%"], 's.is_active DESC, s.name', (int) $request->query('page', 1), 8,
+            'FROM services s JOIN service_categories c ON c.id = s.category_id WHERE s.branch_id = ?'.($q === '' ? '' : ' AND s.name LIKE ?'),
+            $q === '' ? [$cabang] : [$cabang, "%$q%"], 's.is_active DESC, s.name', (int) $request->query('page', 1), 8,
         );
 
-        // layanan terpilih: ?id= bila valid, kalau tidak yang pertama di daftar
+        // layanan terpilih: ?id= bila milik cabang ini, kalau tidak yang pertama di daftar
         $id = (int) $request->query('id');
-        if (! DB::table('services')->where('id', $id)->exists()) {
+        if (! DB::table('services')->where(['id' => $id, 'branch_id' => $cabang])->exists()) {
             $id = $list['rows'][0]->id ?? 0;
         }
         $service = DB::selectOne('SELECT s.id, s.name, s.is_active, c.name AS category FROM services s JOIN service_categories c ON c.id = s.category_id WHERE s.id = ?', [$id]);
 
-        $branches = DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name');
-        $cabang = collect($branches)->firstWhere('id', (int) $request->query('cabang'))->id ?? ($branches[0]->id ?? 0);
-
         $variants = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 5];
-        $prices = [];
-        $materials = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 5];
+        $materials = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 10];
         if ($service) {
-            // price_here = harga di cabang terpilih (null = ikut harga dasar), available_here = 0 bila dimatikan di cabang itu
-            $variants = Page::of(
-                'v.id, v.name, v.duration_min, v.base_price, v.is_active, p.price AS price_here, COALESCE(p.is_available, 1) AS available_here',
-                'FROM service_variants v LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ? WHERE v.service_id = ?',
-                [$cabang, $id], 'v.duration_min, v.id', (int) $request->query('vpage', 1), 5,
-            );
-            $ids = array_column($variants['rows'], 'id');
-            if ($ids) {
-                $prices = collect(DB::select('SELECT variant_id, branch_id, price, is_available FROM variant_branch_prices WHERE variant_id IN ('.implode(',', array_map('intval', $ids)).')'))->groupBy('variant_id');
-            }
-
-            // bahan layanan (berlaku di semua cabang)
+            $variants = Page::of('v.id, v.name, v.duration_min, v.base_price, v.is_active', 'FROM service_variants v WHERE v.service_id = ?', [$id], 'v.duration_min, v.id', (int) $request->query('vpage', 1), 5);
             $materials = Page::of(
                 'm.id, m.product_id, p.name AS product, p.sku, p.unit, m.qty, m.is_choice',
                 'FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ?',
@@ -60,11 +47,12 @@ class LayananController extends Controller
             'services' => $list,
             'service' => $service,
             'variants' => $variants,
-            'prices' => $prices,
             'materials' => $materials,
             'products' => DB::select('SELECT id, sku, name, unit FROM products WHERE is_active = 1 ORDER BY name'),
             'branches' => $branches,
             'cabang' => $cabang,
+            // jumlah layanan per cabang, untuk pilihan sumber "Salin dari cabang lain"
+            'jumlah' => (object) DB::table('services')->groupBy('branch_id')->pluck(DB::raw('COUNT(*)'), 'branch_id')->map(fn ($n) => (int) $n)->all(),
             'categories' => DB::select('SELECT id, name FROM service_categories ORDER BY sort_order, name'),
             'filter' => ['q' => $q],
         ]);
@@ -72,20 +60,22 @@ class LayananController extends Controller
 
     public function store(Request $request)
     {
-        $d = $this->validatedService($request);
-        $id = DB::transaction(function () use ($d) {
-            DB::insert('INSERT INTO services (category_id, name, is_active, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())', [$this->kategori($d['category']), $d['name'], $d['is_active']]);
+        $cabang = $this->cabang($request);
+        $d = $this->validatedService($request, $cabang);
+        $id = DB::transaction(function () use ($d, $cabang) {
+            DB::insert('INSERT INTO services (branch_id, category_id, name, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())', [$cabang, $this->kategori($d['category']), $d['name'], $d['is_active']]);
 
             return (int) DB::getPdo()->lastInsertId();
         });
 
-        return redirect("/layanan?id=$id");
+        return redirect("/layanan?cabang=$cabang&id=$id");
     }
 
     public function update(Request $request, int $id)
     {
-        $d = $this->validatedService($request, $id);
-        abort_unless(DB::table('services')->where('id', $id)->exists(), 404);
+        $cabang = DB::table('services')->where('id', $id)->value('branch_id');
+        abort_unless($cabang, 404);
+        $d = $this->validatedService($request, (int) $cabang, $id);
         DB::transaction(function () use ($d, $id) {
             DB::update('UPDATE services SET category_id=?, name=?, is_active=?, updated_at=NOW() WHERE id=?', [$this->kategori($d['category']), $d['name'], $d['is_active'], $id]);
             DB::update("UPDATE service_variants SET name = CONCAT(?, ' ', duration_min, ' menit') WHERE service_id = ?", [$d['name'], $id]);   // nama durasi ikut nama layanan
@@ -98,10 +88,7 @@ class LayananController extends Controller
     {
         abort_unless(DB::table('services')->where('id', $serviceId)->exists(), 404);
         $d = $this->validatedVarian($request, $serviceId);
-        DB::transaction(function () use ($d, $serviceId) {
-            DB::insert('INSERT INTO service_variants (service_id, name, duration_min, base_price, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())', [$serviceId, $d['name'], $d['duration_min'], $d['base_price'], $d['is_active']]);
-            $this->simpanHarga((int) DB::getPdo()->lastInsertId(), $d['prices']);
-        });
+        DB::insert('INSERT INTO service_variants (service_id, name, duration_min, base_price, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())', [$serviceId, $d['name'], $d['duration_min'], $d['base_price'], $d['is_active']]);
 
         return back();
     }
@@ -111,24 +98,72 @@ class LayananController extends Controller
         $serviceId = DB::table('service_variants')->where('id', $id)->value('service_id');
         abort_unless($serviceId, 404);
         $d = $this->validatedVarian($request, $serviceId, $id);
-        DB::transaction(function () use ($d, $id) {
-            DB::update('UPDATE service_variants SET name=?, duration_min=?, base_price=?, is_active=?, updated_at=NOW() WHERE id=?', [$d['name'], $d['duration_min'], $d['base_price'], $d['is_active'], $id]);
-            $this->simpanHarga($id, $d['prices']);
-        });
+        DB::update('UPDATE service_variants SET name=?, duration_min=?, base_price=?, is_active=?, updated_at=NOW() WHERE id=?', [$d['name'], $d['duration_min'], $d['base_price'], $d['is_active'], $id]);
 
         return back();
     }
 
     public function destroyVarian(int $id)
     {
-        // Varian yang sudah dipakai agenda/transaksi ditolak foreign key: sarankan nonaktifkan.
+        // Varian yang sudah dipakai agenda/transaksi/paket ditolak foreign key: sarankan nonaktifkan.
         try {
             DB::delete('DELETE FROM service_variants WHERE id = ?', [$id]);
         } catch (QueryException) {
-            return back()->withErrors(['hapus' => 'Durasi ini sudah dipakai (agenda atau transaksi), nonaktifkan saja.']);
+            return back()->withErrors(['hapus' => 'Durasi ini sudah dipakai (agenda, transaksi, atau paket), nonaktifkan saja.']);
         }
 
         return back();
+    }
+
+    // Salin layanan (durasi, harga, bahan) + paket dari cabang lain. Nama yang sudah ada di cabang tujuan dilewati, tidak ditimpa.
+    public function salin(Request $request)
+    {
+        $ke = $this->cabang($request);
+        $dari = (int) $request->validate(['dari' => ['required', 'integer', Rule::exists('branches', 'id')->where('kind', 'outlet'), Rule::notIn([$ke])]], ['dari.not_in' => 'Pilih cabang lain sebagai sumber.'])['dari'];
+
+        $n = DB::transaction(function () use ($dari, $ke) {
+            $ada = DB::table('services')->where('branch_id', $ke)->pluck('name')->map(fn ($s) => mb_strtolower($s))->all();
+            $n = 0;
+            foreach (DB::select('SELECT id, category_id, name, is_active FROM services WHERE branch_id = ? ORDER BY id', [$dari]) as $s) {
+                if (in_array(mb_strtolower($s->name), $ada, true)) {
+                    continue;
+                }
+                $baru = DB::table('services')->insertGetId(['branch_id' => $ke, 'category_id' => $s->category_id, 'name' => $s->name, 'is_active' => $s->is_active, 'created_at' => now(), 'updated_at' => now()]);
+                DB::insert('INSERT INTO service_variants (service_id, name, duration_min, base_price, is_active, created_at, updated_at)
+                    SELECT ?, name, duration_min, base_price, is_active, NOW(), NOW() FROM service_variants WHERE service_id = ?', [$baru, $s->id]);
+                DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice) SELECT ?, product_id, qty, is_choice FROM service_materials WHERE service_id = ?', [$baru, $s->id]);
+                $n++;
+            }
+
+            // isi paket dipetakan lewat nama layanan + menit; paket yang isinya tidak ada di cabang tujuan dilewati
+            $peta = collect(DB::select('SELECT LOWER(s.name) AS nama, v.duration_min, v.id FROM service_variants v JOIN services s ON s.id = v.service_id WHERE s.branch_id = ?', [$ke]))
+                ->mapWithKeys(fn ($v) => ["{$v->nama}|{$v->duration_min}" => $v->id]);
+            $paketAda = DB::table('service_packages')->where('branch_id', $ke)->pluck('name')->map(fn ($s) => mb_strtolower($s))->all();
+            foreach (DB::select('SELECT id, name, is_active FROM service_packages WHERE branch_id = ? ORDER BY id', [$dari]) as $p) {
+                $isi = DB::select('SELECT LOWER(s.name) AS nama, v.duration_min, i.product_id, i.price FROM service_package_items i JOIN service_variants v ON v.id = i.variant_id JOIN services s ON s.id = v.service_id WHERE i.package_id = ? ORDER BY i.id', [$p->id]);
+                if (in_array(mb_strtolower($p->name), $paketAda, true) || collect($isi)->contains(fn ($i) => ! isset($peta["{$i->nama}|{$i->duration_min}"]))) {
+                    continue;
+                }
+                $baru = DB::table('service_packages')->insertGetId(['branch_id' => $ke, 'name' => $p->name, 'is_active' => $p->is_active, 'created_at' => now(), 'updated_at' => now()]);
+                foreach ($isi as $i) {
+                    DB::table('service_package_items')->insert(['package_id' => $baru, 'variant_id' => $peta["{$i->nama}|{$i->duration_min}"], 'product_id' => $i->product_id, 'price' => $i->price]);
+                }
+                $n++;
+            }
+
+            return $n;
+        });
+        if (! $n) {
+            throw ValidationException::withMessages(['dari' => 'Tidak ada yang disalin: semua layanan dan paket cabang itu sudah ada di sini.']);
+        }
+
+        return redirect("/layanan?cabang=$ke");
+    }
+
+    // Cabang tujuan dari isian form (bukan ?cabang=): harus outlet
+    private function cabang(Request $request): int
+    {
+        return (int) $request->validate(['branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('kind', 'outlet')]])['branch_id'];
     }
 
     // Kategori diketik bebas: pakai yang sudah ada (nama sama), kalau belum ada dibuat di urutan terakhir.
@@ -143,26 +178,13 @@ class LayananController extends Controller
         return (int) DB::getPdo()->lastInsertId();
     }
 
-    // Hanya simpan baris yang menyimpang dari default (harga dasar & tersedia).
-    private function simpanHarga(int $variantId, array $prices): void
-    {
-        DB::delete('DELETE FROM variant_branch_prices WHERE variant_id = ?', [$variantId]);
-        foreach ($prices as $p) {
-            $price = ($p['price'] ?? '') === '' ? null : (int) $p['price'];
-            $ada = (int) ($p['is_available'] ?? 1);
-            if ($price !== null || ! $ada) {
-                DB::insert('INSERT INTO variant_branch_prices (variant_id, branch_id, price, is_available) VALUES (?, ?, ?, ?)', [$variantId, $p['branch_id'], $price, $ada]);
-            }
-        }
-    }
-
-    private function validatedService(Request $request, ?int $id = null): array
+    private function validatedService(Request $request, int $cabang, ?int $id = null): array
     {
         $d = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('services', 'name')->ignore($id)],
+            'name' => ['required', 'string', 'max:255', Rule::unique('services', 'name')->where('branch_id', $cabang)->ignore($id)],
             'category' => 'required|string|max:255',
             'is_active' => 'boolean',
-        ]);
+        ], ['name.unique' => 'Nama layanan ini sudah ada di cabang ini.']);
 
         return ['name' => trim($d['name']), 'category' => trim($d['category']), 'is_active' => (int) ($d['is_active'] ?? 1)];
     }
@@ -173,16 +195,12 @@ class LayananController extends Controller
             'duration_min' => ['required', 'integer', 'min:5', 'max:600', Rule::unique('service_variants', 'duration_min')->where('service_id', $serviceId)->ignore($id)],
             'base_price' => 'required|integer|min:0|max:100000000',
             'is_active' => 'boolean',
-            'prices' => 'array',
-            'prices.*.branch_id' => 'required|exists:branches,id|distinct',
-            'prices.*.price' => 'nullable|integer|min:0|max:100000000',
-            'prices.*.is_available' => 'boolean',
         ], ['duration_min.unique' => 'Durasi ini sudah ada di layanan ini.']);
 
         return [
             // nama tidak diisi user: dibentuk dari nama layanan + menit
             'name' => DB::table('services')->where('id', $serviceId)->value('name').' '.(int) $d['duration_min'].' menit', 'duration_min' => (int) $d['duration_min'], 'base_price' => (int) $d['base_price'],
-            'is_active' => (int) ($d['is_active'] ?? 1), 'prices' => $d['prices'] ?? [],
+            'is_active' => (int) ($d['is_active'] ?? 1),
         ];
     }
 }

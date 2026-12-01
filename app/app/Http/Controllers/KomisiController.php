@@ -81,7 +81,7 @@ class KomisiController extends Controller
         $cari = trim((string) $request->query('q'));
         $q = "%$cari%";
         $dasar = "FROM (SELECT r.id, r.scope, r.therapist_id, r.item_id, r.type, r.value, t.name AS therapist,
-                CASE r.scope WHEN 'service' THEN (SELECT v.name FROM service_variants v WHERE v.id = r.item_id) WHEN 'product' THEN (SELECT p.name FROM products p WHERE p.id = r.item_id) END AS item_name
+                CASE r.scope WHEN 'service' THEN (SELECT CONCAT(v.name, ' - ', REPLACE(br.name, 'Kimaya Experience ', '')) FROM service_variants v JOIN services s ON s.id = v.service_id JOIN branches br ON br.id = s.branch_id WHERE v.id = r.item_id) WHEN 'product' THEN (SELECT p.name FROM products p WHERE p.id = r.item_id) END AS item_name
             FROM commission_rules r LEFT JOIN therapists t ON t.id = r.therapist_id WHERE r.is_active = 1) r WHERE (? = '' OR r.therapist LIKE ? OR r.item_name LIKE ?)";
 
         $rules = Page::of('r.*', $dasar, [$cari, $q, $q], 'r.id', (int) $request->query('page', 1));
@@ -93,7 +93,8 @@ class KomisiController extends Controller
             'rules' => $rules, 'q' => (string) $request->query('q'),
             'total' => (int) DB::table('commission_rules')->where('is_active', 1)->count(),
             'terapis' => DB::select('SELECT t.id, t.name, b.name AS branch FROM therapists t JOIN branches b ON b.id = t.branch_id WHERE t.is_active = 1 ORDER BY b.name, t.name'),
-            'varian' => DB::select('SELECT v.id, v.name, s.name AS service FROM service_variants v JOIN services s ON s.id = v.service_id ORDER BY s.name, v.duration_min'),
+            // layanan milik cabang: nama kelompok ikut nama cabang supaya layanan bernama sama tidak tercampur
+            'varian' => DB::select("SELECT v.id, v.name, CONCAT(s.name, ' - ', REPLACE(b.name, 'Kimaya Experience ', '')) AS service FROM service_variants v JOIN services s ON s.id = v.service_id JOIN branches b ON b.id = s.branch_id ORDER BY b.name, s.name, v.duration_min"),
             'produk' => DB::select('SELECT id, name FROM products WHERE is_sellable = 1 ORDER BY name'),
         ]);
     }

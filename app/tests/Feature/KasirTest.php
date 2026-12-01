@@ -44,7 +44,7 @@ class KasirTest extends TestCase
             }
         }
         $cat = DB::table('service_categories')->insertGetId(['name' => 'Massage', 'created_at' => now(), 'updated_at' => now()]);
-        $this->service = DB::table('services')->insertGetId(['category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $this->service = DB::table('services')->insertGetId(['branch_id' => $this->a, 'category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
         $this->v = DB::table('service_variants')->insertGetId(['service_id' => $this->service, 'name' => 'Balinese 60', 'duration_min' => 60, 'base_price' => 200000, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('member_benefit_services')->insert(['service_id' => $this->service, 'variant_id' => null]);
 
@@ -674,7 +674,7 @@ class KasirTest extends TestCase
     protected function paket(): array
     {
         $v90 = DB::table('service_variants')->insertGetId(['service_id' => $this->service, 'name' => 'Balinese 90', 'duration_min' => 90, 'base_price' => 300000, 'created_at' => now(), 'updated_at' => now()]);
-        $p = DB::table('service_packages')->insertGetId(['name' => 'Paket Santai', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $p = DB::table('service_packages')->insertGetId(['branch_id' => $this->a, 'name' => 'Paket Santai', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $i1 = DB::table('service_package_items')->insertGetId(['package_id' => $p, 'variant_id' => $this->v, 'price' => 150000]);
         $i2 = DB::table('service_package_items')->insertGetId(['package_id' => $p, 'variant_id' => $v90, 'price' => 200000]);
 
@@ -701,6 +701,18 @@ class KasirTest extends TestCase
         $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$a, $b]])->assertStatus(422)->assertJsonValidationErrors('items.0.package_item_id');
     }
 
+    public function test_kasir_hanya_menampilkan_dan_menerima_layanan_serta_paket_cabangnya(): void
+    {
+        [$p] = $this->paket();
+        $svcB = DB::table('services')->insertGetId(['branch_id' => $this->b, 'category_id' => DB::table('services')->where('id', $this->service)->value('category_id'), 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $vB = DB::table('service_variants')->insertGetId(['service_id' => $svcB, 'name' => 'Balinese 60', 'duration_min' => 60, 'base_price' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $pB = DB::table('service_packages')->insertGetId(['branch_id' => $this->b, 'name' => 'Paket B', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('service_package_items')->insert([['package_id' => $pB, 'variant_id' => $vB, 'price' => 1], ['package_id' => $pB, 'variant_id' => $vB, 'price' => 1]]);
+
+        $this->get('/kasir')->assertInertia(fn ($pg) => $pg->has('layanan', 1)->where('layanan.0.id', $this->service)->has('paket', 1)->where('paket.0.id', $p));
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan(['variant_id' => $vB])]])->assertStatus(422)->assertJsonValidationErrors('items.0.variant_id');
+    }
+
     public function test_paket_bayar_nanti_membawa_harga_paket_sampai_kasir(): void
     {
         [, $a, $b] = $this->paket();
@@ -714,9 +726,9 @@ class KasirTest extends TestCase
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']));
         $this->get('/layanan/paket')->assertOk();
-        $this->post('/paket', ['name' => 'Solo', 'items' => [['variant_id' => $this->v, 'price' => 1000]]])->assertSessionHasErrors('items');
-        $this->post('/paket', ['name' => 'Salah', 'items' => [['variant_id' => $this->v, 'product_id' => $this->produk, 'price' => 1000], ['variant_id' => $this->v, 'price' => 1000]]])->assertSessionHasErrors('items.0.product_id');
-        $this->post('/paket', ['name' => 'Duo', 'items' => [['variant_id' => $this->v, 'price' => 90000], ['variant_id' => $this->v, 'price' => 80000]]])->assertSessionHasNoErrors();
+        $this->post('/paket', ['branch_id' => $this->a, 'name' => 'Solo', 'items' => [['variant_id' => $this->v, 'price' => 1000]]])->assertSessionHasErrors('items');
+        $this->post('/paket', ['branch_id' => $this->a, 'name' => 'Salah', 'items' => [['variant_id' => $this->v, 'product_id' => $this->produk, 'price' => 1000], ['variant_id' => $this->v, 'price' => 1000]]])->assertSessionHasErrors('items.0.product_id');
+        $this->post('/paket', ['branch_id' => $this->a, 'name' => 'Duo', 'items' => [['variant_id' => $this->v, 'price' => 90000], ['variant_id' => $this->v, 'price' => 80000]]])->assertSessionHasNoErrors();
         $id = DB::table('service_packages')->where('name', 'Duo')->value('id');
         $this->put("/paket/$id", ['name' => 'Duo', 'is_active' => false, 'items' => [['variant_id' => $this->v, 'price' => 1], ['variant_id' => $this->v, 'price' => 2], ['variant_id' => $this->v, 'price' => 3]]])->assertSessionHasNoErrors();
         $this->assertSame(3, DB::table('service_package_items')->where('package_id', $id)->count());

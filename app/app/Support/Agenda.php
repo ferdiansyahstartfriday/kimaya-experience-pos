@@ -18,8 +18,7 @@ class Agenda
         $out = [];
         foreach (array_values($items) as $i => $it) {
             $v = DB::selectOne('SELECT v.id, v.duration_min, v.service_id FROM service_variants v JOIN services s ON s.id = v.service_id
-                LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ?
-                WHERE v.id = ? AND v.is_active = 1 AND s.is_active = 1 AND COALESCE(p.is_available, 1) = 1', [$cabang, $it['variant_id']]);
+                WHERE s.branch_id = ? AND v.id = ? AND v.is_active = 1 AND s.is_active = 1', [$cabang, $it['variant_id']]);
             if (! $v) {
                 throw ValidationException::withMessages(["items.$i.variant_id" => 'Layanan tidak tersedia di cabang ini.']);
             }

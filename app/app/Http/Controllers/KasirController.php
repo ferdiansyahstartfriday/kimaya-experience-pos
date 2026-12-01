@@ -26,20 +26,19 @@ class KasirController extends Controller
 
         // layanan dengan 2+ bahan pilihan = CS memilih satu saat kasir (lengkap dengan stok cabang ini); bahan tetap terpotong otomatis
         $pilihan = collect(DB::select('SELECT m.service_id, p.id, p.name, p.unit, COALESCE(ps.qty, 0) AS stok FROM service_materials m JOIN products p ON p.id = m.product_id LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = ? WHERE m.is_choice = 1 ORDER BY p.name', [$cabang]))->groupBy('service_id')->filter(fn ($g) => $g->count() > 1);
-        $layanan = collect(DB::select('SELECT s.id, s.name, k.name AS kategori, v.id AS vid, v.duration_min, COALESCE(p.price, v.base_price) AS price
+        $layanan = collect(DB::select('SELECT s.id, s.name, k.name AS kategori, v.id AS vid, v.duration_min, v.base_price AS price
             FROM services s JOIN service_categories k ON k.id = s.category_id JOIN service_variants v ON v.service_id = s.id
-            LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ?
-            WHERE s.is_active = 1 AND v.is_active = 1 AND COALESCE(p.is_available, 1) = 1 ORDER BY k.sort_order, s.name, v.duration_min', [$cabang]))
+            WHERE s.branch_id = ? AND s.is_active = 1 AND v.is_active = 1 ORDER BY k.sort_order, s.name, v.duration_min', [$cabang]))
             ->groupBy('id')->map(fn ($rows) => [
                 'id' => $rows[0]->id, 'name' => $rows[0]->name, 'kategori' => $rows[0]->kategori,
                 'variants' => $rows->map(fn ($v) => ['id' => $v->vid, 'durasi' => (int) $v->duration_min, 'price' => (int) $v->price,
                     'pilihan' => ($pilihan[$rows[0]->id] ?? collect())->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'stok' => (int) $p->stok, 'unit' => $p->unit])->values()])->values(),
             ])->values();
 
-        // paket aktif yang semua isinya tersedia di cabang ini
-        $isi = collect(DB::select('SELECT i.id, i.package_id, i.variant_id, i.product_id, i.price FROM service_package_items i JOIN service_packages p ON p.id = i.package_id WHERE p.is_active = 1 ORDER BY i.id'))->groupBy('package_id');
+        // paket aktif cabang ini yang semua isinya masih aktif
+        $isi = collect(DB::select('SELECT i.id, i.package_id, i.variant_id, i.product_id, i.price FROM service_package_items i JOIN service_packages p ON p.id = i.package_id WHERE p.is_active = 1 AND p.branch_id = ? ORDER BY i.id', [$cabang]))->groupBy('package_id');
         $vid = $layanan->flatMap(fn ($s) => collect($s['variants'])->pluck('id'))->all();
-        $paket = collect(DB::select('SELECT id, name FROM service_packages WHERE is_active = 1 ORDER BY name'))
+        $paket = collect(DB::select('SELECT id, name FROM service_packages WHERE is_active = 1 AND branch_id = ? ORDER BY name', [$cabang]))
             ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'items' => ($isi[$p->id] ?? collect())->map(fn ($i) => ['id' => $i->id, 'variant_id' => $i->variant_id, 'product_id' => $i->product_id, 'price' => (int) $i->price])->values()])
             ->filter(fn ($p) => $p['items']->isNotEmpty() && $p['items']->every(fn ($i) => in_array($i['variant_id'], $vid)))->values();
 

@@ -43,7 +43,7 @@ class KomisiTest extends TestCase
             }
         }
         $cat = DB::table('service_categories')->insertGetId(['name' => 'Massage', 'created_at' => now(), 'updated_at' => now()]);
-        $this->svc = DB::table('services')->insertGetId(['category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
+        $this->svc = DB::table('services')->insertGetId(['branch_id' => $this->a, 'category_id' => $cat, 'name' => 'Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
         $this->v60 = DB::table('service_variants')->insertGetId(['service_id' => $this->svc, 'name' => 'Balinese 60', 'duration_min' => 60, 'base_price' => 200000, 'created_at' => now(), 'updated_at' => now()]);
         $this->v90 = DB::table('service_variants')->insertGetId(['service_id' => $this->svc, 'name' => 'Balinese 90', 'duration_min' => 90, 'base_price' => 300000, 'created_at' => now(), 'updated_at' => now()]);
         $this->produk = DB::table('products')->insertGetId(['sku' => 'P-1', 'name' => 'Body Lotion', 'unit' => 'pcs', 'price' => 50000, 'is_sellable' => true, 'created_at' => now(), 'updated_at' => now()]);
@@ -182,7 +182,7 @@ class KomisiTest extends TestCase
     {
         $this->aturan(['therapist_id' => $this->aya, 'item_id' => $this->v60, 'value' => 10]);
         $this->actingAs($this->admin);
-        $this->get('/komisi/aturan')->assertInertia(fn (Assert $p) => $p->where('rules.total', 3)->where('rules.rows.2.skor', 3)->where('rules.rows.2.therapist', 'Aya')->where('rules.rows.2.item_name', 'Balinese 60')->where('rules.rows.0.skor', 0));
+        $this->get('/komisi/aturan')->assertInertia(fn (Assert $p) => $p->where('rules.total', 3)->where('rules.rows.2.skor', 3)->where('rules.rows.2.therapist', 'Aya')->where('rules.rows.2.item_name', 'Balinese 60 - Kimaya A')->where('rules.rows.0.skor', 0));
         $this->get('/komisi/aturan?q=aya')->assertInertia(fn (Assert $p) => $p->where('rules.total', 1));
         $this->get('/komisi/aturan?q=balinese 60')->assertInertia(fn (Assert $p) => $p->where('rules.total', 1));
     }

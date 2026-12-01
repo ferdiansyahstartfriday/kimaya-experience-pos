@@ -317,15 +317,14 @@ class Penjualan
             'discount' => 0, 'kind' => 'none', 'type_id' => null, 'reason' => null];
 
         if ($it['type'] === 'service') {
-            $v = DB::selectOne('SELECT v.id, v.service_id, v.duration_min, s.name AS service, COALESCE(p.price, v.base_price) AS price FROM service_variants v JOIN services s ON s.id = v.service_id
-                LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ?
-                WHERE v.id = ? AND v.is_active = 1 AND s.is_active = 1 AND COALESCE(p.is_available, 1) = 1', [$cabang, $it['variant_id'] ?? 0]);
+            $v = DB::selectOne('SELECT v.id, v.service_id, v.duration_min, s.name AS service, v.base_price AS price FROM service_variants v JOIN services s ON s.id = v.service_id
+                WHERE s.branch_id = ? AND v.id = ? AND v.is_active = 1 AND s.is_active = 1', [$cabang, $it['variant_id'] ?? 0]);
             if (! $v) {
                 throw ValidationException::withMessages(["items.$i.variant_id" => 'Layanan tidak tersedia di cabang ini.']);
             }
             $pk = null;
             if ($pid = (int) ($it['package_item_id'] ?? 0)) {
-                $pk = DB::selectOne('SELECT i.id, i.package_id, i.price, p.name FROM service_package_items i JOIN service_packages p ON p.id = i.package_id WHERE i.id = ? AND i.variant_id = ? AND p.is_active = 1', [$pid, $v->id]);
+                $pk = DB::selectOne('SELECT i.id, i.package_id, i.price, p.name FROM service_package_items i JOIN service_packages p ON p.id = i.package_id WHERE i.id = ? AND i.variant_id = ? AND p.is_active = 1 AND p.branch_id = ?', [$pid, $v->id, $cabang]);
                 if (! $pk) {
                     throw ValidationException::withMessages(["items.$i.package_item_id" => 'Paket ini sudah tidak tersedia. Hapus lalu tambahkan lagi.']);
                 }

@@ -249,11 +249,10 @@ class AgendaController extends Controller
                 c.id AS customer_id, c.name AS customer, c.phone, ".self::DIBAYAR." AS dibayar,
                 GROUP_CONCAT(CONCAT(s.name, ' ', v.duration_min, ' menit') ORDER BY i.start_at, i.id SEPARATOR ' + ') AS layanan,
                 GROUP_CONCAT(DISTINCT t.name ORDER BY t.name SEPARATOR ', ') AS terapis,
-                CAST(SUM(COALESCE(p.price, v.base_price)) AS SIGNED) AS total
+                CAST(SUM(v.base_price) AS SIGNED) AS total
             FROM appointments a JOIN customers c ON c.id = a.customer_id
             JOIN appointment_items i ON i.appointment_id = a.id JOIN service_variants v ON v.id = i.variant_id
             JOIN services s ON s.id = v.service_id JOIN therapists t ON t.id = i.therapist_id
-            LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = a.branch_id
             WHERE $where GROUP BY a.id ORDER BY a.start_at", $bind);
     }
 
@@ -288,9 +287,9 @@ class AgendaController extends Controller
         $c = DB::selectOne('SELECT notes, member_id, zenwel_visits FROM customers WHERE id = ?', [$a->customer_id]);
         $selesai = (int) DB::selectOne("SELECT COUNT(*) AS n FROM appointments WHERE customer_id = ? AND status = 'done' AND id <> ?", [$a->customer_id, $id])->n;
 
-        $items = DB::select('SELECT i.id, i.options, i.start_at, i.end_at, s.name AS service, v.duration_min, t.name AS terapis, COALESCE(p.price, v.base_price) AS price
+        $items = DB::select('SELECT i.id, i.options, i.start_at, i.end_at, s.name AS service, v.duration_min, t.name AS terapis, v.base_price AS price
             FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id JOIN services s ON s.id = v.service_id JOIN therapists t ON t.id = i.therapist_id
-            LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ? WHERE i.appointment_id = ? ORDER BY i.start_at, i.id', [$cabang, $id]);
+            WHERE i.appointment_id = ? ORDER BY i.start_at, i.id', [$id]);
         $produk = DB::table('products')->whereIn('id', collect($items)->flatMap(fn ($i) => array_column(json_decode($i->options ?? '[]', true), 'product_id'))->all())->pluck('name', 'id');
 
         $konfirmasi = ! $a->confirmation_sent_at;
@@ -320,10 +319,9 @@ class AgendaController extends Controller
         $variants = array_map(fn ($v) => [
             'id' => $v->id, 'service' => $v->service, 'variant' => $v->variant, 'durasi' => (int) $v->duration_min, 'harga' => (int) $v->price,
             'pilihan' => ($pilihan[$v->service_id] ?? collect())->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values(),
-        ], DB::select('SELECT v.id, v.service_id, s.name AS service, v.name AS variant, v.duration_min, COALESCE(p.price, v.base_price) AS price
+        ], DB::select('SELECT v.id, v.service_id, s.name AS service, v.name AS variant, v.duration_min, v.base_price AS price
             FROM service_variants v JOIN services s ON s.id = v.service_id JOIN service_categories k ON k.id = s.category_id
-            LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = ?
-            WHERE v.is_active = 1 AND s.is_active = 1 AND COALESCE(p.is_available, 1) = 1 ORDER BY k.sort_order, s.name, v.duration_min', [$cabang]));
+            WHERE s.branch_id = ? AND v.is_active = 1 AND s.is_active = 1 ORDER BY k.sort_order, s.name, v.duration_min', [$cabang]));
 
         return [
             'variants' => $variants,

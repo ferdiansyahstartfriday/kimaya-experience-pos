@@ -33,7 +33,7 @@ class BerandaController extends Controller
         $tgl = fn (string $kolom) => "DATE(DATE_ADD($kolom, INTERVAL 7 HOUR))";
 
         $jual = array_column(DB::select("SELECT {$tgl('s.sold_at')} AS d, CAST(SUM(s.subtotal - s.discount_total) AS SIGNED) AS v FROM sales s WHERE s.status = 'completed' AND s.sold_at >= ? AND s.sold_at < ?$cs GROUP BY d", [$a, $b, ...$cb]), 'v', 'd');
-        $nilai = array_column(DB::select("SELECT {$tgl('a.start_at')} AS d, CAST(SUM(COALESCE(p.price, v.base_price)) AS SIGNED) AS v FROM appointments a JOIN appointment_items i ON i.appointment_id = a.id JOIN service_variants v ON v.id = i.variant_id LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = a.branch_id WHERE a.status NOT IN ('cancelled', 'no_show') AND a.start_at >= ? AND a.start_at < ?$ca GROUP BY d", [$a, $b, ...$cb]), 'v', 'd');
+        $nilai = array_column(DB::select("SELECT {$tgl('a.start_at')} AS d, CAST(SUM(v.base_price) AS SIGNED) AS v FROM appointments a JOIN appointment_items i ON i.appointment_id = a.id JOIN service_variants v ON v.id = i.variant_id WHERE a.status NOT IN ('cancelled', 'no_show') AND a.start_at >= ? AND a.start_at < ?$ca GROUP BY d", [$a, $b, ...$cb]), 'v', 'd');
         $depan = array_column(DB::select("SELECT {$tgl('a.start_at')} AS d, SUM(a.status <> 'cancelled') AS ok, SUM(a.status = 'cancelled') AS batal FROM appointments a WHERE a.start_at >= ? AND a.start_at < ?$ca GROUP BY d", [$fa, $fb, ...$cb]), null, 'd');
 
         $seri = [];
@@ -58,7 +58,7 @@ class BerandaController extends Controller
                     (SELECT v.name FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id WHERE i.appointment_id = a.id ORDER BY i.start_at, i.id LIMIT 1) AS layanan,
                     (SELECT t.name FROM appointment_items i JOIN therapists t ON t.id = i.therapist_id WHERE i.appointment_id = a.id ORDER BY i.start_at, i.id LIMIT 1) AS terapis,
                     (SELECT COUNT(*) - 1 FROM appointment_items i WHERE i.appointment_id = a.id) AS tambahan,
-                    (SELECT CAST(SUM(COALESCE(p.price, v.base_price)) AS SIGNED) FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id LEFT JOIN variant_branch_prices p ON p.variant_id = v.id AND p.branch_id = a.branch_id WHERE i.appointment_id = a.id) AS nilai
+                    (SELECT CAST(SUM(v.base_price) AS SIGNED) FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id WHERE i.appointment_id = a.id) AS nilai
                 FROM appointments a JOIN customers c ON c.id = a.customer_id
                 WHERE a.start_at >= ? AND a.start_at < ?$ca ORDER BY a.updated_at DESC, a.id DESC LIMIT 5", [$a, $b, ...$cb]),
             'layanan' => $this->teratas('service', $a, $b, $pa, $pb, $cabang),

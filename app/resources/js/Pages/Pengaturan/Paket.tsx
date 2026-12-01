@@ -1,37 +1,39 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import { type CabangOpt } from '@/Components/CabangScope';
 import { Cari } from '@/Components/Filter';
+import { CabangPill } from '@/Pages/Analitik/shared';
 import { Badge, Btn, Field, Icon, InputRp, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import KartuLayout from '@/Layouts/KartuLayout';
 import type { Paged, SharedProps } from '@/types';
 
-type Isi = { id: number; variant_id: number; product_id: number | null; price: number; service: string; duration_min: number; bahan: string | null };
+type Isi = { id: number; variant_id: number; product_id: number | null; price: number; service: string; duration_min: number; base_price: number; bahan: string | null };
 type Paket = { id: number; name: string; is_active: number; items: Isi[] };
 type Varian = { id: number; service: string; duration_min: number; base_price: number; bahan: { id: number; name: string }[] };
 
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 
-// Paket layanan: beberapa durasi dijual bersama, tiap isi dengan harga bagiannya (harga paket = jumlahnya), seperti di Zenwel.
-export default function PaketPage({ packages, varian, filter }: { packages: Paged<Paket>; varian: Varian[]; filter: { q: string } }) {
+// Paket layanan per cabang: beberapa durasi dijual bersama, tiap isi dengan harga bagiannya (harga paket = jumlahnya), seperti di Zenwel.
+export default function PaketPage({ packages, varian, branches, cabang, filter }: { packages: Paged<Paket>; varian: Varian[]; branches: CabangOpt[]; cabang: number; filter: { q: string } }) {
     const { can } = usePage<SharedProps>().props;
     const [form, setForm] = useState<Paket | 'baru' | null>(null);
-    const normal = (p: Paket) => p.items.reduce((n, i) => n + (varian.find((v) => v.id === i.variant_id)?.base_price ?? 0), 0);
+    const normal = (p: Paket) => p.items.reduce((n, i) => n + i.base_price, 0);
 
     return (
         <KartuLayout
             title="Paket layanan"
             sub="Beberapa layanan dijual bersama dengan harga paket. Di kasir semua isinya masuk keranjang sekaligus."
             action={<>
-                <Link href="/layanan" className="text-[14px] font-semibold text-pri">&lsaquo; Layanan &amp; durasi</Link>
+                <Link href={`/layanan?cabang=${cabang}`} className="text-[14px] font-semibold text-pri">&lsaquo; Layanan &amp; durasi</Link>
                 {can.pengaturanUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Paket baru</Btn>}
             </>}
         >
             <Head title="Paket layanan" />
-            <div className="mb-4 flex flex-wrap items-center justify-end gap-3"><Cari initial={filter.q} placeholder="Cari paket" className="w-full sm:w-[260px]" /></div>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/layanan/paket', { cabang: v })} /><Cari initial={filter.q} placeholder="Cari paket" className="w-full sm:w-[260px]" /></div>
             <table className="w-full border-separate border-spacing-0 text-[14px]">
                 <thead><tr><Th className="w-14">No</Th><Th>Nama paket</Th><Th>Isi</Th><Th>Harga paket</Th><Th>Status</Th>{can.pengaturanUbah && <Th>Aksi</Th>}</tr></thead>
                 <tbody>
-                    {packages.rows.length === 0 && <tr><td colSpan={6} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada paket.</td></tr>}
+                    {packages.rows.length === 0 && <tr><td colSpan={6} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada paket di cabang ini.</td></tr>}
                     {packages.rows.map((p, i) => {
                         const harga = p.items.reduce((n, x) => n + x.price, 0);
                         return (
@@ -48,15 +50,15 @@ export default function PaketPage({ packages, varian, filter }: { packages: Page
                 </tbody>
             </table>
             <Pager total={packages.total} page={packages.page} per={packages.per} noun="paket" />
-            {form && <PaketForm paket={form === 'baru' ? null : form} varian={varian} onClose={() => setForm(null)} />}
+            {form && <PaketForm paket={form === 'baru' ? null : form} varian={varian} cabang={cabang} onClose={() => setForm(null)} />}
         </KartuLayout>
     );
 }
 
-function PaketForm({ paket, varian, onClose }: { paket: Paket | null; varian: Varian[]; onClose: () => void }) {
+function PaketForm({ paket, varian, cabang, onClose }: { paket: Paket | null; varian: Varian[]; cabang: number; onClose: () => void }) {
     const kosong = { variant_id: '', product_id: '', price: '' };
     const { data, setData, post, put, processing, errors } = useForm({
-        name: paket?.name ?? '', is_active: paket ? !!paket.is_active : true,
+        branch_id: cabang, name: paket?.name ?? '', is_active: paket ? !!paket.is_active : true,
         items: paket ? paket.items.map((i) => ({ variant_id: String(i.variant_id), product_id: i.product_id ? String(i.product_id) : '', price: String(i.price) })) : [kosong, kosong],
     });
     const [hapus, setHapus] = useState(false);
