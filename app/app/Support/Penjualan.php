@@ -459,7 +459,7 @@ class Penjualan
                 if ($adaBirthday) {
                     throw $e('Benefit ulang tahun hanya boleh dipakai satu kali.');
                 }
-                if ($l['type'] !== 'service' || (int) $l['item_id'] !== (int) $mem['birthday_variant_id']) {
+                if ($l['type'] !== 'service' || (int) $l['item_id'] !== Member::hadiahUltah($cabang)) {
                     throw $e('Benefit ulang tahun hanya untuk treatment gratis ulang tahun.');
                 }
                 if (DB::selectOne('SELECT 1 AS x FROM birthday_claims WHERE customer_id = ? AND year = ?', [$cust->id, $j['year']])) {

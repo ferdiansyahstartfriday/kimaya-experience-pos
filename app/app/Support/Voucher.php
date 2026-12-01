@@ -144,7 +144,8 @@ class Voucher
             return 'Semua layanan';
         }
 
-        return implode(', ', array_map(function ($s) {
+        // layanan bernama sama di beberapa cabang cukup ditulis sekali
+        return implode(', ', array_unique(array_map(function ($s) {
             $nama = DB::table('services')->where('id', $s['service_id'])->value('name');
             if ($s['variant_ids'] === null) {
                 return $nama;
@@ -152,7 +153,7 @@ class Voucher
             $durasi = DB::table('service_variants')->whereIn('id', $s['variant_ids'])->orderBy('duration_min')->pluck('duration_min')->all();
 
             return $nama.' '.implode('/', $durasi);
-        }, $services));
+        }, $services)));
     }
 
     // "90 hari" atau "s/d 31 Des 2026"

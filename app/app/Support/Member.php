@@ -13,6 +13,14 @@ class Member
         return now('Asia/Jakarta')->startOfDay();
     }
 
+    // Treatment gratis ulang tahun cabang ini (id durasi layanan cabang itu); null = cabang belum mengatur
+    public static function hadiahUltah(?int $cabang): ?int
+    {
+        $v = $cabang ? (Setting::get('membership')['birthday_variants'][$cabang] ?? null) : null;
+
+        return $v ? (int) $v : null;
+    }
+
     // ['start', 'until', 'year'] bila hari ini masih di dalam jendela, selain itu null. Jendela bisa menyeberang tahun (lahir 2 Des).
     public static function jendela(?string $lahir, ?int $bulan = null, ?Carbon $hariIni = null): ?array
     {

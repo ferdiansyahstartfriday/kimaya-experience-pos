@@ -172,7 +172,7 @@ class DatabaseSeeder extends Seeder
                 }
             }
         }
-        Setting::put('membership', [...Setting::DEFAULTS['membership'], 'birthday_variant_id' => $varian('Traditional 60')]);
+        Setting::put('membership', [...Setting::DEFAULTS['membership'], 'birthday_variants' => [DB::table('branches')->where('code', 'SBY')->value('id') => $varian('Traditional 60')]]);   // treatment ultah Surabaya
         Setting::put('poin', Setting::DEFAULTS['poin']);
 
         // customer contoh (desain 06): [nama, HP, member_id, saldo poin, kunjungan terakhir, total belanja, jumlah kunjungan, lahir]

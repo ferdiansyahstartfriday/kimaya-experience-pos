@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\DB;
 class Setting
 {
     public const DEFAULTS = [
-        // Magic Card: harga, persen diskon member, treatment gratis ulang tahun (variant_id) dan lama berlakunya
-        'membership' => ['price' => 100000, 'discount_percent' => 15, 'birthday_variant_id' => null, 'birthday_months' => 1],
+        // Magic Card: harga, persen diskon member, lama berlaku benefit ulang tahun; treatment gratis per cabang (branch_id => variant_id, baca lewat Member::hadiahUltah)
+        'membership' => ['price' => 100000, 'discount_percent' => 15, 'birthday_variants' => [], 'birthday_months' => 1],
         // Loyalty point: dapat 1 poin per per_amount rupiah nilai layanan; tukar kelipatan redeem_step poin = redeem_value rupiah
         'poin' => ['enabled' => true, 'per_amount' => 1000, 'min_transaction' => 10000, 'redeem_step' => 250, 'redeem_value' => 5000, 'earn_on_redeem' => true],
         // Toko Online: batas bayar (jam), rekening tujuan, nomor WA CS (untuk kode hilang / konfirmasi)

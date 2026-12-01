@@ -1,8 +1,10 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
+import { type CabangOpt } from '@/Components/CabangScope';
 import { Btn, Field, inputCls, Modal, Toggle } from '@/Components/ui';
 import PengaturanLayout from '@/Layouts/PengaturanLayout';
 import { num, rp } from '@/lib/format';
+import { CabangPill } from '@/Pages/Analitik/shared';
 import type { SharedProps } from '@/types';
 
 type Varian = { id: number; service_id: number; name: string; duration_min: number };
@@ -12,6 +14,8 @@ type Props = {
     selected: Record<number, number[]>;
     membership: { price: number; discount_percent: number; birthday_variant_id: number | null; birthday_months: number };
     poin: { enabled: boolean; per_amount: number; min_transaction: number; redeem_step: number; redeem_value: number; earn_on_redeem: boolean };
+    branches: CabangOpt[];
+    cabang: number;
 };
 
 // Input angka dengan awalan atau akhiran (Rp, %, bulan, poin)
@@ -29,7 +33,7 @@ function Angka({ value, onChange, pre, post, disabled }: { value: string; onChan
 
 const durasi = (l: Layanan, ids: number[]) => (ids.length >= l.variants.length ? 'semua varian' : l.variants.filter((v) => ids.includes(v.id)).map((v) => v.duration_min).join(', ') + ' menit');
 
-export default function Membership({ services, selected, membership, poin }: Props) {
+export default function Membership({ services, selected, membership, poin, branches, cabang }: Props) {
     const { can } = usePage<SharedProps>().props;
     const ubah = !!can.pengaturanUbah;
     const [pilih, setPilih] = useState<Layanan | null>(null);
@@ -43,6 +47,7 @@ export default function Membership({ services, selected, membership, poin }: Pro
     const err = (k: string) => (errors as Record<string, string>)[k];
 
     transform((d) => ({
+        branch_id: cabang,
         membership: { price: d.price, discount_percent: d.discount_percent, birthday_variant_id: d.birthday_variant_id || null, birthday_months: d.birthday_months },
         services: Object.entries(d.selected).filter(([, v]) => v.length > 0).map(([id, variants]) => ({ service_id: Number(id), variants })),
         poin: { enabled: d.enabled, per_amount: d.per_amount, min_transaction: d.min_transaction, redeem_step: d.redeem_step, redeem_value: d.redeem_value, earn_on_redeem: d.earn_on_redeem },
@@ -59,7 +64,7 @@ export default function Membership({ services, selected, membership, poin }: Pro
     const saldo = 1240;
 
     return (
-        <PengaturanLayout title="Membership & poin" sub="Aturan member dan poin yang berlaku di semua cabang">
+        <PengaturanLayout title="Membership & poin" sub="Harga, diskon, dan poin berlaku di semua cabang. Treatment member dan treatment ulang tahun diatur per cabang.">
             <Head title="Membership & poin" />
             <form onSubmit={(e) => { e.preventDefault(); put('/pengaturan/membership', { preserveScroll: true }); }}>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -67,13 +72,19 @@ export default function Membership({ services, selected, membership, poin }: Pro
                     <div>
                         <h3 className="text-[17px] font-semibold">Magic Card</h3>
                         <p className="text-[12px] text-[#8C8C8C]">Membership lifetime, berlaku di semua cabang.</p>
-                        <div className="mt-3 grid grid-cols-2 gap-3">
+                        <div className="mt-3 grid grid-cols-3 gap-3">
                             <Field label="Harga jual" error={err('membership.price')}><Angka pre="Rp" disabled={!ubah} value={data.price} onChange={(v) => setData('price', v)} /></Field>
                             <Field label="Diskon member" error={err('membership.discount_percent')}><Angka post="%" disabled={!ubah} value={data.discount_percent} onChange={(v) => setData('discount_percent', v)} /></Field>
+                            <Field label="Benefit ultah berlaku" error={err('membership.birthday_months')} hint="setelah ulang tahun"><Angka post="bulan" disabled={!ubah} value={data.birthday_months} onChange={(v) => setData('birthday_months', v)} /></Field>
                         </div>
 
-                        <div className="mt-4 text-[13px] font-medium">Treatment yang dapat harga member</div>
+                        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEE] pt-4">
+                            <div><h4 className="text-[14px] font-semibold">Treatment per cabang</h4><p className="text-[12px] text-[#8C8C8C]">Simpan dulu sebelum ganti cabang, isian yang belum disimpan akan hilang.</p></div>
+                            <CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/pengaturan/membership', { cabang: v })} />
+                        </div>
+                        <div className="mt-3 text-[13px] font-medium">Treatment yang dapat harga member</div>
                         <div className="mt-2 max-h-[300px] overflow-y-auto rounded-2xl bg-[#F8F8F8] p-2">
+                            {services.length === 0 && <p className="px-3 py-6 text-center text-[13px] text-[#8C8C8C]">Cabang ini belum punya layanan. Isi dulu di menu Layanan.</p>}
                             {services.map((s) => {
                                 const ids = data.selected[s.id] ?? [];
                                 const on = ids.length > 0;
@@ -88,15 +99,13 @@ export default function Membership({ services, selected, membership, poin }: Pro
                         </div>
                         <p className="mt-2 text-[12px] text-[#8C8C8C]">{dicentang} dari {services.length} layanan dicentang{ubah ? ' · klik keterangan biru untuk memilih varian' : ''}</p>
 
-                        <h4 className="mt-5 text-[14px] font-semibold">Benefit ulang tahun</h4>
-                        <div className="mt-2 grid grid-cols-[1fr_150px] gap-3">
-                            <Field label="Treatment gratis" error={err('membership.birthday_variant_id')}>
+                        <div className="mt-4">
+                            <Field label="Treatment gratis ulang tahun" error={err('membership.birthday_variant_id')}>
                                 <select disabled={!ubah} className={`${inputCls} disabled:bg-[#F7F7F7]`} value={data.birthday_variant_id} onChange={(e) => setData('birthday_variant_id', e.target.value)}>
                                     <option value="">Pilih treatment</option>
                                     {gratis.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
                                 </select>
                             </Field>
-                            <Field label="Berlaku sampai" error={err('membership.birthday_months')} hint="setelah ulang tahun"><Angka post="bulan" disabled={!ubah} value={data.birthday_months} onChange={(v) => setData('birthday_months', v)} /></Field>
                         </div>
                         <p className="mt-3 rounded-xl bg-[#FFF4DB] px-4 py-3 text-[13px] text-[#9A6A00]">Diskon member tidak bisa digabung diskon lain maupun kode voucher. Komisi penjual Magic Card diatur di menu Komisi.</p>
                     </div>

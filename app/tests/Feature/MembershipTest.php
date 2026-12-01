@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Support\Member;
 use App\Support\Setting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,7 @@ class MembershipTest extends TestCase
     private function payload(array $o = []): array
     {
         $base = [
+            'branch_id' => $this->a,
             'membership' => ['price' => 120000, 'discount_percent' => 20, 'birthday_variant_id' => $this->v60, 'birthday_months' => 2],
             'services' => [['service_id' => $this->svc, 'variants' => [$this->v60, $this->v90]]],
             'poin' => ['enabled' => true, 'per_amount' => 2000, 'min_transaction' => 20000, 'redeem_step' => 100, 'redeem_value' => 3000, 'earn_on_redeem' => false],
@@ -107,6 +109,34 @@ class MembershipTest extends TestCase
         $this->put('/pengaturan/membership', $this->payload())->assertSessionHasNoErrors();
         DB::table('service_variants')->where('id', $this->v60)->update(['is_active' => 0]);
         $this->get('/pengaturan/membership')->assertInertia(fn (Assert $p) => $p->where('membership.birthday_variant_id', null));
+    }
+
+    public function test_treatment_member_dan_ulang_tahun_diatur_per_cabang(): void
+    {
+        $this->as('admin');
+        $b = DB::table('branches')->insertGetId(['code' => 'BBB', 'name' => 'Kimaya B', 'created_at' => now(), 'updated_at' => now()]);
+        $svcB = DB::table('services')->insertGetId(['branch_id' => $b, 'category_id' => DB::table('services')->where('id', $this->svc)->value('category_id'), 'name' => 'Balinese', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $vB = DB::table('service_variants')->insertGetId(['service_id' => $svcB, 'name' => 'Balinese 60', 'duration_min' => 60, 'base_price' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->put('/pengaturan/membership', $this->payload())->assertSessionHasNoErrors();
+        $this->put('/pengaturan/membership', $this->payload(['branch_id' => $b, 'membership' => ['birthday_variant_id' => $vB], 'services' => [['service_id' => $svcB, 'variants' => [$vB]]]]))->assertSessionHasNoErrors();
+
+        // simpan cabang B tidak menyentuh benefit cabang A
+        $this->assertEqualsCanonicalizing([$this->svc, $svcB], DB::table('member_benefit_services')->pluck('service_id')->map(fn ($x) => (int) $x)->all());
+        $this->assertSame($this->v60, Member::hadiahUltah($this->a));
+        $this->assertSame($vB, Member::hadiahUltah($b));
+        $this->get("/pengaturan/membership?cabang=$b")->assertInertia(fn (Assert $p) => $p->where('cabang', $b)->has('services', 1)->where('services.0.id', $svcB)->where('membership.birthday_variant_id', $vB));
+        $this->get("/pengaturan/membership?cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->has('services', 2)->where('membership.birthday_variant_id', $this->v60));
+
+        // layanan / treatment ultah milik cabang lain ditolak
+        $this->put('/pengaturan/membership', $this->payload(['services' => [['service_id' => $svcB, 'variants' => [$vB]]]]))->assertSessionHasErrors('services.0.service_id');
+        $this->put('/pengaturan/membership', $this->payload(['membership' => ['birthday_variant_id' => $vB]]))->assertSessionHasErrors('membership.birthday_variant_id');
+
+        // kosongkan treatment ultah cabang B saja
+        $this->put('/pengaturan/membership', $this->payload(['branch_id' => $b, 'membership' => ['birthday_variant_id' => null], 'services' => []]))->assertSessionHasNoErrors();
+        $this->assertNull(Member::hadiahUltah($b));
+        $this->assertSame($this->v60, Member::hadiahUltah($this->a));
+        $this->assertSame([$this->svc], DB::table('member_benefit_services')->pluck('service_id')->map(fn ($x) => (int) $x)->all());
     }
 
     public function test_owner_dan_cs_tidak_punya_akses(): void

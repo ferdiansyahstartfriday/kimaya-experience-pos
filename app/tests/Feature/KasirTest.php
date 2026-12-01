@@ -328,7 +328,7 @@ class KasirTest extends TestCase
 
     public function test_benefit_ulang_tahun_gratis_satu_unit_sekali_setahun(): void
     {
-        Setting::put('membership', [...Setting::get('membership'), 'birthday_variant_id' => $this->v]);
+        Setting::put('membership', [...Setting::get('membership'), 'birthday_variants' => [$this->a => $this->v]]);
         DB::table('customers')->where('id', $this->member)->update(['birth_date' => '1990-11-20']);   // jendela 20 Nov - 20 Des
 
         $item = $this->layanan(['discount' => ['kind' => 'birthday']]);
@@ -345,7 +345,7 @@ class KasirTest extends TestCase
 
     public function test_benefit_ulang_tahun_ditolak_di_luar_jendela(): void
     {
-        Setting::put('membership', [...Setting::get('membership'), 'birthday_variant_id' => $this->v]);   // lahir 1 Jan: jendela tidak aktif
+        Setting::put('membership', [...Setting::get('membership'), 'birthday_variants' => [$this->a => $this->v]]);   // lahir 1 Jan: jendela tidak aktif
         $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [$this->layanan(['discount' => ['kind' => 'birthday']])]])->assertStatus(422);
     }
 
@@ -500,7 +500,7 @@ class KasirTest extends TestCase
 
     public function test_void_menarik_kembali_poin_dipakai_klaim_ulang_tahun_dan_status_member(): void
     {
-        Setting::put('membership', [...Setting::get('membership'), 'birthday_variant_id' => $this->v]);
+        Setting::put('membership', [...Setting::get('membership'), 'birthday_variants' => [$this->a => $this->v]]);
         DB::table('customers')->where('id', $this->member)->update(['birth_date' => '1990-11-20']);
 
         // faktur 1: ulang tahun gratis (klaim tercatat)

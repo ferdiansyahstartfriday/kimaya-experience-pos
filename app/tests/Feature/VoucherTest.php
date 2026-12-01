@@ -167,6 +167,17 @@ class VoucherTest extends TestCase
         $this->post('/voucher/template', $dasar)->assertSessionHasErrors('name');   // nama unik
     }
 
+    public function test_layanan_template_dari_cabang_berlaku_dan_form_dikelompokkan_per_cabang(): void
+    {
+        $this->actingAs($this->admin);
+        $dasar = ['name' => 'Gratis B', 'type' => 'free_treatment', 'validity_mode' => 'days', 'validity_days' => 30, 'service_scope' => 'some', 'services' => [['service_id' => $this->scrub, 'variants' => [$this->vScrub]]]];
+        // Body Scrub milik cabang A: voucher yang hanya berlaku di B tidak boleh memakainya
+        $this->post('/voucher/template', [...$dasar, 'branch_scope' => 'some', 'branch_ids' => [$this->b]])->assertSessionHasErrors('services');
+        $this->post('/voucher/template', [...$dasar, 'branch_scope' => 'some', 'branch_ids' => [$this->a, $this->b]])->assertSessionDoesntHaveErrors();
+
+        $this->get('/voucher/template/baru')->assertInertia(fn ($p) => $p->where('layanan.0.id', $this->a)->has('layanan.0.kategori.0.services', 2)->where('layanan.1.id', $this->b)->has('layanan.1.kategori', 0));
+    }
+
     public function test_template_yang_punya_kode_tidak_bisa_dihapus(): void
     {
         $this->actingAs($this->admin);

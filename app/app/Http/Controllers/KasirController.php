@@ -55,8 +55,8 @@ class KasirController extends Controller
             'metode' => DB::select("SELECT id, name, type FROM payment_methods WHERE is_active = 1 AND type <> 'voucher' AND (NOT EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id) OR EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id AND x.branch_id = ?)) ORDER BY FIELD(type, 'cash', 'qris', 'edc', 'transfer', 'point'), name", [$cabang]),
             'diskon' => DB::select('SELECT id, name, type, value FROM discount_types WHERE is_active = 1 AND (all_branches = 1 OR EXISTS (SELECT 1 FROM discount_type_branches x WHERE x.discount_type_id = discount_types.id AND x.branch_id = ?)) ORDER BY name', [$cabang]),
             'member' => [
-                'price' => (int) $membership['price'], 'percent' => (int) $membership['discount_percent'], 'birthdayVariant' => $membership['birthday_variant_id'] ? (int) $membership['birthday_variant_id'] : null,
-                'varian' => array_column(DB::select('SELECT v.id FROM service_variants v WHERE EXISTS (SELECT 1 FROM member_benefit_services m WHERE m.service_id = v.service_id AND (m.variant_id IS NULL OR m.variant_id = v.id))'), 'id'),
+                'price' => (int) $membership['price'], 'percent' => (int) $membership['discount_percent'], 'birthdayVariant' => Member::hadiahUltah($cabang),
+                'varian' => array_column(DB::select('SELECT v.id FROM service_variants v JOIN services s ON s.id = v.service_id WHERE s.branch_id = ? AND EXISTS (SELECT 1 FROM member_benefit_services m WHERE m.service_id = v.service_id AND (m.variant_id IS NULL OR m.variant_id = v.id))', [$cabang]), 'id'),
             ],
             'poin' => Setting::get('poin'),
             'voucher' => $this->voucherDijual($cabang),
@@ -110,9 +110,9 @@ class KasirController extends Controller
         abort_unless($c, 404);
         $bday = null;
         if ($c->member_id && ($j = Member::jendela($c->birth_date))) {
-            $mem = Setting::get('membership');
-            $v = DB::selectOne('SELECT s.name AS service, v.duration_min FROM service_variants v JOIN services s ON s.id = v.service_id WHERE v.id = ?', [$mem['birthday_variant_id']]);
-            $bday = ['variantId' => (int) $mem['birthday_variant_id'], 'treatment' => $v ? "{$v->service} {$v->duration_min} menit" : null, 'until' => $j['until'],
+            $hadiah = Member::hadiahUltah($this->cabang($request->user()));
+            $v = DB::selectOne('SELECT s.name AS service, v.duration_min FROM service_variants v JOIN services s ON s.id = v.service_id WHERE v.id = ?', [$hadiah]);
+            $bday = ['variantId' => $hadiah, 'treatment' => $v ? "{$v->service} {$v->duration_min} menit" : null, 'until' => $j['until'],
                 'claimed' => DB::table('birthday_claims')->where(['customer_id' => $id, 'year' => $j['year']])->exists()];
         }
 

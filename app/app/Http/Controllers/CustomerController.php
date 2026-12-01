@@ -80,7 +80,9 @@ class CustomerController extends Controller
 
         $c->birthday = null;
         if ($c->member_id && ($j = Member::jendela($c->birth_date))) {
-            $v = DB::selectOne('SELECT s.name AS service, v.duration_min FROM service_variants v JOIN services s ON s.id = v.service_id WHERE v.id = ?', [Setting::get('membership')['birthday_variant_id']]);
+            // treatment gratis tergantung cabang: CS melihat milik cabangnya; Admin/Owner melihat teks umum
+            $u = auth()->user();
+            $v = DB::selectOne('SELECT s.name AS service, v.duration_min FROM service_variants v JOIN services s ON s.id = v.service_id WHERE v.id = ?', [Member::hadiahUltah($u->role === 'cs' ? (int) $u->branch_id : null)]);
             $c->birthday = [...$j, 'treatment' => $v ? "{$v->service} {$v->duration_min} menit" : null,
                 'claimed' => DB::table('birthday_claims')->where(['customer_id' => $id, 'year' => $j['year']])->exists()];
         }

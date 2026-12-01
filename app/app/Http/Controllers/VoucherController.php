@@ -79,11 +79,15 @@ class VoucherController extends Controller
         }
         $varian = collect(DB::select('SELECT id, service_id, name, duration_min FROM service_variants WHERE is_active = 1 ORDER BY duration_min, id'))->groupBy('service_id');
 
+        $branches = DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name');
+        // layanan milik cabang: cabang -> kategori -> layanan + varian aktif
+        $svc = collect(DB::select('SELECT s.id, s.branch_id, s.name, k.name AS kategori FROM services s JOIN service_categories k ON k.id = s.category_id ORDER BY k.sort_order, s.name'))->groupBy('branch_id');
+
         return Inertia::render('Voucher/Form', [
             'template' => $t,
-            'branches' => DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name'),
-            'kategori' => collect(DB::select('SELECT s.id, s.name, k.name AS kategori, s.is_active FROM services s JOIN service_categories k ON k.id = s.category_id ORDER BY k.sort_order, s.name'))
-                ->groupBy('kategori')->map(fn ($rows, $k) => ['name' => $k, 'services' => $rows->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'variants' => ($varian[$s->id] ?? collect())->values()])->values()])->values(),
+            'branches' => $branches,
+            'layanan' => array_map(fn ($b) => ['id' => $b->id, 'kategori' => ($svc[$b->id] ?? collect())->groupBy('kategori')
+                ->map(fn ($rows, $k) => ['name' => $k, 'services' => $rows->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'variants' => ($varian[$s->id] ?? collect())->values()])->values()])->values()], $branches),
         ]);
     }
 
@@ -179,6 +183,13 @@ class VoucherController extends Controller
             }
             if (! $rows) {
                 throw ValidationException::withMessages(['services' => 'Pilih minimal satu layanan.']);
+            }
+            // layanan milik cabang: harus dari cabang tempat voucher berlaku
+            if ($d['branch_scope'] === 'some') {
+                $luar = DB::table('services')->whereIn('id', array_column($rows, 0))->whereNotIn('branch_id', $d['branch_ids'])->value('name');
+                if ($luar) {
+                    throw ValidationException::withMessages(['services' => "$luar dipilih dari cabang yang tidak termasuk cabang berlaku voucher."]);
+                }
             }
         } elseif ($free) {
             throw ValidationException::withMessages(['services' => 'Voucher gratis treatment wajib memilih layanan yang berlaku.']);
