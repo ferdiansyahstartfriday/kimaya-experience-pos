@@ -55,16 +55,32 @@ const nomor = (page: number, last: number) => {
     return [...(mulai > 1 ? (mulai > 2 ? [1, 0] : [1]) : []), ...tengah, ...(mulai + 2 < last ? (mulai + 3 < last ? [0, last] : [last]) : [])];
 };
 
-// Paginasi server: pindah halaman lewat ?page=
-export const Pager = ({ total, page, per, noun, param = 'page', compact }: { total: number; page: number; per: number; noun: string; param?: string; compact?: boolean }) => {
+// Paginasi server: pindah halaman lewat ?page=, jumlah baris lewat ?per=10|50|all (tabel kedua di halaman yang sama: ?per_<param>).
+// tetap = jumlah baris dikunci server (daftar ringkas), pilihan jumlah baris disembunyikan.
+export const Pager = ({ total, page, per, noun, param = 'page', compact, tetap }: { total: number; page: number; per: number; noun: string; param?: string; compact?: boolean; tetap?: boolean }) => {
+    const perKey = param === 'page' ? 'per' : `per_${param}`;
+    const sekarang = new URLSearchParams(window.location.search);
+    const pilih = sekarang.get(perKey) === 'all' ? 'all' : sekarang.get(perKey) === '50' ? '50' : '10';
     const last = Math.max(1, Math.ceil(total / per));
     // bawa filter yang sedang aktif (?role=..&q=..) saat pindah halaman
-    const go = (p: number) => router.get(window.location.pathname, { ...Object.fromEntries(new URLSearchParams(window.location.search)), [param]: p }, { preserveScroll: true, preserveState: true });
+    const buka = (tambah: Record<string, string | number>) => router.get(window.location.pathname, { ...Object.fromEntries(sekarang), ...tambah }, { preserveScroll: true, preserveState: true });
+    const go = (p: number) => buka({ [param]: p });
     const from = total ? (page - 1) * per + 1 : 0;
     const btn = 'grid size-9 place-items-center rounded-lg border border-[#E4E4E4] text-[14px] disabled:opacity-40';
     return (
-        <div className="mt-4 flex items-center justify-between text-[13px] text-[#8C8C8C]">
-            <span>{compact ? '' : 'Menampilkan '}{from}-{Math.min(page * per, total)} dari {total}{compact ? '' : ` ${noun}`}</span>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[13px] text-[#8C8C8C]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span>{compact ? '' : 'Menampilkan '}{from}-{Math.min(page * per, total)} dari {total}{compact ? '' : ` ${noun}`}</span>
+                {!tetap && (
+                    <label className="flex items-center gap-2">
+                        Tampilkan
+                        <select value={pilih} onChange={(e) => buka({ [perKey]: e.target.value, [param]: 1 })} className="rounded-lg border border-[#E4E4E4] bg-white px-2 py-1.5 text-[13px] text-[#2B2B2B]">
+                            <option value="10">10</option><option value="50">50</option><option value="all">Semua</option>
+                        </select>
+                    </label>
+                )}
+                {!tetap && pilih === 'all' && total > per && <span>Menampilkan {per.toLocaleString('id-ID')} pertama, pakai pencarian atau filter untuk sisanya.</span>}
+            </div>
             <div className="flex items-center gap-2">
                 <button className={btn} disabled={page <= 1} onClick={() => go(page - 1)}>&lsaquo;</button>
                 {nomor(page, last).map((n, i) => n === 0 ? <span key={i} className="px-1">&hellip;</span> : n === page ? <span key={i} className="grid size-9 place-items-center rounded-lg bg-pri font-semibold text-white">{n}</span> : <button key={i} className={`${btn} text-[#2B2B2B]`} onClick={() => go(n)}>{n}</button>)}

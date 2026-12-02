@@ -24,7 +24,7 @@ class TerapisController extends Controller
         $branches = DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name');
         $cabang = collect($branches)->firstWhere('id', (int) $request->query('cabang'))->id ?? ($branches[0]->id ?? 0);
 
-        $data = Page::of('id, name, phone, is_active, branch_id', 'FROM therapists WHERE branch_id = ?', [$cabang], 'is_active DESC, name', (int) $request->query('page', 1), 6);
+        $data = Page::of('id, name, phone, is_active, branch_id', 'FROM therapists WHERE branch_id = ?', [$cabang], 'is_active DESC, name', (int) $request->query('page', 1));
         $ids = array_column($data['rows'], 'id');
 
         $jadwal = $libur = collect();

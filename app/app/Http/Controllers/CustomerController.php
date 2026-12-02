@@ -54,7 +54,7 @@ class CustomerController extends Controller
         $list = Page::of(
             'c.id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, c.notes, c.member_id, '.self::SALDO.' AS points, '.self::KUNJUNGAN_AKHIR.' AS last_visit, '.self::TOTAL.' AS total_sales',
             'FROM customers c WHERE '.implode(' AND ', $where),
-            $bind, 'last_visit DESC, c.id DESC', (int) $request->query('page', 1), 8,
+            $bind, 'last_visit DESC, c.id DESC', (int) $request->query('page', 1),
         );
 
         $id = (int) $request->query('id');

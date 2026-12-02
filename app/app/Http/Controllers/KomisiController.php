@@ -18,7 +18,6 @@ use Inertia\Inertia;
 // Faktur void tidak dihitung. Koreksi per baris faktur ada di FakturController::koreksiKomisi.
 class KomisiController extends Controller
 {
-    private const PER = 10;
 
     public function index(Request $request)
     {
@@ -36,7 +35,7 @@ class KomisiController extends Controller
             ORDER BY komisi DESC, t.name", [...$bind, $cabang]);
 
         $terpilih = collect($semua)->firstWhere('id', (int) $request->query('terapis')) ?? ($semua[0] ?? null);
-        $halaman = max(1, (int) $request->query('page', 1));
+        [$per, $halaman] = Page::ukuran(null, (int) $request->query('page', 1));
 
         return Inertia::render('Komisi/Index', [
             'branches' => $branches, 'cabang' => $cabang, 'dari' => $dari, 'sampai' => $sampai,
@@ -46,13 +45,13 @@ class KomisiController extends Controller
                 'treatment' => (int) array_sum(array_column($semua, 'treatment')),
                 'aktif' => count(array_filter($semua, fn ($t) => $t->is_active)),
             ],
-            'terapis' => ['rows' => array_slice($semua, ($halaman - 1) * self::PER, self::PER), 'total' => count($semua), 'page' => $halaman, 'per' => self::PER],
+            'terapis' => ['rows' => array_slice($semua, ($halaman - 1) * $per, $per), 'total' => count($semua), 'page' => $halaman, 'per' => $per],
             'maks' => max([1, ...array_column($semua, 'komisi')]),   // panjang batang terpanjang = 100%
             'terpilih' => $terpilih,
             'rincian' => $terpilih ? Page::of(
                 'i.id, i.item_name, i.item_type, i.qty, i.net_amount, i.commission_amount, i.commission_label, i.commission_corrected, s.id AS sale_id, s.invoice_no, s.sold_at, c.name AS customer',
-                $this->dasar().' AND i.therapist_id = ?', [...$bind, $terpilih->id], 's.sold_at DESC, i.id DESC', (int) $request->query('dpage', 1), 6,
-            ) : ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 6],
+                $this->dasar().' AND i.therapist_id = ?', [...$bind, $terpilih->id], 's.sold_at DESC, i.id DESC', (int) $request->query('dpage', 1), null, 'dpage',
+            ) : ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 10],
         ]);
     }
 

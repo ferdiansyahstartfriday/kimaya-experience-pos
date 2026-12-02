@@ -22,7 +22,7 @@ class DiskonController extends Controller
         if ($status) { $where[] = 'is_active = ?'; $bind[] = $status === 'aktif' ? 1 : 0; }
         if ($q !== '') { $where[] = 'name LIKE ?'; $bind[] = "%$q%"; }
 
-        $data = Page::of('id, name, type, value, all_branches, is_active', 'FROM discount_types WHERE '.implode(' AND ', $where), $bind, 'id', (int) $request->query('page', 1), 6);
+        $data = Page::of('id, name, type, value, all_branches, is_active', 'FROM discount_types WHERE '.implode(' AND ', $where), $bind, 'id', (int) $request->query('page', 1));
         $batas = DB::table('discount_type_branches')->get()->groupBy('discount_type_id');
         $data['rows'] = array_map(fn ($d) => (object) [...(array) $d, 'branch_ids' => $d->all_branches ? null : ($batas[$d->id] ?? collect())->pluck('branch_id')->all()], $data['rows']);
 

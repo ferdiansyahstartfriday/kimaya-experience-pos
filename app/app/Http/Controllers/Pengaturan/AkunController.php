@@ -31,7 +31,7 @@ class AkunController extends Controller
             'users' => Page::of(
                 'u.id, u.name, u.email, u.role, u.branch_id, b.name AS branch_name, u.last_login_at, u.is_active',
                 'FROM users u LEFT JOIN branches b ON b.id = u.branch_id WHERE '.implode(' AND ', $where),
-                $bind, 'u.id', (int) $request->query('page', 1), 6,
+                $bind, 'u.id', (int) $request->query('page', 1),
             ),
             'counts' => ['semua' => $counts->sum(), 'cs' => $counts['cs'] ?? 0, 'admin' => $counts['admin'] ?? 0, 'owner' => $counts['owner'] ?? 0],
             'filter' => ['role' => $role, 'q' => $q, 'cabang' => $cabang ?: null],

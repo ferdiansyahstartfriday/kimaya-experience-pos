@@ -108,16 +108,21 @@ class TerapisTest extends TestCase
         $this->get('/terapis?minggu=bukan-tanggal')->assertOk(); // tidak valid: jatuh ke minggu ini
     }
 
-    public function test_daftar_per_cabang_nonaktif_di_bawah_dan_halaman_6(): void
+    public function test_daftar_per_cabang_nonaktif_di_bawah_dan_pilihan_jumlah_baris(): void
     {
         $this->as('admin');
-        foreach (range(1, 7) as $i) {
+        foreach (range(1, 12) as $i) {
             $this->post('/terapis', $this->body(['name' => "T$i", 'is_active' => $i !== 1]));
         }
         $this->post('/terapis', $this->body(['name' => 'Cabang lain', 'branch_id' => $this->b]));
-        $this->get('/terapis?cabang='.$this->a)->assertInertia(fn ($p) => $p->where('therapists.total', 7)->where('therapists.per', 6)->where('therapists.rows.5.name', 'T7'));
-        $this->get('/terapis?cabang='.$this->a.'&page=2')->assertInertia(fn ($p) => $p->where('therapists.rows.0.name', 'T1')); // yang nonaktif paling akhir
+        // urutan: aktif dulu menurut nama (T10, T11, T12, T2..T9), yang nonaktif (T1) paling akhir
+        $this->get('/terapis?cabang='.$this->a)->assertInertia(fn ($p) => $p->where('therapists.total', 12)->where('therapists.per', 10)->where('therapists.rows.9.name', 'T8'));
+        $this->get('/terapis?cabang='.$this->a.'&page=2')->assertInertia(fn ($p) => $p->where('therapists.rows.1.name', 'T1'));
         $this->get('/terapis?cabang='.$this->b)->assertInertia(fn ($p) => $p->where('therapists.total', 1));
+        // pilihan jumlah baris: 50 dan Semua muat sekaligus; nilai di luar 10/50/all jatuh ke 10
+        $this->get('/terapis?cabang='.$this->a.'&per=50')->assertInertia(fn ($p) => $p->where('therapists.per', 50)->has('therapists.rows', 12));
+        $this->get('/terapis?cabang='.$this->a.'&per=all&page=2')->assertInertia(fn ($p) => $p->where('therapists.per', 1000)->where('therapists.page', 1)->has('therapists.rows', 12));
+        $this->get('/terapis?cabang='.$this->a.'&per=7')->assertInertia(fn ($p) => $p->where('therapists.per', 10));
     }
 
     public function test_owner_dan_cs_ditolak(): void

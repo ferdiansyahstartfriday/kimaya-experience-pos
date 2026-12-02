@@ -23,7 +23,7 @@ class PersetujuanController extends Controller
         $list = Page::of(
             'r.id, r.sale_id, r.type, r.reason, r.status, r.requested_at, r.decided_at, r.decision_note, r.refund_method_id, r.refunded_at, s.invoice_no, s.sold_at, s.grand_total, s.refund_status, b.name AS branch, c.name AS customer, u.name AS requester, u.role AS requester_role',
             'FROM sale_requests r JOIN sales s ON s.id = r.sale_id JOIN branches b ON b.id = s.branch_id LEFT JOIN customers c ON c.id = s.customer_id JOIN users u ON u.id = r.requested_by WHERE r.status = ?',
-            [self::TAB[$tab]], $tab === 'menunggu' ? 'r.requested_at' : 'r.decided_at DESC, r.id DESC', (int) $request->query('page', 1), 8,
+            [self::TAB[$tab]], $tab === 'menunggu' ? 'r.requested_at' : 'r.decided_at DESC, r.id DESC', (int) $request->query('page', 1),
         );
         $id = (int) $request->query('id');
         $dipilih = collect($list['rows'])->firstWhere('id', $id) ?? ($list['rows'][0] ?? null);

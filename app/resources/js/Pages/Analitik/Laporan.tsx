@@ -13,7 +13,7 @@ import { CabangPill, EksporBtn, HariPill, KpiCard, RentangPill, type Tone } from
 type Kolom = [string, string, string?, string?];
 type Baris = Record<string, any>;
 type Bagian = {
-    judul: string; ket?: string; kolom: Kolom[]; cari?: string[]; cariPh?: string; noun?: string; tipe?: 'bar' | 'riwayat';
+    judul: string; ket?: string; kolom: Kolom[]; cari?: string[]; cariPh?: string; noun?: string; tipe?: 'bar' | 'riwayat'; tetap?: boolean;
     toggle?: Record<string, string>; pilih?: string; terpilih?: number; catatan?: string; total_row?: Baris | null; data: Paged<Baris>;
 };
 type Props = {
@@ -120,7 +120,7 @@ function Tabel({ b, i, bagianCari, q, filter, filterDef }: { b: Bagian; i: numbe
                     </tbody>
                 </table>
             </div>
-            <div className="mt-auto"><Pager total={b.data.total} page={b.data.page} per={b.data.per} noun={b.noun ?? 'baris'} param={`p${i}`} /></div>
+            <div className="mt-auto"><Pager total={b.data.total} page={b.data.page} per={b.data.per} noun={b.noun ?? 'baris'} param={`p${i}`} tetap={b.tetap} /></div>
         </Kartu>
     );
 }

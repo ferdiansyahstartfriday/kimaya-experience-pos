@@ -33,7 +33,7 @@ class ProdukController extends Controller
         $from = 'FROM products p LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = ? WHERE '.implode(' AND ', $where);
         $produk = Page::of(
             'p.id, p.sku, p.name, p.unit, p.price, p.cost, p.min_stock, p.is_sellable, p.is_active, COALESCE(ps.qty, 0) AS qty, '.Stok::STATUS.' AS status',
-            $from, $bind, "p.is_active DESC, FIELD(".Stok::STATUS.", 'minus', 'habis', 'menipis', 'aman'), p.name", (int) $request->query('page', 1), 8,
+            $from, $bind, "p.is_active DESC, FIELD(".Stok::STATUS.", 'minus', 'habis', 'menipis', 'aman'), p.name", (int) $request->query('page', 1),
         );
 
         // kartu ringkasan: produk aktif di cabang ini; nilai stok = stok positif x harga modal
@@ -61,12 +61,12 @@ class ProdukController extends Controller
         $stok = Page::of(
             'b.id, b.name, COALESCE(ps.qty, 0) AS qty, '.Stok::STATUS.' AS status',
             "FROM branches b JOIN products p ON p.id = ? LEFT JOIN product_stocks ps ON ps.branch_id = b.id AND ps.product_id = p.id WHERE b.id IN ($ids)",
-            [$id], 'b.name', (int) $request->query('page', 1), 7,
+            [$id], 'b.name', (int) $request->query('page', 1),
         );
         $gerak = Page::of(
             "m.id, m.type, m.qty, m.balance, m.created_at, COALESCE(u.name, 'Sistem') AS by_name",
             'FROM stock_movements m LEFT JOIN users u ON u.id = m.user_id WHERE m.product_id = ? AND m.branch_id = ?',
-            [$id, $cabang], 'm.id DESC', (int) $request->query('mpage', 1), 7,
+            [$id, $cabang], 'm.id DESC', (int) $request->query('mpage', 1), null, 'mpage',
         );
 
         return Inertia::render('Produk/Detail', [
@@ -196,7 +196,7 @@ class ProdukController extends Controller
             'movements' => Page::of(
                 "m.id, m.type, m.qty, m.balance, m.note, m.created_at, p.id AS product_id, p.name, p.sku, p.unit, COALESCE(u.name, 'Sistem') AS by_name",
                 'FROM stock_movements m JOIN products p ON p.id = m.product_id LEFT JOIN users u ON u.id = m.user_id WHERE '.implode(' AND ', $where),
-                $bind, 'm.id DESC', (int) $request->query('page', 1), 10,
+                $bind, 'm.id DESC', (int) $request->query('page', 1),
             ),
             'branches' => $branches,
             'cabang' => $cabang,

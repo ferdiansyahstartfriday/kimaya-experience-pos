@@ -35,11 +35,11 @@ class LayananController extends Controller
         $variants = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 5];
         $materials = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 10];
         if ($service) {
-            $variants = Page::of('v.id, v.name, v.duration_min, v.base_price, v.is_active', 'FROM service_variants v WHERE v.service_id = ?', [$id], 'v.duration_min, v.id', (int) $request->query('vpage', 1), 5);
+            $variants = Page::of('v.id, v.name, v.duration_min, v.base_price, v.is_active', 'FROM service_variants v WHERE v.service_id = ?', [$id], 'v.duration_min, v.id', (int) $request->query('vpage', 1), null, 'vpage');
             $materials = Page::of(
                 'm.id, m.product_id, p.name AS product, p.sku, p.unit, m.qty, m.is_choice',
                 'FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ?',
-                [$id], 'm.is_choice, p.name', (int) $request->query('rpage', 1), 10,
+                [$id], 'm.is_choice, p.name', (int) $request->query('rpage', 1), null, 'rpage',
             );
         }
 

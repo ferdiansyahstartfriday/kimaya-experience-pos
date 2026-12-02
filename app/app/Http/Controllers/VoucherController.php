@@ -34,7 +34,7 @@ class VoucherController extends Controller
         if ($tipe) { $where[] = 'type = ?'; $bind[] = $tipe; }
         if ($q !== '') { $where[] = 'name LIKE ?'; $bind[] = "%$q%"; }
 
-        $data = Page::of('*', 'FROM voucher_templates WHERE '.implode(' AND ', $where), $bind, 'id', (int) $request->query('page', 1), 6);
+        $data = Page::of('*', 'FROM voucher_templates WHERE '.implode(' AND ', $where), $bind, 'id', (int) $request->query('page', 1));
         $data['rows'] = array_map(function ($t) {
             $s = Voucher::syarat($t);
 
@@ -246,7 +246,7 @@ class VoucherController extends Controller
         if ($q !== '') { $where[] = '(c.code LIKE ? OR cu.name LIKE ? OR c.recipient_name LIKE ? OR cu.phone LIKE ? OR c.recipient_phone LIKE ?)'; array_push($bind, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%"); }
 
         $data = Page::of("c.id, c.code, c.name, c.source, c.terms, c.expires_on, c.issued_at, c.reason, $turunan AS state, COALESCE(cu.name, c.recipient_name) AS who, COALESCE(cu.phone, c.recipient_phone) AS phone, c.sale_id, s.invoice_no, u.name AS issuer",
-            'FROM voucher_codes c LEFT JOIN customers cu ON cu.id = c.customer_id LEFT JOIN sales s ON s.id = c.sale_id JOIN users u ON u.id = c.issued_by WHERE '.implode(' AND ', $where), $bind, 'c.id DESC', (int) $request->query('page', 1), 8);
+            'FROM voucher_codes c LEFT JOIN customers cu ON cu.id = c.customer_id LEFT JOIN sales s ON s.id = c.sale_id JOIN users u ON u.id = c.issued_by WHERE '.implode(' AND ', $where), $bind, 'c.id DESC', (int) $request->query('page', 1));
         $data['rows'] = array_map(function ($c) {
             $t = json_decode($c->terms, true);
             $wa = $c->state === 'active' ? Wa::url($c->phone, Wa::pesan('voucher', ['nama' => $c->who ?: 'Customer', 'kode' => $c->code, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => Voucher::cabangTeks($t)])) : null;
