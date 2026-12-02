@@ -15,7 +15,7 @@ export type Line = {
     package_item_id?: number; paket?: { key: string; name: string };   // isi paket: harga dari paket, durasi & diskon terkunci, dihapus sepaket
 };
 export type Paket = { id: number; name: string; items: { id: number; variant_id: number; product_id: number | null; price: number }[] };
-export type VoucherJual = { id: number; name: string; type: 'nominal' | 'percent' | 'free_treatment'; value: number | null; max_discount: number | null; price: number; layanan: string; masa: string };
+export type VoucherJual = { id: number; name: string; type: 'nominal' | 'percent' | 'free_treatment'; value: number | null; max_discount: number | null; price: number; normal: number | null; sisa: number | null; layanan: string; masa: string };
 export type VoucherInfo = { id: number | null; code: string; name: string | null; type: VoucherJual['type'] | null; value: number | null; expires_on: string | null; amount: number; hangus: number; error: string | null };
 export type Bayar = { key: string; method_id: number; type: Metode['type']; name: string; amount: string; tendered: string };
 

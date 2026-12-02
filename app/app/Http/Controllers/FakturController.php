@@ -43,7 +43,7 @@ class FakturController extends Controller
         $kodeJual = array_map(function ($c) use ($cust, $hp) {
             $t = json_decode($c->terms, true);
 
-            return ['code' => $c->code, 'name' => $c->name, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => Voucher::cabangTeks($t), 'state' => Voucher::status($c),
+            return ['code' => $c->code, 'name' => $c->name, 'syarat' => $t['description'] ?? null, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => Voucher::cabangTeks($t), 'state' => Voucher::status($c),
                 'wa' => Wa::url($hp, Wa::pesan('voucher', ['nama' => $cust->name ?? 'Customer', 'kode' => $c->code, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => Voucher::cabangTeks($t)]))];
         }, DB::select('SELECT code, name, terms, status, expires_on FROM voucher_codes WHERE sale_id = ? ORDER BY id', [$id]));
         $ledger = DB::select('SELECT type, points, created_at FROM point_ledger WHERE sale_id = ? ORDER BY id', [$id]);

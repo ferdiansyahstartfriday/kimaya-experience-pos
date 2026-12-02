@@ -8,7 +8,7 @@ import type { SharedProps } from '@/types';
 import { StateBadge, VoucherLayout, type State } from './shared';
 
 type Detail = {
-    id: number; code: string; name: string; state: State; nilai: string; sekali: string; layanan: string; cabang: string; min: number | null;
+    id: number; code: string; name: string; state: State; nilai: string; sekali: string; layanan: string; cabang: string; min: number | null; syarat: string | null;
     asal: { jenis: 'Dijual'; invoice: string; sale_id: number } | { jenis: 'Gratis'; oleh: string; alasan: string | null };
     terbit: string; issuer: string; berlaku: string; pembeli: { name: string | null; phone: string | null };
     dibatalkan: { at: string; alasan: string | null } | null;
@@ -79,6 +79,7 @@ export default function Cek({ kode, detail: d, galat, terakhir }: Props) {
                                 <Info label="Berlaku sampai"><span className={d.state === 'expired' ? 'text-[#E5483B]' : ''}>{d.berlaku}</span></Info>
                                 <Info label={d.asal.jenis === 'Dijual' ? 'Pembeli' : 'Penerima'}>{d.pembeli.name ?? '-'}{d.pembeli.phone && <> &middot; {hpTampil(d.pembeli.phone)}</>}</Info>
                                 <Info label="Minimal transaksi">{d.min ? rp(d.min) : '-'}</Info>
+                                {d.syarat && <div className="sm:col-span-2"><Info label="Syarat"><span className="whitespace-pre-line">{d.syarat}</span></Info></div>}
                             </div>
                             {d.dibatalkan && <p className="mt-4 rounded-xl bg-[#FDE8E6] p-3 text-[13px] text-[#E5483B]">Dibatalkan {d.dibatalkan.at}{d.dibatalkan.alasan && `: ${d.dibatalkan.alasan}`}</p>}
 

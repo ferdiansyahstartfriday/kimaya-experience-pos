@@ -155,12 +155,12 @@ class KasirController extends Controller
     // Template voucher yang bisa dijual di cabang ini (katalog tab Voucher)
     private function voucherDijual(int $cabang): array
     {
-        $rows = DB::select("SELECT * FROM voucher_templates WHERE is_active = 1 AND sell_price IS NOT NULL AND (validity_mode = 'days' OR valid_until >= ?)
-            AND (all_branches = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches b WHERE b.template_id = voucher_templates.id AND b.branch_id = ?)) ORDER BY name", [Voucher::hariIni(), $cabang]);
+        $h = Voucher::hariIni();
+        $rows = DB::select('SELECT *, '.Voucher::TERJUAL.' AS terjual FROM voucher_templates WHERE '.Voucher::SYARAT_JUAL.' HAVING quota IS NULL OR terjual < quota ORDER BY name', [$h, $h, $h, $cabang]);
 
         return array_map(fn ($t) => [
             'id' => (int) $t->id, 'name' => $t->name, 'type' => $t->type, 'value' => $t->value === null ? null : (int) $t->value, 'max_discount' => $t->max_discount === null ? null : (int) $t->max_discount,
-            'price' => (int) $t->sell_price, 'layanan' => Voucher::layananTeks(Voucher::syarat($t)['services']), 'masa' => Voucher::masaTeks($t),
+            'price' => (int) $t->sell_price, 'normal' => $t->normal_price > $t->sell_price ? (int) $t->normal_price : null, 'sisa' => $t->quota === null ? null : (int) $t->quota - (int) $t->terjual, 'layanan' => Voucher::layananTeks(Voucher::syarat($t)['services']), 'masa' => Voucher::masaTeks($t),
         ], $rows);
     }
 

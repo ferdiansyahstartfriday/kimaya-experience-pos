@@ -16,7 +16,7 @@ type Props = {
     poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
     pengajuan: { type: 'void' | 'refund'; status: 'pending' | 'approved' | 'rejected' } | null;
     terapisCabang: { id: number; name: string }[];
-    vouchers: { code: string; name: string; berlaku: string; cabang: string; state: State; wa: string | null }[];
+    vouchers: { code: string; name: string; syarat: string | null; berlaku: string; cabang: string; state: State; wa: string | null }[];
 };
 
 const JENIS: Record<string, string> = { service: 'Layanan', product: 'Produk', voucher: 'Voucher', membership: 'Magic Card' };
@@ -245,7 +245,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                         <div className="my-2 border-t border-dashed border-black" />
                         <b>KODE VOUCHER</b><div>{v.name}</div>
                         <div className="my-1 flex justify-center"><Qr value={v.code} size={110} /></div>
-                        <b className="text-[13px]">{v.code}</b><div>Berlaku s/d {v.berlaku} di {v.cabang}</div><div>Sekali pakai. Tunjukkan kode atau QR ke kasir.</div>
+                        <b className="text-[13px]">{v.code}</b><div>Berlaku s/d {v.berlaku} di {v.cabang}</div>{v.syarat && <div className="whitespace-pre-line">{v.syarat}</div>}<div>Sekali pakai. Tunjukkan kode atau QR ke kasir.</div>
                     </div>
                 ))}
                 {poin && customer?.member_id && (

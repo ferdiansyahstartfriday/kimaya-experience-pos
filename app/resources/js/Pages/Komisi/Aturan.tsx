@@ -6,7 +6,8 @@ import AppLayout from '@/Layouts/AppLayout';
 import { rp } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 
-type Scope = 'service' | 'product' | 'membership';
+type Scope = 'service' | 'product' | 'voucher' | 'membership';
+const keCs = (s: Scope) => s === 'voucher' || s === 'membership';   // dibayarkan ke CS bertugas, tanpa terapis/item
 type Tipe = 'percent' | 'fixed';
 type Aturan = { id: number; scope: Scope; therapist_id: number | null; item_id: number | null; type: Tipe; value: number; note: string | null; is_active: number; therapist: string | null; item_name: string | null; skor: 0 | 1 | 2 | 3 };
 type Props = {
@@ -14,8 +15,8 @@ type Props = {
     terapis: { id: number; name: string; branch: string }[]; varian: { id: number; name: string; service: string }[]; produk: { id: number; name: string }[];
 };
 
-const SCOPE: Record<Scope, string> = { service: 'Layanan', product: 'Produk', membership: 'Magic Card' };
-const SEMUA: Record<Scope, string> = { service: 'Semua layanan', product: 'Semua produk', membership: 'Magic Card' };
+const SCOPE: Record<Scope, string> = { service: 'Layanan', product: 'Produk', voucher: 'Voucher', membership: 'Magic Card' };
+const SEMUA: Record<Scope, string> = { service: 'Semua layanan', product: 'Semua produk', voucher: 'Voucher yang dicentang', membership: 'Magic Card' };
 const PRIORITAS = [['Umum', 'grey'], ['Item', 'gold'], ['Terapis', 'blue'], ['Terapis + item', 'purple']] as const;
 const nilai = (r: { type: Tipe; value: number }) => (r.type === 'percent' ? `${r.value}%` : `${rp(r.value)}/unit`);
 
@@ -41,10 +42,10 @@ export default function AturanKomisi({ rules, q, total, terapis, varian, produk 
                                 <tr key={r.id} className={`${edit?.id === r.id ? 'bg-pri-tint' : zebra(i)} ${r.is_active ? '' : 'text-[#8C8C8C]'}`}>
                                     <td className="px-4 py-3 text-[#8C8C8C]">{(rules.page - 1) * rules.per + i + 1}</td>
                                     <td className="px-4 py-3">{SCOPE[r.scope]}</td>
-                                    <td className={`px-4 py-3 ${r.therapist ? 'font-bold' : ''}`}>{r.scope === 'membership' ? 'CS bertugas' : r.therapist ?? 'Semua terapis'}</td>
+                                    <td className={`px-4 py-3 ${r.therapist ? 'font-bold' : ''}`}>{keCs(r.scope) ? 'CS bertugas' : r.therapist ?? 'Semua terapis'}</td>
                                     <td className="px-4 py-3"><div className="font-bold">{r.item_name ?? SEMUA[r.scope]}</div>{r.note && <div className="text-[11px] font-normal text-[#8C8C8C]">{r.note}</div>}</td>
                                     <td className="whitespace-nowrap px-4 py-3 font-bold">{nilai(r)}</td>
-                                    <td className="px-4 py-3">{r.scope === 'membership' ? <span className="text-[#8C8C8C]">-</span> : <Badge tone={PRIORITAS[r.skor][1]}>{PRIORITAS[r.skor][0]}</Badge>}</td>
+                                    <td className="px-4 py-3">{keCs(r.scope) ? <span className="text-[#8C8C8C]">-</span> : <Badge tone={PRIORITAS[r.skor][1]}>{PRIORITAS[r.skor][0]}</Badge>}</td>
                                     <td className="px-4 py-3">{r.is_active ? <Badge tone="green">Aktif</Badge> : <Badge tone="grey">Nonaktif</Badge>}</td>
                                     {can.komisiKelola && (
                                         <td className="whitespace-nowrap px-4 py-3">
@@ -56,7 +57,7 @@ export default function AturanKomisi({ rules, q, total, terapis, varian, produk 
                         </tbody>
                     </table></div>
                     <Pager total={rules.total} page={rules.page} per={rules.per} noun={`aturan (dari ${total})`} />
-                    <p className="mt-3 text-[12px] text-[#8C8C8C]">Aturan tidak dihapus, cukup dinonaktifkan lewat Edit supaya riwayatnya tetap ada. Transaksi lama tidak berubah. Magic Card dibayarkan ke CS bertugas di kasir; komisi CS penjualan voucher diatur di form tiap voucher.</p>
+                    <p className="mt-3 text-[12px] text-[#8C8C8C]">Aturan tidak dihapus, cukup dinonaktifkan lewat Edit supaya riwayatnya tetap ada. Transaksi lama tidak berubah. Voucher dan Magic Card dibayarkan ke CS bertugas di kasir; komisi Voucher hanya untuk voucher yang dicentang "Beri komisi CS" di form voucher.</p>
                     <div className="mt-5 border-t border-[#EEE] pt-4">
                         <div className="text-[13px] font-semibold">Urutan prioritas</div>
                         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -94,10 +95,10 @@ function Form({ edit, terapis, varian, produk, onSelesai }: { edit: Aturan | nul
             <div className="mt-4 space-y-3">
                 <Field label="Cakupan" error={errors.scope}>
                     <div className="flex rounded-xl bg-[#F4F4F4] p-1">
-                        {(Object.keys(SCOPE) as Scope[]).map((s) => <button type="button" key={s} onClick={() => { setData({ ...data, scope: s, item_id: '', therapist_id: s === 'membership' ? '' : data.therapist_id }); }} className={`flex-1 rounded-lg py-2 text-[13px] ${data.scope === s ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{SCOPE[s]}</button>)}
+                        {(Object.keys(SCOPE) as Scope[]).map((s) => <button type="button" key={s} onClick={() => { setData({ ...data, scope: s, item_id: '', therapist_id: keCs(s) ? '' : data.therapist_id }); }} className={`flex-1 rounded-lg py-2 text-[13px] ${data.scope === s ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{SCOPE[s]}</button>)}
                     </div>
                 </Field>
-                {data.scope === 'membership' ? (
+                {keCs(data.scope) ? (
                     <Field label="Penerima"><div className="flex h-11 items-center rounded-xl bg-[#F4F4F4] px-4 text-[14px] text-[#5F5F5F]">CS bertugas yang dipilih di kasir</div></Field>
                 ) : (<>
                 <Field label="Terapis" error={errors.therapist_id} hint="Kosongkan = semua terapis">
@@ -119,7 +120,7 @@ function Form({ edit, terapis, varian, produk, onSelesai }: { edit: Aturan | nul
                         {([['percent', 'Persen'], ['fixed', 'Nominal / unit']] as const).map(([k, l]) => <button type="button" key={k} onClick={() => setData('type', k)} className={`flex-1 rounded-lg py-2 text-[13px] ${data.type === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
                     </div>
                 </Field>
-                <Field label="Nilai" error={errors.value} hint={data.scope === 'membership' ? 'Per Magic Card terjual. Isi 0 bila tanpa komisi' : 'Isi 0 bila terapis atau item ini sengaja tanpa komisi'}>
+                <Field label="Nilai" error={errors.value} hint={data.scope === 'membership' ? 'Per Magic Card terjual. Isi 0 bila tanpa komisi' : data.scope === 'voucher' ? 'Per voucher terjual (persen dari harga jual), untuk voucher yang dicentang di form voucher' : 'Isi 0 bila terapis atau item ini sengaja tanpa komisi'}>
                     <div className="relative">
                         {persen
                             ? <input type="number" min={0} max={100} value={data.value} onChange={(e) => setData('value', e.target.value)} className={`${inputCls} pr-12`} />

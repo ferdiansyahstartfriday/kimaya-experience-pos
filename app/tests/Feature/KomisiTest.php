@@ -202,7 +202,9 @@ class KomisiTest extends TestCase
         $this->post('/komisi/aturan', ['scope' => 'service', 'therapist_id' => 99999, 'type' => 'fixed', 'value' => 5000])->assertSessionHasErrors('therapist_id');
         $this->post('/komisi/aturan', ['scope' => 'xx', 'type' => 'fixed', 'value' => 5000])->assertSessionHasErrors('scope');
 
-        $this->post('/komisi/aturan', ['scope' => 'voucher', 'type' => 'fixed', 'value' => 1000])->assertSessionHasErrors('scope');   // voucher diatur di template
+        // cakupan Voucher: satu aturan aktif untuk CS bertugas
+        $this->post('/komisi/aturan', ['scope' => 'voucher', 'type' => 'fixed', 'value' => 1000])->assertSessionDoesntHaveErrors();
+        $this->post('/komisi/aturan', ['scope' => 'voucher', 'type' => 'percent', 'value' => 2])->assertSessionHasErrors();
     }
 
     public function test_daftar_aturan_prioritas_dan_cari(): void
@@ -305,18 +307,26 @@ class KomisiTest extends TestCase
         $this->bayar([$this->layanan($dewi)], 200000, $dewi)->assertSessionHasErrors('items.0.therapist_id');
     }
 
-    public function test_komisi_cs_voucher_per_template_dan_magic_card(): void
+    public function test_komisi_cs_voucher_dicentang_dan_magic_card(): void
     {
         $dewi = $this->staf('Dewi', $this->a);
         $umum = $this->voucherJual(100000);
-        $khusus = $this->voucherJual(200000, ['cs_commission_type' => 'fixed', 'cs_commission_value' => 7500]);
-        $persen = $this->voucherJual(300000, ['cs_commission_type' => 'percent', 'cs_commission_value' => 2]);
+        $khusus = $this->voucherJual(200000, ['cs_commission' => true]);
+        $persen = $this->voucherJual(300000, ['cs_commission' => true]);
+        // nilai dari aturan cakupan Voucher di menu Komisi (untuk CS bertugas, tanpa terapis/item)
+        $this->actingAs($this->admin);
+        $this->post('/komisi/aturan', ['scope' => 'voucher', 'therapist_id' => $this->aya, 'item_id' => 5, 'type' => 'fixed', 'value' => 7500])->assertSessionDoesntHaveErrors();
+        $aturan = DB::table('commission_rules')->where('scope', 'voucher')->first();
+        $this->assertSame([null, null], [$aturan->therapist_id, $aturan->item_id]);
+        $this->actingAs($this->cs);
 
-        // voucher tanpa centang "Beri komisi CS" = tanpa komisi; yang dicentang memakai nilainya
+        // voucher tanpa centang "Beri komisi CS" = tanpa komisi; yang dicentang memakai aturan Voucher
         $this->bayar([['type' => 'voucher', 'voucher_id' => $umum, 'qty' => 1], ['type' => 'voucher', 'voucher_id' => $khusus, 'qty' => 2]], 500000, $dewi)->assertSessionDoesntHaveErrors();
         $baris = DB::table('sale_items')->orderBy('id')->get(['cs_commission_amount', 'cs_commission_label', 'commission_amount', 'therapist_id']);
         $this->assertSame([[0, null], [15000, 'Rp 7.500/unit']], $baris->map(fn ($b) => [(int) $b->cs_commission_amount, $b->cs_commission_label])->all());
 
+        // aturan diubah ke 2%: transaksi baru ikut, transaksi lama tetap (snapshot)
+        DB::table('commission_rules')->where('id', $aturan->id)->update(['type' => 'percent', 'value' => 2]);
         $this->bayar([['type' => 'voucher', 'voucher_id' => $umum, 'qty' => 1], ['type' => 'voucher', 'voucher_id' => $persen, 'qty' => 1]], 400000, $dewi)->assertSessionDoesntHaveErrors();
         $sale = (int) DB::table('sales')->max('id');
         $this->assertSame([0, 6000], DB::table('sale_items')->where('sale_id', $sale)->orderBy('id')->pluck('cs_commission_amount')->map(fn ($x) => (int) $x)->all());   // 2% dari harga jual 300.000

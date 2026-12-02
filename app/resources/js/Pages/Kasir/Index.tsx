@@ -243,7 +243,7 @@ export default function Kasir(props: Props) {
                                 <div className="text-[17px] font-semibold">{v.name}</div>
                                 <span className={`mt-1 inline-block rounded-full px-3 py-0.5 text-[12px] font-medium ${v.type === 'nominal' ? 'bg-pri-tint text-pri' : v.type === 'percent' ? 'bg-[#FFF4D6] text-[#B7791F]' : 'bg-[#E3F6EC] text-[#2EAE74]'}`}>{TIPE[v.type][0]}{v.type !== 'free_treatment' && ` ${nilaiTeks(v.type, v.value, v.max_discount)}`}</span>
                                 <div className="mt-3 text-[13px] text-[#5F5F5F]">{v.layanan} &middot; berlaku {v.masa}</div>
-                                <div className="mt-2 text-[15px] font-bold">{rp(v.price)}</div>
+                                <div className="mt-2 flex items-baseline gap-2"><b className="text-[15px]">{rp(v.price)}</b>{v.normal && <s className="text-[13px] text-[#ABABAB]">{rp(v.normal)}</s>}{v.sisa !== null && <span className="ms-auto text-[12px] text-[#8C8C8C]">sisa {num(v.sisa)}</span>}</div>
                             </button>
                         ))}
                         {tab === 'voucher' && !voucher.length && <div className="col-span-full grid h-40 place-items-center text-[13px] text-[#8C8C8C]">Belum ada voucher yang dijual di cabang ini.</div>}

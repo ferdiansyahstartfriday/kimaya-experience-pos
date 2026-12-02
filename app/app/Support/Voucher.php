@@ -14,6 +14,15 @@ class Voucher
     private const HURUF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     private const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
+    // Template yang boleh dijual di kasir pada cabang ?: aktif, berharga, masa berlaku & periode jual belum lewat, berlaku di cabang itu.
+    // Bind: [hariIni, hariIni, hariIni, cabang]. Kuota dicek terpisah (TERJUAL) karena butuh jumlah yang dibeli.
+    public const SYARAT_JUAL = "is_active = 1 AND sell_price IS NOT NULL AND (validity_mode = 'days' OR valid_until >= ?)
+        AND (sale_start_date IS NULL OR sale_start_date <= ?) AND (sale_end_date IS NULL OR sale_end_date >= ?)
+        AND (all_branches = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches b WHERE b.template_id = voucher_templates.id AND b.branch_id = ?))";
+
+    // Kode yang sudah terjual di kasir untuk template ini (pembatalan mengembalikan kuota; Toko Online punya stok sendiri)
+    public const TERJUAL = "(SELECT COUNT(*) FROM voucher_codes c WHERE c.template_id = voucher_templates.id AND c.source = 'sold' AND c.shop_order_item_id IS NULL AND c.status <> 'cancelled')";
+
     public static function hariIni(): string
     {
         return now(Jadwal::TZ)->toDateString();
@@ -76,6 +85,7 @@ class Voucher
             'min_transaction' => $t->min_transaction === null ? null : (int) $t->min_transaction,
             'branch_ids' => $t->all_branches ? null : array_map('intval', array_column(DB::select('SELECT branch_id FROM voucher_template_branches WHERE template_id = ?', [$t->id]), 'branch_id')),
             'services' => $svc,
+            'description' => $t->description,
         ];
     }
 
@@ -115,7 +125,7 @@ class Voucher
     public static function terbitOnline(object $item, array $terms, string $berlaku, array $o): void
     {
         $nama = $terms['name'];
-        $syarat = json_encode(array_intersect_key($terms, array_flip(['type', 'value', 'max_discount', 'min_transaction', 'branch_ids', 'services'])));
+        $syarat = json_encode(array_intersect_key($terms, array_flip(['type', 'value', 'max_discount', 'min_transaction', 'branch_ids', 'services', 'description'])));
         for ($n = 1; $n <= $item->qty; $n++) {
             do {
                 $kode = 'KEV-'.self::acak(4).'-'.self::acak(4);

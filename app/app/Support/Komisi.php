@@ -27,16 +27,20 @@ class Komisi
         return self::nilai($r->type, (int) $r->value, $qty, $net);
     }
 
-    // Komisi CS untuk satu baris voucher (nilai di template voucher) atau Magic Card (aturan cakupan Magic Card di menu Komisi).
-    // Hasil [komisi, label]; nilai 0 / tanpa aturan = [0, null].
+    // Komisi CS untuk satu baris voucher atau Magic Card: aturan cakupan Voucher / Magic Card di menu Komisi.
+    // Voucher hanya bila templatenya dicentang "Beri komisi CS". Hasil [komisi, label]; nilai 0 / tanpa aturan = [0, null].
     public static function cs(string $kind, ?int $voucherId, int $qty, int $net): array
     {
-        // voucher: hanya bila template dicentang "Beri komisi CS"; Magic Card: aturan di menu Komisi
-        $r = $kind === 'voucher'
-            ? DB::selectOne('SELECT cs_commission_type AS type, cs_commission_value AS value FROM voucher_templates WHERE id = ? AND cs_commission_type IS NOT NULL', [$voucherId])
-            : DB::selectOne("SELECT type, value FROM commission_rules WHERE scope = 'membership' AND therapist_id IS NULL AND item_id IS NULL AND is_active = 1 ORDER BY id LIMIT 1");
+        $r = $kind === 'voucher' && ! DB::selectOne('SELECT 1 AS x FROM voucher_templates WHERE id = ? AND cs_commission = 1', [$voucherId]) ? null
+            : self::aturanCs($kind);
 
         return $r && $r->value > 0 ? self::nilai($r->type, (int) $r->value, $qty, $net) : [0, null];
+    }
+
+    // Satu aturan aktif cakupan voucher / membership (tanpa terapis dan item)
+    public static function aturanCs(string $scope): ?object
+    {
+        return DB::selectOne('SELECT type, value FROM commission_rules WHERE scope = ? AND therapist_id IS NULL AND item_id IS NULL AND is_active = 1 ORDER BY id LIMIT 1', [$scope]);
     }
 
     private static function nilai(string $type, int $value, int $qty, int $net): array

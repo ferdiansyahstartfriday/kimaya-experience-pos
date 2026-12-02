@@ -6,6 +6,7 @@ use App\Support\Audit;
 use App\Support\Jadwal;
 use App\Support\Page;
 use App\Support\Phone;
+use App\Support\Komisi;
 use App\Support\Voucher;
 use App\Support\Wa;
 use Carbon\Carbon;
@@ -72,8 +73,9 @@ class VoucherController extends Controller
             abort_unless($t, 404);
             $s = Voucher::syarat($t);
             $t = [
-                'id' => (int) $t->id, 'name' => $t->name, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'min_transaction' => $t->min_transaction, 'sell_price' => $t->sell_price,
-                'cs_commission_type' => $t->cs_commission_type, 'cs_commission_value' => $t->cs_commission_value === null ? null : (int) $t->cs_commission_value,
+                'id' => (int) $t->id, 'name' => $t->name, 'description' => $t->description, 'normal_price' => $t->normal_price, 'quota' => $t->quota,
+                'sale_start_date' => $t->sale_start_date, 'sale_end_date' => $t->sale_end_date, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'min_transaction' => $t->min_transaction, 'sell_price' => $t->sell_price,
+                'cs_commission' => (bool) $t->cs_commission,
                 'validity_mode' => $t->validity_mode, 'validity_days' => $t->validity_days, 'valid_until' => $t->valid_until, 'is_active' => (bool) $t->is_active,
                 'branch_ids' => $s['branch_ids'], 'services' => $s['services'],
             ];
@@ -86,6 +88,7 @@ class VoucherController extends Controller
 
         return Inertia::render('Voucher/Form', [
             'template' => $t,
+            'komisiVoucher' => ($r = Komisi::aturanCs('voucher')) ? ['type' => $r->type, 'value' => (int) $r->value] : null,   // nilai dari menu Komisi, cakupan Voucher
             'branches' => $branches,
             'layanan' => array_map(fn ($b) => ['id' => $b->id, 'kategori' => ($svc[$b->id] ?? collect())->groupBy('kategori')
                 ->map(fn ($rows, $k) => ['name' => $k, 'services' => $rows->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'variants' => ($varian[$s->id] ?? collect())->values()])->values()])->values()], $branches),
@@ -96,8 +99,8 @@ class VoucherController extends Controller
     {
         $d = $this->validated($request);
         DB::transaction(function () use ($d) {
-            DB::insert('INSERT INTO voucher_templates (name, type, value, max_discount, min_transaction, sell_price, cs_commission_type, cs_commission_value, validity_mode, validity_days, valid_until, all_branches, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
-                [$d['name'], $d['type'], $d['value'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission_type'], $d['cs_commission_value'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active']]);
+            DB::insert('INSERT INTO voucher_templates (name, description, normal_price, quota, sale_start_date, sale_end_date, type, value, max_discount, min_transaction, sell_price, cs_commission, validity_mode, validity_days, valid_until, all_branches, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
+                [$d['name'], $d['description'], $d['normal_price'], $d['quota'], $d['sale_start_date'], $d['sale_end_date'], $d['type'], $d['value'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active']]);
             $this->simpanRelasi((int) DB::getPdo()->lastInsertId(), $d);
         });
 
@@ -109,8 +112,8 @@ class VoucherController extends Controller
         abort_unless(DB::table('voucher_templates')->where('id', $id)->exists(), 404);
         $d = $this->validated($request, $id);
         DB::transaction(function () use ($d, $id) {
-            DB::update('UPDATE voucher_templates SET name=?, type=?, value=?, max_discount=?, min_transaction=?, sell_price=?, cs_commission_type=?, cs_commission_value=?, validity_mode=?, validity_days=?, valid_until=?, all_branches=?, is_active=?, updated_at=NOW() WHERE id=?',
-                [$d['name'], $d['type'], $d['value'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission_type'], $d['cs_commission_value'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active'], $id]);
+            DB::update('UPDATE voucher_templates SET name=?, description=?, normal_price=?, quota=?, sale_start_date=?, sale_end_date=?, type=?, value=?, max_discount=?, min_transaction=?, sell_price=?, cs_commission=?, validity_mode=?, validity_days=?, valid_until=?, all_branches=?, is_active=?, updated_at=NOW() WHERE id=?',
+                [$d['name'], $d['description'], $d['normal_price'], $d['quota'], $d['sale_start_date'], $d['sale_end_date'], $d['type'], $d['value'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active'], $id]);
             $this->simpanRelasi($id, $d);
         });
 
@@ -152,9 +155,13 @@ class VoucherController extends Controller
             'max_discount' => 'nullable|integer|min:1|max:1000000000',
             'min_transaction' => 'nullable|integer|min:1|max:1000000000',
             'sell_price' => 'nullable|integer|min:1|max:1000000000',
-            // centang "Beri komisi CS": jenis + nilai untuk CS bertugas yang menjual; kosong = tanpa komisi
-            'cs_commission_type' => 'nullable|in:percent,fixed',
-            'cs_commission_value' => ['nullable', 'required_with:cs_commission_type', 'integer', 'min:1', $request->input('cs_commission_type') === 'percent' ? 'max:100' : 'max:1000000000'],
+            'description' => 'nullable|string|max:1000',
+            // penjualan (dipakai hanya bila ada harga jual): harga coret, kuota kode terjual di kasir, periode jual
+            'normal_price' => ['nullable', 'integer', 'max:1000000000', $request->filled('sell_price') ? 'gt:sell_price' : 'min:1'],
+            'quota' => 'nullable|integer|min:1|max:1000000',
+            'sale_start_date' => 'nullable|date',
+            'sale_end_date' => 'nullable|date|after_or_equal:sale_start_date',
+            'cs_commission' => 'boolean',   // centang "Beri komisi CS": nilai dari aturan cakupan Voucher di menu Komisi
             'validity_mode' => 'required|in:days,date',
             'validity_days' => 'required_if:validity_mode,days|nullable|integer|min:1|max:3650',
             'valid_until' => 'required_if:validity_mode,date|nullable|date',
@@ -200,12 +207,13 @@ class VoucherController extends Controller
         }
 
         return [
-            'name' => trim($d['name']), 'type' => $d['type'], 'value' => $free ? null : (int) $d['value'],
+            'name' => trim($d['name']), 'description' => trim($d['description'] ?? '') ?: null, 'type' => $d['type'],
+            'normal_price' => ($d['sell_price'] ?? null) ? ($d['normal_price'] ?? null) : null, 'quota' => ($d['sell_price'] ?? null) ? ($d['quota'] ?? null) : null,
+            'sale_start_date' => ($d['sell_price'] ?? null) ? ($d['sale_start_date'] ?? null) : null, 'sale_end_date' => ($d['sell_price'] ?? null) ? ($d['sale_end_date'] ?? null) : null, 'value' => $free ? null : (int) $d['value'],
             'max_discount' => $d['type'] === 'percent' ? ($d['max_discount'] ?? null) : null,
             'min_transaction' => $d['min_transaction'] ?? null, 'sell_price' => $d['sell_price'] ?? null,
             // voucher yang tidak dijual tidak punya komisi penjualan
-            'cs_commission_type' => ($d['sell_price'] ?? null) ? ($d['cs_commission_type'] ?? null) : null,
-            'cs_commission_value' => ($d['sell_price'] ?? null) && ($d['cs_commission_type'] ?? null) ? (int) $d['cs_commission_value'] : null,
+            'cs_commission' => (int) (($d['sell_price'] ?? null) && ($d['cs_commission'] ?? false)),
             'validity_mode' => $d['validity_mode'], 'validity_days' => $d['validity_mode'] === 'days' ? (int) $d['validity_days'] : null,
             'valid_until' => $d['validity_mode'] === 'date' ? $d['valid_until'] : null,
             'all_branches' => (int) ($d['branch_scope'] === 'all'), 'branch_ids' => $d['branch_scope'] === 'some' ? array_values(array_unique($d['branch_ids'])) : [],
@@ -313,7 +321,7 @@ class VoucherController extends Controller
             'id' => (int) $c->id, 'code' => $c->code, 'name' => $c->name, 'state' => $state, 'nilai' => $nilai,
             'sekali' => $t['type'] === 'nominal' ? 'sekali pakai, sisa nilai hangus' : 'sekali pakai',
             'layanan' => Voucher::layananTeks($t['services']), 'cabang' => ucfirst(Voucher::cabangTeks($t)),
-            'min' => $t['min_transaction'] ? (int) $t['min_transaction'] : null,
+            'min' => $t['min_transaction'] ? (int) $t['min_transaction'] : null, 'syarat' => $t['description'] ?? null,
             'asal' => $c->source === 'sold' ? ['jenis' => 'Dijual', 'invoice' => $c->sale_invoice, 'sale_id' => $c->sale_id] : ['jenis' => 'Gratis', 'oleh' => $c->issuer, 'alasan' => $c->reason],
             'terbit' => Voucher::tgl($c->issued_at, true), 'issuer' => $c->issuer, 'berlaku' => Voucher::tgl($c->expires_on),
             'pembeli' => $c->source === 'sold' ? ['name' => $c->cust_name, 'phone' => $c->cust_phone] : ['name' => $c->recipient_name, 'phone' => $c->recipient_phone],

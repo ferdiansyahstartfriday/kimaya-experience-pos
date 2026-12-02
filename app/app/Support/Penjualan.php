@@ -384,11 +384,15 @@ class Penjualan
             }
             $l = [...$l, 'name' => 'Magic Card', 'price' => (int) Setting::get('membership')['price'], 'qty' => 1];   // komisi penjual = CS bertugas
         } elseif ($it['type'] === 'voucher') {
-            // dijual hanya di cabang tempat voucher berlaku, selama template aktif dan masa berlakunya belum lewat
-            $v = DB::selectOne("SELECT id, name, sell_price FROM voucher_templates WHERE id = ? AND is_active = 1 AND sell_price IS NOT NULL AND (validity_mode = 'days' OR valid_until >= ?)
-                AND (all_branches = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches b WHERE b.template_id = voucher_templates.id AND b.branch_id = ?))", [$it['voucher_id'] ?? 0, Voucher::hariIni(), $cabang]);
+            // dijual hanya di cabang tempat voucher berlaku, selama template aktif, masa berlaku & periode jual belum lewat, dan kuota masih ada.
+            // FOR UPDATE: dua kasir yang menjual sisa kuota terakhir bersamaan tidak bisa sama-sama lolos.
+            $h = Voucher::hariIni();
+            $v = DB::selectOne('SELECT id, name, sell_price, quota, '.Voucher::TERJUAL.' AS terjual FROM voucher_templates WHERE id = ? AND '.Voucher::SYARAT_JUAL.' FOR UPDATE', [$it['voucher_id'] ?? 0, $h, $h, $h, $cabang]);
             if (! $v) {
-                throw ValidationException::withMessages(["items.$i.voucher_id" => 'Voucher ini tidak bisa dijual di cabang ini.']);
+                throw ValidationException::withMessages(["items.$i.voucher_id" => 'Voucher ini tidak bisa dijual di cabang ini (nonaktif atau di luar periode jual).']);
+            }
+            if ($v->quota !== null && $v->terjual + $qty > $v->quota) {
+                throw ValidationException::withMessages(["items.$i.qty" => "Kuota {$v->name} tinggal ".max(0, $v->quota - $v->terjual).'.']);
             }
             $l = [...$l, 'item_id' => (int) $v->id, 'name' => $v->name, 'price' => (int) $v->sell_price];
         } else {

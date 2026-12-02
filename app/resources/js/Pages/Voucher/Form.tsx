@@ -1,213 +1,287 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { InputRp, Btn, CariLokal, cocok, Field, inputCls, Toggle } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp, tglLokal } from '@/lib/format';
 import { nilaiTeks, TIPE, type Tipe } from './shared';
 
+// Susunan ala form voucher Kimaya Reserve: bagian bernomor dari atas ke bawah, ringkasan kalimat biasa di kanan (menempel saat scroll).
 type Varian = { id: number; name: string; duration_min: number };
 type Props = {
     template: {
-        id: number; name: string; type: Tipe; value: number | null; max_discount: number | null; min_transaction: number | null; sell_price: number | null;
-        cs_commission_type: 'percent' | 'fixed' | null; cs_commission_value: number | null;
+        id: number; name: string; description: string | null; type: Tipe; value: number | null; max_discount: number | null; min_transaction: number | null;
+        sell_price: number | null; normal_price: number | null; quota: number | null; sale_start_date: string | null; sale_end_date: string | null;
+        cs_commission: boolean;
         validity_mode: 'days' | 'date'; validity_days: number | null; valid_until: string | null; is_active: boolean;
         branch_ids: number[] | null; services: { service_id: number; variant_ids: number[] | null }[] | null;
     } | null;
     branches: { id: number; name: string }[];
+    komisiVoucher: { type: 'percent' | 'fixed'; value: number } | null;   // aturan cakupan Voucher di menu Komisi
     // layanan milik cabang: per cabang -> kategori -> layanan
     layanan: { id: number; kategori: { name: string; services: { id: number; name: string; variants: Varian[] }[] }[] }[];
 };
 
 const Rupiah = InputRp;   // komponen bersama di Components/ui
+const pendek = (nama: string) => nama.replace('Kimaya Experience ', '');
+const str = (v: number | string | null | undefined) => (v === null || v === undefined ? '' : String(v));
 
-const radio = (on: boolean, disabled = false) => `flex items-center gap-2 text-[14px] ${on ? 'font-semibold' : 'text-[#5F5F5F]'} ${disabled ? 'opacity-40' : ''}`;
-const dot = (on: boolean) => <span className={`grid size-5 place-items-center rounded-full border-2 ${on ? 'border-pri' : 'border-[#DADADA]'}`}>{on && <span className="size-2.5 rounded-full bg-pri" />}</span>;
+// Pilihan berdampingan (pengganti dropdown untuk 2-3 opsi)
+function Seg<T extends string>({ options, value, onChange }: { options: readonly (readonly [T, string])[]; value: T; onChange: (v: T) => void }) {
+    return (
+        <div className="flex rounded-xl bg-[#F4F4F4] p-1">
+            {options.map(([k, l]) => <button type="button" key={k} onClick={() => onChange(k)} className={`h-9 flex-1 whitespace-nowrap rounded-lg px-3 text-[13px] ${value === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
+        </div>
+    );
+}
 
-export default function Form({ template: t, branches, layanan }: Props) {
+function Bagian({ n, title, hint, children }: { n: number; title: string; hint: string; children: ReactNode }) {
+    return (
+        <section className="rounded-3xl bg-white p-6">
+            <div className="flex gap-3">
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-pri text-[13px] font-bold text-white">{n}</span>
+                <div><h2 className="text-[17px] font-semibold">{title}</h2><p className="text-[13px] text-[#8C8C8C]">{hint}</p></div>
+            </div>
+            <div className="mt-5 space-y-4">{children}</div>
+        </section>
+    );
+}
+
+// Judul isian untuk kontrol berupa tombol (Field = <label>, tidak cocok untuk tombol)
+const Judul = ({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) => (
+    <div><div className="text-[13px] font-medium">{label}</div><div className="mt-1">{children}</div>{hint && <p className="mt-1 text-[12px] text-[#8C8C8C]">{hint}</p>}</div>
+);
+
+export default function Form({ template: t, branches, layanan, komisiVoucher: kv }: Props) {
     const [q, setQ] = useState('');
+    const [pilihBuka, setPilihBuka] = useState(false);
     const semua = layanan.flatMap((b) => b.kategori.flatMap((k) => k.services.map((sv) => ({ ...sv, branch_id: b.id }))));
     const semuaVarian = (id: number) => semua.find((sv) => sv.id === id)?.variants.map((v) => v.id) ?? [];
     const awalLayanan: Record<number, number[]> = {};
     for (const s of t?.services ?? []) awalLayanan[s.service_id] = s.variant_ids ?? semuaVarian(s.service_id);
 
     const { data, setData, post, put, transform, processing, errors } = useForm({
-        name: t?.name ?? '', type: (t?.type ?? 'nominal') as Tipe, value: String(t?.value ?? ''), max_discount: String(t?.max_discount ?? ''), min_transaction: String(t?.min_transaction ?? ''), sell_price: String(t?.sell_price ?? ''),
+        name: t?.name ?? '', description: t?.description ?? '', type: (t?.type ?? 'nominal') as Tipe, value: str(t?.value), max_discount: str(t?.max_discount), min_transaction: str(t?.min_transaction),
+        sell_price: str(t?.sell_price), normal_price: str(t?.normal_price), quota: str(t?.quota), sale_start_date: t?.sale_start_date ?? '', sale_end_date: t?.sale_end_date ?? '',
         validity_mode: t?.validity_mode ?? 'days', validity_days: String(t?.validity_days ?? 90), valid_until: t?.valid_until ?? '',
-        branch_scope: t && t.branch_ids ? 'some' : 'all', branch_ids: t?.branch_ids ?? ([] as number[]),
-        service_scope: t && t.services ? 'some' : 'all', selected: awalLayanan, is_active: t?.is_active ?? true,
-        cs_on: !!t?.cs_commission_type, cs_type: (t?.cs_commission_type ?? 'fixed') as 'percent' | 'fixed', cs_value: String(t?.cs_commission_value ?? ''),
+        branch_ids: t?.branch_ids ?? ([] as number[]),   // kosong = semua cabang
+        selected: awalLayanan, is_active: t?.is_active ?? true,   // tanpa layanan terpilih = semua layanan
+        cs_commission: t?.cs_commission ?? false,
     });
     const err = (k: string) => (errors as Record<string, string>)[k];
     const free = data.type === 'free_treatment';
+    const dijual = data.sell_price !== '';
     const ke = (v: string) => (v === '' ? null : Number(v));
 
     // hanya cabang tempat voucher berlaku yang daftar layanannya ditampilkan dan dikirim
-    const berlakuDi = (d: typeof data) => (d.branch_scope === 'all' ? branches.map((b) => b.id) : d.branch_ids);
+    const berlakuDi = (d: typeof data) => (d.branch_ids.length ? d.branch_ids : branches.map((b) => b.id));
     const milik = (id: number) => semua.find((sv) => sv.id === id)?.branch_id ?? 0;
+    const adaPilihan = (d: typeof data) => Object.values(d.selected).some((v) => v.length);
 
     transform((d) => ({
-        name: d.name, type: d.type, value: free ? null : ke(d.value), max_discount: d.type === 'percent' ? ke(d.max_discount) : null, min_transaction: ke(d.min_transaction), sell_price: ke(d.sell_price),
-        cs_commission_type: d.cs_on ? d.cs_type : null, cs_commission_value: d.cs_on ? ke(d.cs_value) : null,
+        name: d.name, description: d.description, type: d.type, value: free ? null : ke(d.value), max_discount: d.type === 'percent' ? ke(d.max_discount) : null, min_transaction: ke(d.min_transaction),
+        sell_price: ke(d.sell_price), normal_price: dijual ? ke(d.normal_price) : null, quota: dijual ? ke(d.quota) : null,
+        sale_start_date: dijual ? d.sale_start_date || null : null, sale_end_date: dijual ? d.sale_end_date || null : null,
+        cs_commission: dijual && d.cs_commission,
         validity_mode: d.validity_mode, validity_days: d.validity_mode === 'days' ? ke(d.validity_days) : null, valid_until: d.validity_mode === 'date' ? d.valid_until || null : null,
-        branch_scope: d.branch_scope, branch_ids: d.branch_scope === 'some' ? d.branch_ids : [],
-        service_scope: free ? 'some' : d.service_scope, services: Object.entries(d.selected).filter(([id, v]) => v.length && berlakuDi(d).includes(milik(Number(id)))).map(([id, variants]) => ({ service_id: Number(id), variants })), is_active: d.is_active,
+        branch_scope: d.branch_ids.length ? 'some' : 'all', branch_ids: d.branch_ids,
+        // ada centang (walau di cabang yang kini tidak berlaku) tetap "pilih layanan": server menolak bila kosong, tidak diam-diam jadi semua layanan
+        service_scope: free || adaPilihan(d) ? 'some' : 'all',
+        services: Object.entries(d.selected).filter(([id, v]) => v.length && berlakuDi(d).includes(milik(Number(id)))).map(([id, variants]) => ({ service_id: Number(id), variants })), is_active: d.is_active,
     }));
 
     const setLayanan = (id: number, ids: number[]) => setData('selected', { ...data.selected, [id]: ids });
-    const semuaLayanan = !free && data.service_scope === 'all';
     const ids = (id: number) => data.selected[id] ?? [];
+    const toggleCabang = (id: number) => setData('branch_ids', data.branch_ids.includes(id) ? data.branch_ids.filter((x) => x !== id) : [...data.branch_ids, id]);
 
-    // pratinjau di kotak biru
+    // chip treatment terpilih, dikelompokkan per nama layanan (satu layanan bisa ada di beberapa cabang)
     const cabangBerlaku = branches.filter((b) => berlakuDi(data).includes(b.id));
-    const layananDipilih = [...new Set(semua.filter((sv) => ids(sv.id).length && berlakuDi(data).includes(sv.branch_id)).map((sv) => sv.name))];
-    const cabangDipilih = data.branch_scope === 'all' ? 'Semua cabang' : branches.filter((b) => data.branch_ids.includes(b.id)).map((b) => b.name.replace('Kimaya Experience ', '')).join(', ') || '-';
-    const potongan = data.type === 'free_treatment' ? 'Gratis treatment' : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
+    const terpilih = semua.filter((sv) => ids(sv.id).length && berlakuDi(data).includes(sv.branch_id));
+    const chip = [...new Set(terpilih.map((sv) => sv.name))].map((nama) => {
+        const rows = terpilih.filter((sv) => sv.name === nama);
+        const durasi = rows.length === 1 && ids(rows[0].id).length < rows[0].variants.length ? rows[0].variants.filter((v) => ids(rows[0].id).includes(v.id)).map((v) => v.duration_min).join(', ') + ' menit' : 'semua durasi';
+        return { nama, rows, ket: cabangBerlaku.length > 1 ? `${rows.length} cabang` : durasi };
+    });
+    const hapusChip = (rows: typeof terpilih) => setData('selected', { ...data.selected, ...Object.fromEntries(rows.map((r) => [r.id, []])) });
+
+    // ---------- ringkasan
+    const jual = Number(data.sell_price) || 0;
+    const coret = Number(data.normal_price) || 0;
+    const hemat = jual && coret > jual ? Math.round((1 - jual / coret) * 100) : 0;
+    const potongan = free ? 'Gratis 1 treatment' : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
+    const untuk = !free && !terpilih.length ? 'Semua layanan' : chip.map((c) => c.nama).join(', ') || 'Pilih layanan';
+    const cabangTeks = data.branch_ids.length ? branches.filter((b) => data.branch_ids.includes(b.id)).map((b) => pendek(b.name)).join(', ') : 'Semua cabang';
     const berlaku = data.validity_mode === 'days' ? `${data.validity_days || 0} hari sejak terbit` : data.valid_until ? `s/d ${tglLokal(data.valid_until, true)}` : '-';
+    const periode = data.sale_start_date || data.sale_end_date
+        ? `${data.sale_start_date ? tglLokal(data.sale_start_date, true) : 'Sekarang'} - ${data.sale_end_date ? tglLokal(data.sale_end_date, true) : 'tanpa batas'}` : 'Selama aktif';
+    const kvTeks = kv ? (kv.type === 'percent' ? `${kv.value}% dari harga jual` : rp(kv.value)) : '';
+    const baris: [string, string][] = [
+        ['Cara dapat', dijual ? 'Dibeli di kasir' : 'Diterbitkan gratis oleh Admin'],
+        ...(dijual ? [['Periode jual', periode] as [string, string]] : []),
+        ['Customer dapat', potongan],
+        ...(data.min_transaction ? [['Min. transaksi', rp(Number(data.min_transaction))] as [string, string]] : []),
+        ['Untuk', untuk],
+        ['Berlaku', berlaku],
+        ['Cabang', cabangTeks],
+        ...(dijual ? [['Kuota', data.quota ? `${num(Number(data.quota))} voucher` : 'Tanpa batas'] as [string, string]] : []),
+        ...(dijual ? [['Komisi CS', data.cs_commission && kv ? kvTeks : 'Tidak ada'] as [string, string]] : []),
+        ['Status', data.is_active ? 'Aktif' : 'Nonaktif'],
+    ];
 
     const simpan = (e: React.FormEvent) => { e.preventDefault(); t ? put(`/voucher/template/${t.id}`) : post('/voucher/template'); };
+    let n = 0;
 
     return (
-        <AppLayout title={t ? 'Edit template voucher' : 'Template voucher baru'} subtitle="Perubahan hanya berlaku untuk kode yang diterbitkan setelah disimpan" back={{ href: '/voucher/template', label: 'Voucher' }}>
+        <AppLayout title={t ? 'Edit template voucher' : 'Template voucher baru'} subtitle={t ? 'Perubahan hanya berlaku untuk kode yang diterbitkan setelah disimpan' : 'Isi dari atas ke bawah. Ringkasan di kanan menjelaskan hasilnya.'} back={{ href: '/voucher/template', label: 'Voucher' }}>
             <Head title="Template voucher" />
-            <form onSubmit={simpan} className="grid grid-cols-1 lg:grid-cols-3 items-start gap-5">
-                {/* ---------- informasi */}
-                <section className="rounded-3xl bg-white p-6">
-                    <h2 className="text-[17px] font-semibold">Informasi voucher</h2>
-                    <div className="mt-4 space-y-4">
-                        <Field label="Nama voucher" error={err('name')}><input value={data.name} onChange={(e) => setData('name', e.target.value)} className={inputCls} /></Field>
-                        <div>
-                            <div className="text-[13px] font-medium">Tipe</div>
-                            <div className="mt-1 flex rounded-xl bg-[#F4F4F4] p-1">
-                                {(Object.keys(TIPE) as Tipe[]).map((k) => <button type="button" key={k} onClick={() => setData('type', k)} className={`h-9 flex-1 rounded-lg text-[13px] ${data.type === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{TIPE[k][0]}</button>)}
-                            </div>
-                        </div>
-                        {!free && (
-                            <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={simpan} className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+                <div className="space-y-5">
+                    <Bagian n={++n} title="Voucher" hint="Nama dan syarat yang dilihat customer di struk.">
+                        <Field label="Nama voucher" error={err('name')}><input value={data.name} onChange={(e) => setData('name', e.target.value)} className={inputCls} placeholder="Contoh: Voucher Relax 250rb" /></Field>
+                        <Field label="Deskripsi / syarat (opsional)" error={err('description')} hint="Tampil di struk dan halaman Cek voucher.">
+                            <textarea rows={2} maxLength={1000} value={data.description} onChange={(e) => setData('description', e.target.value)} className={`${inputCls} h-auto py-3`} placeholder="Syarat atau keterangan singkat" />
+                        </Field>
+                        <Judul label="Status">
+                            <div className="flex items-center gap-3 pt-1"><Toggle on={data.is_active} onChange={(v) => setData('is_active', v)} /><span className="text-[14px]">{data.is_active ? 'Aktif, bisa dijual dan diterbitkan' : 'Nonaktif'}</span></div>
+                        </Judul>
+                    </Bagian>
+
+                    <Bagian n={++n} title="Isi voucher" hint="Apa yang didapat customer saat voucher dipakai.">
+                        <Judul label="Tipe"><Seg options={(Object.keys(TIPE) as Tipe[]).map((k) => [k, TIPE[k][0]] as const)} value={data.type} onChange={(v) => setData('type', v)} /></Judul>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            {!free && (
                                 <Field label="Nilai potongan" error={err('value')}>
                                     {data.type === 'percent'
                                         ? <div className="relative"><input inputMode="numeric" className={`${inputCls} pr-10`} value={data.value} onChange={(e) => setData('value', e.target.value.replace(/\D/g, ''))} /><span className="absolute right-4 top-3 text-[#8C8C8C]">%</span></div>
                                         : <Rupiah value={data.value} onChange={(v) => setData('value', v)} />}
                                 </Field>
-                                {data.type === 'percent' && <Field label="Maks potongan" error={err('max_discount')} hint="Kosongkan bila tanpa batas"><Rupiah value={data.max_discount} onChange={(v) => setData('max_discount', v)} /></Field>}
-                            </div>
-                        )}
-                        <Field label="Minimal transaksi" error={err('min_transaction')} hint="Kosongkan bila tanpa minimal"><Rupiah value={data.min_transaction} onChange={(v) => setData('min_transaction', v)} /></Field>
-                        <Field label="Harga jual" error={err('sell_price')} hint="Kosongkan bila hanya diterbitkan gratis oleh Admin"><Rupiah value={data.sell_price} onChange={(v) => setData('sell_price', v)} /></Field>
-                        {data.sell_price !== '' && (
-                            <div>
-                                <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.cs_on} onChange={(e) => setData('cs_on', e.target.checked)} />Beri komisi CS untuk voucher ini</label>
-                                {data.cs_on && (
-                                <div className="ml-8 mt-2 flex flex-wrap items-center gap-3">
-                                    <div className="flex rounded-xl bg-[#F4F4F4] p-1">
-                                        {([['percent', 'Persen'], ['fixed', 'Nominal']] as const).map(([k, l]) => <button type="button" key={k} onClick={() => setData('cs_type', k)} className={`h-9 rounded-lg px-3 text-[13px] ${data.cs_type === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
-                                    </div>
-                                    {data.cs_type === 'percent' && <div className="relative w-32"><input inputMode="numeric" className={`${inputCls} pr-10`} value={data.cs_value} onChange={(e) => setData('cs_value', e.target.value.replace(/\D/g, ''))} /><span className="absolute right-4 top-3 text-[13px] text-[#8C8C8C]">%</span></div>}
-                                    {data.cs_type === 'fixed' && <div className="w-44"><Rupiah value={data.cs_value} onChange={(v) => setData('cs_value', v)} /></div>}
-                                </div>
-                                )}
-                                {(err('cs_commission_value') || err('cs_commission_type')) && <p className="ml-8 mt-1 text-[12px] text-[#E5483B]">{err('cs_commission_value') || err('cs_commission_type')}</p>}
-                                <p className="ml-8 mt-1 text-[12px] text-[#8C8C8C]">{data.cs_on ? `Per voucher terjual${data.cs_type === 'percent' ? ', dari harga jual' : ''}, untuk CS bertugas yang dipilih di kasir.` : 'Tidak dicentang = voucher ini tanpa komisi CS.'}</p>
-                            </div>
-                        )}
-                        <div>
-                            <div className="text-[13px] font-medium">Masa berlaku</div>
-                            <div className="mt-1 flex rounded-xl bg-[#F4F4F4] p-1">
-                                {([['days', 'Jumlah hari'], ['date', 'Sampai tanggal']] as const).map(([k, l]) => <button type="button" key={k} onClick={() => setData('validity_mode', k)} className={`h-9 flex-1 rounded-lg text-[13px] ${data.validity_mode === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
-                            </div>
-                            <div className="mt-3">
-                                {data.validity_mode === 'days'
-                                    ? <Field label="Berlaku selama" error={err('validity_days')} hint="dihitung sejak kode diterbitkan"><div className="relative"><input inputMode="numeric" className={`${inputCls} pr-14`} value={data.validity_days} onChange={(e) => setData('validity_days', e.target.value.replace(/\D/g, ''))} /><span className="absolute right-4 top-3 text-[13px] text-[#8C8C8C]">hari</span></div></Field>
-                                    : <Field label="Berlaku sampai" error={err('valid_until')}><input type="date" className={inputCls} value={data.valid_until} onChange={(e) => setData('valid_until', e.target.value)} /></Field>}
-                            </div>
+                            )}
+                            {data.type === 'percent' && <Field label="Maks potongan" error={err('max_discount')} hint="Kosong = tanpa batas"><Rupiah value={data.max_discount} onChange={(v) => setData('max_discount', v)} /></Field>}
+                            <Field label="Minimal transaksi" error={err('min_transaction')} hint="Kosong = tanpa minimal"><Rupiah value={data.min_transaction} onChange={(v) => setData('min_transaction', v)} /></Field>
                         </div>
-                        <div>
-                            <div className="text-[13px] font-medium">Status</div>
-                            <div className="mt-2 flex items-center gap-3"><Toggle on={data.is_active} onChange={(v) => setData('is_active', v)} /><span className="text-[14px]">{data.is_active ? 'Aktif, bisa dijual dan diterbitkan' : 'Nonaktif'}</span></div>
-                        </div>
-                    </div>
-                </section>
 
-                {/* ---------- treatment dan varian */}
-                <section className="rounded-3xl bg-white p-6">
-                    <h2 className="text-[17px] font-semibold">Treatment &amp; varian berlaku</h2>
-                    <div className="mt-3 flex gap-6">
-                        <button type="button" disabled={free} onClick={() => setData('service_scope', 'all')} className={radio(semuaLayanan, free)}>{dot(semuaLayanan)}Semua layanan</button>
-                        <button type="button" onClick={() => setData('service_scope', 'some')} className={radio(!semuaLayanan)}>{dot(!semuaLayanan)}Pilih layanan</button>
-                    </div>
-                    {err('services') && <p className="mt-2 text-[12px] text-[#E5483B]">{err('services')}</p>}
-                    {free && <p className="mt-2 text-[12px] text-[#8C8C8C]">Voucher gratis treatment wajib memilih layanan dan varian yang berlaku.</p>}
-                    {!semuaLayanan && (
-                        <CariLokal value={q} onChange={setQ} className="mt-4" />
-                    )}
-                    {!semuaLayanan && (
-                        <div className="mt-3 max-h-[560px] space-y-3 overflow-y-auto">
-                            {cabangBerlaku.length === 0 && <p className="text-[13px] text-[#8C8C8C]">Pilih cabang berlaku dulu, lalu centang layanannya.</p>}
-                            {cabangBerlaku.map((b) => {
-                                const kategori = (layanan.find((x) => x.id === b.id)?.kategori ?? []).map((k) => ({ ...k, services: k.services.filter((s) => cocok(s.name, q)) })).filter((k) => k.services.length);
-                                const n = semua.filter((sv) => sv.branch_id === b.id && ids(sv.id).length).length;
-                                if (q.trim() && !kategori.length) return null;   // saat mencari, cabang tanpa hasil disembunyikan
-                                return (
-                                    <details key={b.id} open={cabangBerlaku.length === 1 || n > 0 || q.trim() !== ''} className="rounded-2xl border border-[#EEE] p-4">
-                                        <summary className="cursor-pointer text-[15px] font-semibold">{b.name.replace('Kimaya Experience ', '')} <span className="ml-1 text-[13px] font-normal text-[#8C8C8C]">{n} layanan dipilih</span></summary>
-                                        {kategori.length === 0 && <p className="mt-2 text-[13px] text-[#8C8C8C]">Cabang ini belum punya layanan.</p>}
-                                        {kategori.map((k) => (
-                                            <div key={k.name} className="mt-3 rounded-2xl bg-[#F8F8F8] p-4">
-                                                <div className="text-[14px] font-semibold">{k.name}</div>
-                                                {k.services.map((s) => {
-                                                    const on = ids(s.id).length > 0;
-                                                    return (
-                                                        <div key={s.id} className="mt-2">
-                                                            <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={on} onChange={() => setLayanan(s.id, on ? [] : s.variants.map((v) => v.id))} />{s.name}</label>
-                                                            <div className="ml-8 mt-1 flex flex-wrap gap-x-5 gap-y-1">
-                                                                {s.variants.map((v) => (
-                                                                    <label key={v.id} className="flex items-center gap-2 text-[13px] text-[#5F5F5F]"><input type="checkbox" className="size-4 accent-[#2563EB]" checked={ids(s.id).includes(v.id)} onChange={() => setLayanan(s.id, ids(s.id).includes(v.id) ? ids(s.id).filter((x) => x !== v.id) : [...ids(s.id), v.id])} />{v.duration_min} menit</label>
-                                                                ))}
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        ))}
-                                    </details>
-                                );
-                            })}
-                        </div>
-                    )}
-                    {!semuaLayanan && <p className="mt-3 text-[12px] text-[#8C8C8C]">Layanan dicentang tanpa memilih varian = semua varian layanan itu. Varian yang tidak dicentang tidak bisa dipakai (tidak ada upgrade durasi).</p>}
-                </section>
-
-                {/* ---------- cabang dan pratinjau */}
-                <div className="space-y-5">
-                    <section className="rounded-3xl bg-white p-6">
-                        <h2 className="text-[17px] font-semibold">Cabang berlaku</h2>
-                        <div className="mt-3 flex gap-6">
-                            <button type="button" onClick={() => setData('branch_scope', 'all')} className={radio(data.branch_scope === 'all')}>{dot(data.branch_scope === 'all')}Semua cabang</button>
-                            <button type="button" onClick={() => setData('branch_scope', 'some')} className={radio(data.branch_scope === 'some')}>{dot(data.branch_scope === 'some')}Pilih cabang</button>
-                        </div>
-                        {err('branch_ids') && <p className="mt-2 text-[12px] text-[#E5483B]">{err('branch_ids')}</p>}
-                        {data.branch_scope === 'some' && (
-                            <div className="mt-3 rounded-2xl bg-[#F8F8F8] p-3">
-                                {branches.map((b) => (
-                                    <label key={b.id} className="flex items-center gap-3 rounded-xl px-2 py-2 text-[14px]">
-                                        <input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.branch_ids.includes(b.id)} onChange={() => setData('branch_ids', data.branch_ids.includes(b.id) ? data.branch_ids.filter((x) => x !== b.id) : [...data.branch_ids, b.id])} />{b.name.replace('Kimaya Experience ', '')}
-                                    </label>
+                        <div>
+                            <div className="text-[13px] font-medium">Treatment</div>
+                            <div className="mt-1 flex flex-wrap gap-2">
+                                {chip.map((c) => (
+                                    <span key={c.nama} className="inline-flex items-center gap-2 rounded-xl bg-[#F4F4F4] px-3 py-2 text-[13px]">
+                                        <b className="font-semibold">{c.nama}</b><span className="text-[#8C8C8C]">{c.ket}</span>
+                                        <button type="button" onClick={() => hapusChip(c.rows)} className="text-[#8C8C8C] hover:text-[#E5483B]" aria-label={`Hapus ${c.nama}`}>x</button>
+                                    </span>
                                 ))}
+                                <button type="button" onClick={() => setPilihBuka(!pilihBuka)} className="h-9 rounded-xl border border-[#DADADA] px-3 text-[13px] font-medium hover:border-pri hover:text-pri">{pilihBuka ? 'Tutup daftar' : '+ Pilih treatment'}</button>
+                            </div>
+                            {err('services') && <p className="mt-2 text-[12px] text-[#E5483B]">{err('services')}</p>}
+                            {pilihBuka && (
+                                <div className="mt-3 rounded-2xl border border-[#EEE] p-4">
+                                    <CariLokal value={q} onChange={setQ} />
+                                    <div className="mt-3 max-h-[480px] space-y-3 overflow-y-auto">
+                                        {cabangBerlaku.map((b) => {
+                                            const kategori = (layanan.find((x) => x.id === b.id)?.kategori ?? []).map((k) => ({ ...k, services: k.services.filter((s) => cocok(s.name, q)) })).filter((k) => k.services.length);
+                                            const jml = semua.filter((sv) => sv.branch_id === b.id && ids(sv.id).length).length;
+                                            if (q.trim() && !kategori.length) return null;   // saat mencari, cabang tanpa hasil disembunyikan
+                                            return (
+                                                <details key={b.id} open={cabangBerlaku.length === 1 || jml > 0 || q.trim() !== ''} className="rounded-2xl bg-[#F8F8F8] p-4">
+                                                    <summary className="cursor-pointer text-[15px] font-semibold">{pendek(b.name)} <span className="ml-1 text-[13px] font-normal text-[#8C8C8C]">{jml} layanan dipilih</span></summary>
+                                                    {kategori.length === 0 && <p className="mt-2 text-[13px] text-[#8C8C8C]">Cabang ini belum punya layanan.</p>}
+                                                    {kategori.map((k) => (
+                                                        <div key={k.name} className="mt-3">
+                                                            <div className="text-[12px] font-semibold uppercase tracking-wide text-[#8C8C8C]">{k.name}</div>
+                                                            {k.services.map((s) => {
+                                                                const on = ids(s.id).length > 0;
+                                                                return (
+                                                                    <div key={s.id} className="mt-2">
+                                                                        <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={on} onChange={() => setLayanan(s.id, on ? [] : s.variants.map((v) => v.id))} />{s.name}</label>
+                                                                        {on && s.variants.length > 1 && (
+                                                                            <div className="ml-8 mt-1 flex flex-wrap gap-x-5 gap-y-1">
+                                                                                {s.variants.map((v) => (
+                                                                                    <label key={v.id} className="flex items-center gap-2 text-[13px] text-[#5F5F5F]"><input type="checkbox" className="size-4 accent-[#2563EB]" checked={ids(s.id).includes(v.id)} onChange={() => setLayanan(s.id, ids(s.id).includes(v.id) ? ids(s.id).filter((x) => x !== v.id) : [...ids(s.id), v.id])} />{v.duration_min} menit</label>
+                                                                                ))}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    ))}
+                                                </details>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                            <p className="mt-2 text-[12px] text-[#8C8C8C]">
+                                {free ? 'Voucher gratis treatment wajib memilih layanan yang berlaku.' : 'Kosong = berlaku untuk semua layanan.'} Varian yang tidak dicentang tidak bisa dipakai (tidak ada upgrade durasi).
+                            </p>
+                        </div>
+                    </Bagian>
+
+                    <Bagian n={++n} title="Penjualan" hint="Harga, komisi CS, dan periode penjualan di kasir.">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <Field label="Harga jual" error={err('sell_price')} hint="Kosongkan bila hanya diterbitkan gratis oleh Admin"><Rupiah value={data.sell_price} onChange={(v) => setData('sell_price', v)} /></Field>
+                            {dijual && <Field label="Harga coret (normal)" error={err('normal_price')} hint={hemat ? `Tampil dicoret di kasir. Hemat ${hemat}%.` : 'Opsional, tampil dicoret di kasir.'}><Rupiah value={data.normal_price} onChange={(v) => setData('normal_price', v)} /></Field>}
+                        </div>
+                        {dijual && (
+                            <>
+                                <div>
+                                    <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.cs_commission} onChange={(e) => setData('cs_commission', e.target.checked)} />Beri komisi CS untuk voucher ini</label>
+                                    {err('cs_commission') && <p className="ml-8 mt-1 text-[12px] text-[#E5483B]">{err('cs_commission')}</p>}
+                                    <p className="ml-8 mt-1 text-[12px] text-[#8C8C8C]">
+                                        {kv ? `${kvTeks} per voucher terjual untuk CS bertugas, sesuai aturan komisi Voucher.` : 'Aturan komisi Voucher belum ada, centang belum menghasilkan komisi.'}{' '}
+                                        <Link href="/komisi/aturan" className="font-medium text-pri">Atur di menu Komisi</Link>
+                                    </p>
+                                </div>
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                    <Field label="Mulai dijual" error={err('sale_start_date')} hint="Kosong = mulai sekarang"><input type="date" className={inputCls} value={data.sale_start_date} onChange={(e) => setData('sale_start_date', e.target.value)} /></Field>
+                                    <Field label="Berhenti dijual" error={err('sale_end_date')} hint="Kosong = selama voucher aktif"><input type="date" className={inputCls} value={data.sale_end_date} onChange={(e) => setData('sale_end_date', e.target.value)} /></Field>
+                                    <Field label="Kuota" error={err('quota')} hint="Jumlah voucher yang bisa terjual di kasir. Kosong = tanpa batas"><input inputMode="numeric" className={inputCls} value={data.quota} onChange={(e) => setData('quota', e.target.value.replace(/\D/g, ''))} /></Field>
+                                </div>
+                            </>
+                        )}
+                    </Bagian>
+
+                    <Bagian n={++n} title="Masa pakai & cabang" hint="Kapan dan di cabang mana kode voucher bisa dipakai.">
+                        <Judul label="Masa berlaku"><Seg options={[['days', 'Jumlah hari'], ['date', 'Sampai tanggal']] as const} value={data.validity_mode} onChange={(v) => setData('validity_mode', v)} /></Judul>
+                        <div className="sm:w-1/2">
+                            {data.validity_mode === 'days'
+                                ? <Field label="Berlaku selama" error={err('validity_days')} hint="Dihitung sejak kode diterbitkan"><div className="relative"><input inputMode="numeric" className={`${inputCls} pr-14`} value={data.validity_days} onChange={(e) => setData('validity_days', e.target.value.replace(/\D/g, ''))} /><span className="absolute right-4 top-3 text-[13px] text-[#8C8C8C]">hari</span></div></Field>
+                                : <Field label="Berlaku sampai" error={err('valid_until')}><input type="date" className={inputCls} value={data.valid_until} onChange={(e) => setData('valid_until', e.target.value)} /></Field>}
+                        </div>
+                        <Judul label="Cabang berlaku" hint="Voucher hanya dijual dan dipakai di cabang tempat voucher berlaku.">
+                            <div className="flex flex-wrap gap-2">
+                                {[{ id: 0, name: 'Semua cabang' }, ...branches].map((b) => {
+                                    const on = b.id === 0 ? !data.branch_ids.length : data.branch_ids.includes(b.id);
+                                    return <button type="button" key={b.id} onClick={() => (b.id === 0 ? setData('branch_ids', []) : toggleCabang(b.id))} className={`h-9 rounded-full px-4 text-[13px] font-medium ${on ? 'bg-pri text-white' : 'border border-[#DADADA] bg-white text-[#5F5F5F] hover:border-pri'}`}>{pendek(b.name)}</button>;
+                                })}
+                            </div>
+                            {err('branch_ids') && <p className="mt-2 text-[12px] text-[#E5483B]">{err('branch_ids')}</p>}
+                        </Judul>
+                    </Bagian>
+                </div>
+
+                <aside className="lg:sticky lg:top-6">
+                    <div className="space-y-4 rounded-3xl bg-white p-6">
+                        <div className="text-[12px] font-semibold tracking-wide text-[#8C8C8C]">RINGKASAN</div>
+                        <div className="rounded-2xl bg-pri-tint p-4 text-[13px]">
+                            <div className="font-semibold text-pri">Pratinjau di struk</div>
+                            <div className="mt-1 text-[16px] font-semibold">{data.name || 'Nama voucher'}</div>
+                            <div className="mt-1 leading-5 text-[#5F5F5F]">{potongan} · {untuk} · {cabangTeks} · {berlaku}</div>
+                            {data.description.trim() && <div className="mt-1 whitespace-pre-line leading-5 text-[#5F5F5F]">{data.description.trim()}</div>}
+                        </div>
+                        {jual > 0 && (
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <b className="text-[22px]">{rp(jual)}</b>
+                                {coret > jual && <s className="text-[14px] text-[#ABABAB]">{rp(coret)}</s>}
+                                {hemat > 0 && <span className="rounded-full bg-[#E3F6EC] px-2 py-0.5 text-[12px] font-semibold text-[#2EAE74]">Hemat {hemat}%</span>}
                             </div>
                         )}
-                        <p className="mt-3 text-[12px] text-[#8C8C8C]">Voucher hanya dijual di cabang tempat voucher berlaku.</p>
-                    </section>
-
-                    <div className="rounded-3xl bg-pri-tint p-5 text-[13px]">
-                        <div className="font-semibold text-pri">Pratinjau di struk</div>
-                        <div className="mt-1 text-[17px] font-semibold">{data.name || 'Nama voucher'}</div>
-                        <div className="mt-1 leading-5 text-[#5F5F5F]">{potongan}{data.min_transaction ? ` · min. ${rp(Number(data.min_transaction))}` : ''} · {semuaLayanan ? 'Semua layanan' : layananDipilih.join(', ') || 'Pilih layanan'} · {cabangDipilih} · {berlaku}</div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
+                        <dl className="space-y-2.5 border-y border-[#EEE] py-4">
+                            {baris.map(([k, v]) => <div key={k} className="flex justify-between gap-4 text-[13px]"><dt className="shrink-0 text-[#8C8C8C]">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}
+                        </dl>
+                        <Btn disabled={processing} className="!h-12 w-full">{processing ? 'Menyimpan...' : t ? 'Simpan perubahan' : 'Simpan template'}</Btn>
                         <Link href="/voucher/template" className="grid h-12 place-items-center rounded-full border border-[#DADADA] bg-white text-[14px] font-semibold">Batal</Link>
-                        <Btn disabled={processing} className="!h-12">{t ? 'Simpan perubahan' : 'Simpan template'}</Btn>
+                        {Object.keys(errors).length > 0 && <p className="text-[12px] text-[#E5483B]">Ada isian yang belum benar, cek tanda merah di form.</p>}
                     </div>
-                </div>
+                </aside>
             </form>
         </AppLayout>
     );

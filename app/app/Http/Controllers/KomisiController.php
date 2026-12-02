@@ -146,7 +146,7 @@ class KomisiController extends Controller
     private function validated(Request $request, ?int $id = null): array
     {
         $in = $request->validate([
-            'scope' => 'required|in:service,product,membership',
+            'scope' => 'required|in:service,product,membership,voucher',
             'therapist_id' => 'nullable|integer|exists:therapists,id',
             'item_id' => 'nullable|integer',
             'type' => 'required|in:percent,fixed',
@@ -154,8 +154,8 @@ class KomisiController extends Controller
             'note' => 'nullable|string|max:255',
             'is_active' => 'boolean',
         ]);
-        // item_id = varian layanan atau produk. Magic Card: satu aturan untuk CS bertugas, tanpa terapis/item
-        $mc = $in['scope'] === 'membership';
+        // item_id = varian layanan atau produk. Voucher & Magic Card: satu aturan untuk CS bertugas, tanpa terapis/item
+        $mc = in_array($in['scope'], ['membership', 'voucher'], true);
         $item = $mc ? null : ($in['item_id'] ?? null);
         if ($item && ! DB::table($in['scope'] === 'service' ? 'service_variants' : 'products')->where('id', $item)->exists()) {
             throw ValidationException::withMessages(['item_id' => 'Item tidak ditemukan.']);

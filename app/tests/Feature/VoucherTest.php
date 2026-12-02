@@ -155,23 +155,22 @@ class VoucherTest extends TestCase
     {
         $this->actingAs($this->admin);
         $body = ['name' => 'Voucher 250', 'type' => 'nominal', 'value' => 250000, 'sell_price' => 250000, 'validity_mode' => 'days', 'validity_days' => 90, 'branch_scope' => 'all', 'service_scope' => 'all', 'is_active' => true];
-        $kolom = fn () => array_values((array) DB::table('voucher_templates')->select('cs_commission_type', 'cs_commission_value')->first());
+        $kolom = fn () => (int) DB::table('voucher_templates')->value('cs_commission');
 
-        // dicentang: Nominal Rp15.000 per voucher
-        $this->post('/voucher/template', [...$body, 'cs_commission_type' => 'fixed', 'cs_commission_value' => 15000])->assertRedirect()->assertSessionDoesntHaveErrors();
-        $this->assertSame(['fixed', 15000], [$kolom()[0], (int) $kolom()[1]]);
+        // dicentang
+        $this->post('/voucher/template', [...$body, 'cs_commission' => true])->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame(1, $kolom());
         $id = (int) DB::table('voucher_templates')->value('id');
-
-        // dicentang tanpa nilai / nilai 0 / persen > 100 ditolak
-        $this->put("/voucher/template/$id", [...$body, 'cs_commission_type' => 'fixed', 'cs_commission_value' => null])->assertSessionHasErrors('cs_commission_value');
-        $this->put("/voucher/template/$id", [...$body, 'cs_commission_type' => 'fixed', 'cs_commission_value' => 0])->assertSessionHasErrors('cs_commission_value');
-        $this->put("/voucher/template/$id", [...$body, 'cs_commission_type' => 'percent', 'cs_commission_value' => 101])->assertSessionHasErrors('cs_commission_value');
 
         // centang dilepas = tanpa komisi; voucher tidak dijual juga tanpa komisi
         $this->put("/voucher/template/$id", $body)->assertRedirect()->assertSessionDoesntHaveErrors();
-        $this->assertSame([null, null], $kolom());
-        $this->put("/voucher/template/$id", [...$body, 'sell_price' => null, 'cs_commission_type' => 'percent', 'cs_commission_value' => 5])->assertRedirect()->assertSessionDoesntHaveErrors();
-        $this->assertSame([null, null], $kolom());
+        $this->assertSame(0, $kolom());
+        $this->put("/voucher/template/$id", [...$body, 'sell_price' => null, 'cs_commission' => true])->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame(0, $kolom());
+
+        // form menampilkan nilai dari aturan cakupan Voucher di menu Komisi
+        DB::table('commission_rules')->insert(['scope' => 'voucher', 'type' => 'fixed', 'value' => 15000, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->get("/voucher/template/$id")->assertInertia(fn ($p) => $p->where('komisiVoucher', ['type' => 'fixed', 'value' => 15000]));
     }
 
     public function test_validasi_template(): void
@@ -273,6 +272,38 @@ class VoucherTest extends TestCase
         $this->assertSame(['sold', 'active', 200000, (int) $sale->id, $this->cust, '2027-02-24'], [$kode[0]->source, $kode[0]->status, (int) $kode[0]->price, (int) $kode[0]->sale_id, (int) $kode[0]->customer_id, $kode[0]->expires_on]);
         $this->assertSame(0, (int) DB::table('sale_items')->value('commission_amount'));
         $this->assertSame(0, DB::table('point_ledger')->count());
+    }
+
+    public function test_periode_jual_kuota_harga_coret_dan_syarat_di_struk(): void
+    {
+        $item = fn (int $id, int $qty = 1) => ['customer_id' => $this->cust, 'items' => [['type' => 'voucher', 'voucher_id' => $id, 'qty' => $qty]]];
+        // hari ini 26 Nov 2026 (WIB)
+        $belum = $this->tpl(['sale_start_date' => '2026-11-27']);
+        $selesai = $this->tpl(['sale_end_date' => '2026-11-25']);
+        foreach ([$belum, $selesai] as $id) {
+            $this->postJson('/kasir/hitung', $item($id))->assertStatus(422);
+        }
+
+        // kuota 2: jual 2 lolos, jual lagi ditolak; katalog kasir menyembunyikan yang habis
+        $t = $this->tpl(['sale_start_date' => '2026-11-26', 'sale_end_date' => '2026-11-26', 'quota' => 2, 'normal_price' => 250000, 'description' => 'Tidak berlaku hari libur']);
+        $this->get('/kasir')->assertInertia(fn ($p) => $p->has('voucher', 1)->where('voucher.0.normal', 250000)->where('voucher.0.sisa', 2));
+        $this->postJson('/kasir/hitung', $item($t, 3))->assertStatus(422)->assertJsonValidationErrors('items.0.qty');
+        $this->bayar([...$item($t, 2), 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 400000, 'tendered' => 400000]]]);
+        $this->postJson('/kasir/hitung', $item($t))->assertStatus(422);
+        $this->get('/kasir')->assertInertia(fn ($p) => $p->has('voucher', 0));
+
+        // syarat ikut salinan kode dan tampil di struk
+        $sale = (int) DB::table('sales')->value('id');
+        $this->get("/customer/faktur/$sale")->assertInertia(fn ($p) => $p->where('vouchers.0.syarat', 'Tidak berlaku hari libur'));
+
+        // validasi form: harga coret harus di atas harga jual, berhenti dijual tidak sebelum mulai
+        $this->actingAs($this->admin);
+        $dasar = ['name' => 'V', 'type' => 'nominal', 'value' => 1000, 'sell_price' => 100000, 'validity_mode' => 'days', 'validity_days' => 30, 'branch_scope' => 'all', 'service_scope' => 'all'];
+        $this->post('/voucher/template', [...$dasar, 'normal_price' => 90000])->assertSessionHasErrors('normal_price');
+        $this->post('/voucher/template', [...$dasar, 'sale_start_date' => '2026-12-10', 'sale_end_date' => '2026-12-01'])->assertSessionHasErrors('sale_end_date');
+        // tanpa harga jual: kolom penjualan dikosongkan
+        $this->post('/voucher/template', [...$dasar, 'sell_price' => null, 'normal_price' => 90000, 'quota' => 5, 'sale_start_date' => '2026-12-01'])->assertSessionDoesntHaveErrors();
+        $this->assertSame([null, null, null], array_values((array) DB::table('voucher_templates')->where('name', 'V')->select('normal_price', 'quota', 'sale_start_date')->first()));
     }
 
     public function test_voucher_dijual_bersama_layanan_pajak_hanya_untuk_layanan(): void
