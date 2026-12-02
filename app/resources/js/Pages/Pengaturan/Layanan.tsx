@@ -1,7 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
-import { Cari } from '@/Components/Filter';
+import { Cari, visit } from '@/Components/Filter';
 import { InputRp, Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import KartuLayout from '@/Layouts/KartuLayout';
 import { CabangPill } from '@/Pages/Analitik/shared';
@@ -20,13 +20,14 @@ type Props = {
     cabang: number;
     jumlah: Record<number, number>;
     categories: { id: number; name: string }[];
-    filter: { q: string };
+    kategoriCabang: { id: number; name: string; n: number }[];
+    filter: { q: string; kategori: number | null };
 };
 
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const linkCls = 'text-[13px] font-semibold text-pri';
 
-export default function LayananPage({ services, service, variants, materials, products, branches, cabang, jumlah, categories, filter }: Props) {
+export default function LayananPage({ services, service, variants, materials, products, branches, cabang, jumlah, categories, kategoriCabang, filter }: Props) {
     const { can, errors } = usePage<SharedProps>().props as SharedProps & { errors: Record<string, string> };
     const [layanan, setLayanan] = useState<Layanan | 'baru' | null>(null);
     const [varian, setVarian] = useState<Varian | 'baru' | null>(null);
@@ -52,9 +53,15 @@ export default function LayananPage({ services, service, variants, materials, pr
             <div className="grid grid-cols-1 lg:grid-cols-[264px_1fr] gap-5 border-t border-[#EEE] pt-5">
                 <div className="min-w-0">
                     <div className="mb-3"><CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/layanan', { cabang: v })} /></div>
-                    <Cari initial={filter.q} placeholder="Cari layanan" />
+                    <Cari initial={filter.q} placeholder="Cari layanan" className="w-full" />
+                    {kategoriCabang.length > 1 && (
+                        <select value={filter.kategori ?? ''} onChange={(e) => visit({ kategori: e.target.value || null })} className={`${inputCls} mt-2 !h-10 !rounded-full !bg-[#F4F4F4] !px-4 !text-[13px]`} aria-label="Filter kategori">
+                            <option value="">Semua kategori ({kategoriCabang.reduce((a, k) => a + k.n, 0)})</option>
+                            {kategoriCabang.map((k) => <option key={k.id} value={k.id}>{k.name} ({k.n})</option>)}
+                        </select>
+                    )}
                     <div className="mt-3 space-y-1">
-                        {services.rows.length === 0 && <p className="py-6 text-center text-[13px] text-[#8C8C8C]">{filter.q ? 'Tidak ada layanan yang cocok.' : `Belum ada layanan di ${namaCabang}.`}</p>}
+                        {services.rows.length === 0 && <p className="py-6 text-center text-[13px] text-[#8C8C8C]">{filter.q || filter.kategori ? 'Tidak ada layanan yang cocok.' : `Belum ada layanan di ${namaCabang}.`}</p>}
                         {services.rows.map((s) => (
                             <button key={s.id} onClick={() => pilih(s.id)} className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left ${service?.id === s.id ? 'bg-pri-tint' : 'hover:bg-[#F7F7F7]'}`}>
                                 <span>

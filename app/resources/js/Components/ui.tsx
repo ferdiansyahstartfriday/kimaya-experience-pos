@@ -83,7 +83,7 @@ export const Pager = ({ total, page, per, noun, param = 'page', compact, tetap }
             </div>
             <div className="flex items-center gap-2">
                 <button className={btn} disabled={page <= 1} onClick={() => go(page - 1)}>&lsaquo;</button>
-                {nomor(page, last).map((n, i) => n === 0 ? <span key={i} className="px-1">&hellip;</span> : n === page ? <span key={i} className="grid size-9 place-items-center rounded-lg bg-pri font-semibold text-white">{n}</span> : <button key={i} className={`${btn} text-[#2B2B2B]`} onClick={() => go(n)}>{n}</button>)}
+                {compact ? <span className="min-w-16 px-1 text-center text-[13px] font-semibold text-[#2B2B2B]">{page} / {last}</span> : nomor(page, last).map((n, i) => n === 0 ? <span key={i} className="px-1">&hellip;</span> : n === page ? <span key={i} className="grid size-9 place-items-center rounded-lg bg-pri font-semibold text-white">{n}</span> : <button key={i} className={`${btn} text-[#2B2B2B]`} onClick={() => go(n)}>{n}</button>)}
                 <button className={btn} disabled={page >= last} onClick={() => go(page + 1)}>&rsaquo;</button>
             </div>
         </div>

@@ -19,10 +19,11 @@ class LayananController extends Controller
     {
         [$branches, $cabang] = Cabang::pilih($request);
         $q = trim((string) $request->query('q', ''));
+        $kat = (int) $request->query('kategori');   // 0 = semua kategori
         $list = Page::of(
             's.id, s.name, s.is_active, c.name AS category, (SELECT COUNT(*) FROM service_variants v WHERE v.service_id = s.id) AS variants',
-            'FROM services s JOIN service_categories c ON c.id = s.category_id WHERE s.branch_id = ?'.($q === '' ? '' : ' AND s.name LIKE ?'),
-            $q === '' ? [$cabang] : [$cabang, "%$q%"], 's.is_active DESC, s.name', (int) $request->query('page', 1), 8,
+            'FROM services s JOIN service_categories c ON c.id = s.category_id WHERE s.branch_id = ?'.($q === '' ? '' : ' AND s.name LIKE ?').($kat ? ' AND s.category_id = ?' : ''),
+            [$cabang, ...($q === '' ? [] : ["%$q%"]), ...($kat ? [$kat] : [])], 's.is_active DESC, s.name', (int) $request->query('page', 1), 8,
         );
 
         // layanan terpilih: ?id= bila milik cabang ini, kalau tidak yang pertama di daftar
@@ -54,7 +55,9 @@ class LayananController extends Controller
             // jumlah layanan per cabang, untuk pilihan sumber "Salin dari cabang lain"
             'jumlah' => (object) DB::table('services')->groupBy('branch_id')->pluck(DB::raw('COUNT(*)'), 'branch_id')->map(fn ($n) => (int) $n)->all(),
             'categories' => DB::select('SELECT id, name FROM service_categories ORDER BY sort_order, name'),
-            'filter' => ['q' => $q],
+            // kategori yang dipakai layanan cabang ini + jumlahnya, untuk filter di daftar kiri
+            'kategoriCabang' => DB::select('SELECT c.id, c.name, COUNT(*) AS n FROM service_categories c JOIN services s ON s.category_id = c.id WHERE s.branch_id = ? GROUP BY c.id, c.name, c.sort_order ORDER BY c.sort_order, c.name', [$cabang]),
+            'filter' => ['q' => $q, 'kategori' => $kat ?: null],
         ]);
     }
 

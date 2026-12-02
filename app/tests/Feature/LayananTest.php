@@ -184,6 +184,30 @@ class LayananTest extends TestCase
         $this->get("/layanan?cabang={$this->b}")->assertInertia(fn ($p) => $p->where('services.total', 0)->where('service', null));
     }
 
+    public function test_filter_kategori_menyaring_daftar_dan_hitungan_hanya_dari_cabang_itu(): void
+    {
+        $this->as('admin');
+        foreach (range(1, 9) as $i) {
+            $this->buat("Pijat $i", 'Massage');
+        }
+        $this->buat('Facial 1', 'Facial');
+        $this->buat('Facial B', 'Facial', $this->b);   // cabang lain: tidak ikut hitungan cabang A
+        $this->buat('Scrub B', 'Scrub', $this->b);
+        $massage = DB::table('service_categories')->where('name', 'Massage')->value('id');
+        $facial = DB::table('service_categories')->where('name', 'Facial')->value('id');
+
+        $this->get('/layanan')->assertInertia(fn ($p) => $p->where('services.total', 10)->where('filter.kategori', null)
+            ->where('kategoriCabang', fn ($k) => collect($k)->pluck('n', 'name')->all() === ['Massage' => 9, 'Facial' => 1]));
+        // 9 layanan Massage = 2 halaman (per 8); halaman terakhir 1 baris
+        $this->get("/layanan?kategori=$massage")->assertInertia(fn ($p) => $p->where('services.total', 9)->where('filter.kategori', $massage)->has('services.rows', 8));
+        $this->get("/layanan?kategori=$massage&page=2")->assertInertia(fn ($p) => $p->has('services.rows', 1));
+        // digabung dengan pencarian; kategori tanpa layanan cabang ini = kosong
+        $this->get("/layanan?kategori=$facial&q=Facial")->assertInertia(fn ($p) => $p->where('services.total', 1)->where('services.rows.0.name', 'Facial 1'));
+        $this->get("/layanan?kategori=$facial&q=Pijat")->assertInertia(fn ($p) => $p->where('services.total', 0));
+        $scrub = DB::table('service_categories')->where('name', 'Scrub')->value('id');
+        $this->get("/layanan?kategori=$scrub")->assertInertia(fn ($p) => $p->where('services.total', 0));
+    }
+
     public function test_tanpa_layanan_halaman_tetap_terbuka_owner_dan_cs_ditolak(): void
     {
         $this->as('admin')->get('/layanan')->assertOk()->assertInertia(fn ($p) => $p->where('service', null));
