@@ -17,6 +17,16 @@ export default function AppLayout({ title, subtitle, action, back, children }: {
     const lebar = buka || laci;
     const initials = (user.name.match(/\p{L}+/gu) ?? []).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
+    const itemMenu = (m: (typeof menu)[number]) => {
+        const on = m.path === '/' ? path === '/' : path.startsWith(m.path);
+        return (
+            <Link key={m.key} href={m.path} title={lebar ? undefined : m.label} className={`flex h-11 shrink-0 items-center rounded-2xl ${lebar ? 'gap-3 px-3 text-[14px]' : 'w-11 justify-center'} ${on ? 'bg-pri-tint font-semibold text-pri' : 'text-[#8C8C8C] hover:bg-[#F7F7F7]'}`}>
+                <svg viewBox="0 0 24 24" className="size-6 shrink-0 fill-current"><path d={icons[m.key]} /></svg>
+                {lebar && m.label}
+            </Link>
+        );
+    };
+
     return (
         <div className="min-h-screen bg-[#F7F7F7] text-[#2B2B2B]">
             <div className="sticky top-0 z-20 flex items-center gap-3 bg-white px-4 py-2.5 shadow-sm lg:hidden">
@@ -37,16 +47,9 @@ export default function AppLayout({ title, subtitle, action, back, children }: {
                     {lebar && <span className="text-[15px] font-semibold leading-tight">Kimaya<br />Experience</span>}
                 </Link>
                 <nav className="mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto [scrollbar-width:none]">
-                    {menu.map((m) => {
-                        const on = m.path === '/' ? path === '/' : path.startsWith(m.path);
-                        return (
-                            <Link key={m.key} href={m.path} title={lebar ? undefined : m.label} className={`flex h-11 shrink-0 items-center rounded-2xl ${lebar ? 'gap-3 px-3 text-[14px]' : 'w-11 justify-center'} ${on ? 'bg-pri-tint font-semibold text-pri' : 'text-[#8C8C8C] hover:bg-[#F7F7F7]'}`}>
-                                <svg viewBox="0 0 24 24" className="size-6 shrink-0 fill-current"><path d={icons[m.key]} /></svg>
-                                {lebar && m.label}
-                            </Link>
-                        );
-                    })}
+                    {menu.filter((m) => m.key !== 'toko').map(itemMenu)}
                 </nav>
+                {menu.some((m) => m.key === 'toko') && <div className={`mt-2 flex shrink-0 flex-col gap-0.5 border-t border-[#EEE] pt-2 ${lebar ? '' : 'items-center'}`}>{menu.filter((m) => m.key === 'toko').map(itemMenu)}</div>}
                 <button onClick={() => router.post('/keluar')} title="Keluar" className={`mt-2 flex shrink-0 items-center gap-3 text-[#8C8C8C] hover:text-pri ${lebar ? 'px-1' : ''}`}>
                     <span className="grid size-11 shrink-0 place-items-center rounded-full bg-pri text-[15px] font-semibold text-white">{initials}</span>
                     {lebar && <span className="min-w-0 text-left text-[13px] leading-tight"><span className="block truncate font-medium text-[#2B2B2B]">{user.name}</span>{ROLE_LABEL[user.role]} &middot; Keluar</span>}
