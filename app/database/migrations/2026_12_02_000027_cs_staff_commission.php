@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 
 // Komisi CS seperti Kimaya Reserve: staf punya kategori terapis/cs, kasir memilih "CS bertugas" per transaksi (sales.cs_id),
 // dan CS mendapat komisi dari penjualan voucher dan Magic Card (snapshot di sale_items.cs_commission_*).
-// Aturan CS global per jenis di cs_commission_rules; voucher boleh punya nilai sendiri (voucher_templates.cs_commission_*).
+// Komisi CS voucher diatur per template (voucher_templates.cs_commission_*, NULL = tanpa komisi); Magic Card di cs_commission_rules.
 // Komisi Magic Card pindah dari terapis (commission_rules scope membership) ke CS. Aturan komisi terapis tidak dihapus lagi, hanya dinonaktifkan (+ catatan).
 return new class extends Migration
 {
@@ -24,7 +24,7 @@ return new class extends Migration
             $t->string('cs_commission_label', 40)->nullable()->after('cs_commission_amount');
         });
         Schema::table('voucher_templates', function (Blueprint $t) {
-            $t->enum('cs_commission_type', ['percent', 'fixed'])->nullable()->after('sell_price');   // NULL = ikut aturan global
+            $t->enum('cs_commission_type', ['percent', 'fixed'])->nullable()->after('sell_price');   // NULL = tanpa komisi CS
             $t->unsignedBigInteger('cs_commission_value')->nullable()->after('cs_commission_type');
         });
         Schema::table('commission_rules', function (Blueprint $t) {
@@ -32,15 +32,14 @@ return new class extends Migration
         });
 
         Schema::create('cs_commission_rules', function (Blueprint $t) {
-            $t->enum('kind', ['voucher', 'membership'])->primary();
+            $t->enum('kind', ['membership'])->primary();
             $t->enum('type', ['percent', 'fixed']);
             $t->unsignedBigInteger('value');   // persen (0-100) atau rupiah per unit; 0 = tanpa komisi
             $t->timestamps();
         });
-        // Magic Card: pakai nilai aturan umum yang sekarang (bawaan Rp20.000); voucher mati (0) sampai Admin mengisi
+        // Magic Card: pakai nilai aturan umum yang sekarang (bawaan Rp20.000)
         $mc = DB::selectOne("SELECT type, value FROM commission_rules WHERE scope = 'membership' AND therapist_id IS NULL AND is_active = 1 ORDER BY id LIMIT 1");
         DB::table('cs_commission_rules')->insert([
-            ['kind' => 'voucher', 'type' => 'fixed', 'value' => 0, 'created_at' => now(), 'updated_at' => now()],
             ['kind' => 'membership', 'type' => $mc->type ?? 'fixed', 'value' => $mc->value ?? 20000, 'created_at' => now(), 'updated_at' => now()],
         ]);
         DB::delete("DELETE FROM commission_rules WHERE scope = 'membership'");

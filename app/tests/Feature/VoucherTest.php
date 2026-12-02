@@ -151,6 +151,29 @@ class VoucherTest extends TestCase
         $this->assertSame(['Disc 25%', 1, 0, 0], [$t->name, (int) $t->all_branches, DB::table('voucher_template_services')->count(), DB::table('voucher_template_branches')->count()]);
     }
 
+    public function test_centang_komisi_cs_di_template(): void
+    {
+        $this->actingAs($this->admin);
+        $body = ['name' => 'Voucher 250', 'type' => 'nominal', 'value' => 250000, 'sell_price' => 250000, 'validity_mode' => 'days', 'validity_days' => 90, 'branch_scope' => 'all', 'service_scope' => 'all', 'is_active' => true];
+        $kolom = fn () => array_values((array) DB::table('voucher_templates')->select('cs_commission_type', 'cs_commission_value')->first());
+
+        // dicentang: Nominal Rp15.000 per voucher
+        $this->post('/voucher/template', [...$body, 'cs_commission_type' => 'fixed', 'cs_commission_value' => 15000])->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame(['fixed', 15000], [$kolom()[0], (int) $kolom()[1]]);
+        $id = (int) DB::table('voucher_templates')->value('id');
+
+        // dicentang tanpa nilai / nilai 0 / persen > 100 ditolak
+        $this->put("/voucher/template/$id", [...$body, 'cs_commission_type' => 'fixed', 'cs_commission_value' => null])->assertSessionHasErrors('cs_commission_value');
+        $this->put("/voucher/template/$id", [...$body, 'cs_commission_type' => 'fixed', 'cs_commission_value' => 0])->assertSessionHasErrors('cs_commission_value');
+        $this->put("/voucher/template/$id", [...$body, 'cs_commission_type' => 'percent', 'cs_commission_value' => 101])->assertSessionHasErrors('cs_commission_value');
+
+        // centang dilepas = tanpa komisi; voucher tidak dijual juga tanpa komisi
+        $this->put("/voucher/template/$id", $body)->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame([null, null], $kolom());
+        $this->put("/voucher/template/$id", [...$body, 'sell_price' => null, 'cs_commission_type' => 'percent', 'cs_commission_value' => 5])->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame([null, null], $kolom());
+    }
+
     public function test_validasi_template(): void
     {
         $this->actingAs($this->admin);

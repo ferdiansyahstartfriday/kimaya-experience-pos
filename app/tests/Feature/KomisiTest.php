@@ -93,7 +93,7 @@ class KomisiTest extends TestCase
         $this->get('/komisi/aturan')->assertForbidden();
         $this->get('/komisi/ekspor')->assertForbidden();
         $this->post('/komisi/aturan', [])->assertForbidden();
-        $this->put('/komisi/aturan-cs/voucher', ['type' => 'fixed', 'value' => 1])->assertForbidden();
+        $this->put('/komisi/aturan-cs/membership', ['type' => 'fixed', 'value' => 1])->assertForbidden();
 
         $this->actingAs($this->owner);                                      // Owner hanya memantau lewat Analitik (Laporan komisi), bukan menu Komisi
         $this->get('/komisi')->assertForbidden();
@@ -174,15 +174,15 @@ class KomisiTest extends TestCase
         $this->put('/komisi/aturan/99999', ['scope' => 'service', 'type' => 'percent', 'value' => 1])->assertNotFound();
     }
 
-    public function test_aturan_komisi_cs_global(): void
+    public function test_aturan_komisi_cs_magic_card(): void
     {
         $this->actingAs($this->admin);
-        $this->get('/komisi/aturan')->assertInertia(fn (Assert $p) => $p->where('csRules', fn ($r) => collect($r)->map(fn ($x) => [$x['kind'], $x['type'], (int) $x['value']])->all() === [['voucher', 'fixed', 0], ['membership', 'fixed', 20000]]));
-        $this->put('/komisi/aturan-cs/voucher', ['type' => 'percent', 'value' => 101])->assertSessionHasErrors('value');
-        $this->put('/komisi/aturan-cs/voucher', ['type' => 'percent', 'value' => 2])->assertSessionDoesntHaveErrors();
-        $this->assertSame(['percent', 2], [DB::table('cs_commission_rules')->where('kind', 'voucher')->value('type'), (int) DB::table('cs_commission_rules')->where('kind', 'voucher')->value('value')]);
+        $this->get('/komisi/aturan')->assertInertia(fn (Assert $p) => $p->where('csRules', fn ($r) => collect($r)->map(fn ($x) => [$x['kind'], $x['type'], (int) $x['value']])->all() === [['membership', 'fixed', 20000]]));
+        $this->put('/komisi/aturan-cs/membership', ['type' => 'percent', 'value' => 101])->assertSessionHasErrors('value');
+        $this->put('/komisi/aturan-cs/membership', ['type' => 'percent', 'value' => 2])->assertSessionDoesntHaveErrors();
+        $this->assertSame(['percent', 2], [DB::table('cs_commission_rules')->where('kind', 'membership')->value('type'), (int) DB::table('cs_commission_rules')->where('kind', 'membership')->value('value')]);
         $this->assertSame(1, DB::table('audit_logs')->where('action', 'komisi.aturan_cs')->count());
-        $this->put('/komisi/aturan-cs/lain', ['type' => 'percent', 'value' => 2])->assertNotFound();
+        $this->put('/komisi/aturan-cs/voucher', ['type' => 'percent', 'value' => 2])->assertNotFound();   // komisi voucher diatur per template
     }
 
     public function test_validasi_aturan(): void
@@ -298,22 +298,21 @@ class KomisiTest extends TestCase
         $this->bayar([$this->layanan($dewi)], 200000, $dewi)->assertSessionHasErrors('items.0.therapist_id');
     }
 
-    public function test_komisi_cs_voucher_global_override_dan_magic_card(): void
+    public function test_komisi_cs_voucher_per_template_dan_magic_card(): void
     {
         $dewi = $this->staf('Dewi', $this->a);
         $umum = $this->voucherJual(100000);
         $khusus = $this->voucherJual(200000, ['cs_commission_type' => 'fixed', 'cs_commission_value' => 7500]);
-        $nol = $this->voucherJual(300000, ['cs_commission_type' => 'fixed', 'cs_commission_value' => 0]);
+        $persen = $this->voucherJual(300000, ['cs_commission_type' => 'percent', 'cs_commission_value' => 2]);
 
-        // aturan global voucher masih 0: voucher umum tanpa komisi, voucher khusus tetap memakai nilainya sendiri
+        // voucher tanpa centang "Beri komisi CS" = tanpa komisi; yang dicentang memakai nilainya
         $this->bayar([['type' => 'voucher', 'voucher_id' => $umum, 'qty' => 1], ['type' => 'voucher', 'voucher_id' => $khusus, 'qty' => 2]], 500000, $dewi)->assertSessionDoesntHaveErrors();
         $baris = DB::table('sale_items')->orderBy('id')->get(['cs_commission_amount', 'cs_commission_label', 'commission_amount', 'therapist_id']);
         $this->assertSame([[0, null], [15000, 'Rp 7.500/unit']], $baris->map(fn ($b) => [(int) $b->cs_commission_amount, $b->cs_commission_label])->all());
 
-        DB::table('cs_commission_rules')->where('kind', 'voucher')->update(['type' => 'percent', 'value' => 2]);
-        $this->bayar([['type' => 'voucher', 'voucher_id' => $umum, 'qty' => 1], ['type' => 'voucher', 'voucher_id' => $nol, 'qty' => 1]], 400000, $dewi)->assertSessionDoesntHaveErrors();
+        $this->bayar([['type' => 'voucher', 'voucher_id' => $umum, 'qty' => 1], ['type' => 'voucher', 'voucher_id' => $persen, 'qty' => 1]], 400000, $dewi)->assertSessionDoesntHaveErrors();
         $sale = (int) DB::table('sales')->max('id');
-        $this->assertSame([2000, 0], DB::table('sale_items')->where('sale_id', $sale)->orderBy('id')->pluck('cs_commission_amount')->map(fn ($x) => (int) $x)->all());   // 2% global; override 0 = sengaja tanpa komisi
+        $this->assertSame([0, 6000], DB::table('sale_items')->where('sale_id', $sale)->orderBy('id')->pluck('cs_commission_amount')->map(fn ($x) => (int) $x)->all());   // 2% dari harga jual 300.000
 
         // Magic Card: komisi ke CS bertugas (aturan bawaan Rp20.000), bukan ke terapis
         $this->bayar([['type' => 'membership', 'therapist_id' => $this->aya]], 100000, $dewi)->assertSessionDoesntHaveErrors();
@@ -325,8 +324,8 @@ class KomisiTest extends TestCase
         DB::table('sales')->where('id', DB::table('sales')->max('id'))->update(['status' => 'void']);
         $this->actingAs($this->admin);
         $this->get("/komisi?cabang={$this->a}&peran=cs")->assertInertia(fn (Assert $p) => $p
-            ->where('peran', 'cs')->where('kpi', ['komisi' => 37000, 'omzet' => 1000000, 'voucher' => 5, 'member' => 1])
-            ->where('staf.rows.0.name', 'Dewi')->where('staf.rows.0.komisi', 37000)->where('terpilih.name', 'Dewi')->where('rincian.total', 5));
+            ->where('peran', 'cs')->where('kpi', ['komisi' => 41000, 'omzet' => 1000000, 'voucher' => 5, 'member' => 1])
+            ->where('staf.rows.0.name', 'Dewi')->where('staf.rows.0.komisi', 41000)->where('terpilih.name', 'Dewi')->where('rincian.total', 5));
         // tab Terapis tidak memuat staf CS
         $this->get("/komisi?cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->where('staf.rows', fn ($r) => ! collect($r)->pluck('name')->contains('Dewi')));
         $r = $this->get("/komisi/ekspor?cabang={$this->a}&peran=cs&dari=2026-11-01&sampai=2026-11-30");

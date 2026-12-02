@@ -248,7 +248,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('akses:komisi_kelola')->group(function () {
             Route::post('aturan', [KomisiController::class, 'store']);
             Route::put('aturan/{id}', [KomisiController::class, 'update'])->whereNumber('id');
-            Route::put('aturan-cs/{kind}', [KomisiController::class, 'aturanCs'])->whereIn('kind', ['voucher', 'membership']);
+            Route::put('aturan-cs/{kind}', [KomisiController::class, 'aturanCs'])->whereIn('kind', ['membership']);
         });
     });
 

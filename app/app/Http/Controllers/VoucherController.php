@@ -86,7 +86,6 @@ class VoucherController extends Controller
 
         return Inertia::render('Voucher/Form', [
             'template' => $t,
-            'csUmum' => DB::selectOne("SELECT type, value FROM cs_commission_rules WHERE kind = 'voucher'"),   // aturan komisi CS global, dipakai bila voucher tidak punya nilai sendiri
             'branches' => $branches,
             'layanan' => array_map(fn ($b) => ['id' => $b->id, 'kategori' => ($svc[$b->id] ?? collect())->groupBy('kategori')
                 ->map(fn ($rows, $k) => ['name' => $k, 'services' => $rows->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'variants' => ($varian[$s->id] ?? collect())->values()])->values()])->values()], $branches),
@@ -153,9 +152,9 @@ class VoucherController extends Controller
             'max_discount' => 'nullable|integer|min:1|max:1000000000',
             'min_transaction' => 'nullable|integer|min:1|max:1000000000',
             'sell_price' => 'nullable|integer|min:1|max:1000000000',
-            // komisi CS khusus voucher ini; kosong = ikut aturan komisi CS umum. 0 = sengaja tanpa komisi
+            // centang "Beri komisi CS": jenis + nilai untuk CS bertugas yang menjual; kosong = tanpa komisi
             'cs_commission_type' => 'nullable|in:percent,fixed',
-            'cs_commission_value' => ['nullable', 'required_with:cs_commission_type', 'integer', 'min:0', $request->input('cs_commission_type') === 'percent' ? 'max:100' : 'max:1000000000'],
+            'cs_commission_value' => ['nullable', 'required_with:cs_commission_type', 'integer', 'min:1', $request->input('cs_commission_type') === 'percent' ? 'max:100' : 'max:1000000000'],
             'validity_mode' => 'required|in:days,date',
             'validity_days' => 'required_if:validity_mode,days|nullable|integer|min:1|max:3650',
             'valid_until' => 'required_if:validity_mode,date|nullable|date',

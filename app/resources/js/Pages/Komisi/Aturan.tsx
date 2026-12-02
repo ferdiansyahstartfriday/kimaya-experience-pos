@@ -9,7 +9,7 @@ import type { Paged, SharedProps } from '@/types';
 type Scope = 'service' | 'product';
 type Tipe = 'percent' | 'fixed';
 type Aturan = { id: number; scope: Scope; therapist_id: number | null; item_id: number | null; type: Tipe; value: number; note: string | null; is_active: number; therapist: string | null; item_name: string | null; skor: 0 | 1 | 2 | 3 };
-type AturanCs = { kind: 'voucher' | 'membership'; type: Tipe; value: number };
+type AturanCs = { kind: 'membership'; type: Tipe; value: number };
 type Props = {
     rules: Paged<Aturan>; q: string; total: number; csRules: AturanCs[];
     terapis: { id: number; name: string; branch: string }[]; varian: { id: number; name: string; service: string }[]; produk: { id: number; name: string }[];
@@ -17,7 +17,7 @@ type Props = {
 
 const SCOPE: Record<Scope, string> = { service: 'Layanan', product: 'Produk' };
 const SEMUA: Record<Scope, string> = { service: 'Semua layanan', product: 'Semua produk' };
-const KIND: Record<AturanCs['kind'], [string, string]> = { voucher: ['Penjualan voucher', 'Per voucher terjual. Voucher bisa punya nilai sendiri di form voucher.'], membership: ['Magic Card (member baru)', 'Per Magic Card terjual.'] };
+const KIND: Record<AturanCs['kind'], [string, string]> = { membership: ['Magic Card (member baru)', 'Per Magic Card terjual.'] };
 const PRIORITAS = [['Umum', 'grey'], ['Item', 'gold'], ['Terapis', 'blue'], ['Terapis + item', 'purple']] as const;
 const nilai = (r: { type: Tipe; value: number }) => (r.type === 'percent' ? `${r.value}%` : `${rp(r.value)}/unit`);
 
@@ -72,7 +72,7 @@ export default function AturanKomisi({ rules, q, total, csRules, terapis, varian
 
             <section className="mt-5 rounded-3xl bg-white p-6">
                 <h2 className="text-[17px] font-semibold">Komisi CS</h2>
-                <p className="text-[12px] text-[#8C8C8C]">Untuk CS bertugas yang dipilih di kasir. Isi 0 bila tanpa komisi. Penjualan lewat Toko Online dan voucher gratis tidak berkomisi.</p>
+                <p className="text-[12px] text-[#8C8C8C]">Untuk CS bertugas yang dipilih di kasir. Komisi penjualan voucher diatur di form tiap voucher (centang "Beri komisi CS"). Penjualan lewat Toko Online tidak berkomisi.</p>
                 <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
                     {csRules.map((r) => <FormCs key={`${r.kind}-${r.type}-${r.value}`} aturan={r} ubah={can.komisiKelola} />)}
                 </div>

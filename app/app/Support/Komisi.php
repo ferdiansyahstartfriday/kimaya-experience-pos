@@ -31,10 +31,10 @@ class Komisi
     // Hasil [komisi, label]; nilai 0 / tanpa aturan = [0, null].
     public static function cs(string $kind, ?int $voucherId, int $qty, int $net): array
     {
-        $r = $kind === 'voucher' && $voucherId
+        // voucher: hanya bila template dicentang "Beri komisi CS"; Magic Card: aturan di menu Komisi
+        $r = $kind === 'voucher'
             ? DB::selectOne('SELECT cs_commission_type AS type, cs_commission_value AS value FROM voucher_templates WHERE id = ? AND cs_commission_type IS NOT NULL', [$voucherId])
-            : null;
-        $r ??= DB::selectOne('SELECT type, value FROM cs_commission_rules WHERE kind = ?', [$kind]);
+            : DB::selectOne('SELECT type, value FROM cs_commission_rules WHERE kind = ?', [$kind]);
 
         return $r && $r->value > 0 ? self::nilai($r->type, (int) $r->value, $qty, $net) : [0, null];
     }
