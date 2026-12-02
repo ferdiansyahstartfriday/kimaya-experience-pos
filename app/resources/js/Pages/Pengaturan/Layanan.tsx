@@ -47,12 +47,11 @@ export default function LayananPage({ services, service, variants, materials, pr
         <KartuLayout
             title="Layanan & durasi"
             sub="Tiap cabang punya daftar layanan, durasi, harga, dan bahannya sendiri."
-            action={<><Link href={`/layanan/paket?cabang=${cabang}`} className="flex h-11 items-center rounded-full border border-[#DADADA] bg-white px-6 text-[14px] font-semibold">Paket</Link>{can.pengaturanUbah && <Btn tone="line" onClick={() => setSalin(true)}>Salin dari cabang</Btn>}{can.pengaturanUbah && <Btn onClick={() => setLayanan('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Layanan baru</Btn>}</>}
+            action={<><CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/layanan', { cabang: v })} /><Link href={`/layanan/paket?cabang=${cabang}`} className="flex h-11 items-center rounded-full border border-[#DADADA] bg-white px-6 text-[14px] font-semibold">Paket</Link>{can.pengaturanUbah && <Btn tone="line" onClick={() => setSalin(true)}>Salin dari cabang</Btn>}{can.pengaturanUbah && <Btn onClick={() => setLayanan('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Layanan baru</Btn>}</>}
         >
             <Head title="Layanan & durasi" />
             <div className="grid grid-cols-1 lg:grid-cols-[264px_1fr] gap-5 border-t border-[#EEE] pt-5">
                 <div className="min-w-0">
-                    <div className="mb-3"><CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/layanan', { cabang: v })} /></div>
                     <Cari initial={filter.q} placeholder="Cari layanan" className="w-full" />
                     {kategoriCabang.length > 1 && (
                         <select value={filter.kategori ?? ''} onChange={(e) => visit({ kategori: e.target.value || null })} className={`${inputCls} mt-2 !h-10 !rounded-full !bg-[#F4F4F4] !px-4 !text-[13px]`} aria-label="Filter kategori">
