@@ -176,7 +176,7 @@ class LayananTest extends TestCase
             $this->buat("Layanan $i", 'Massage');
         }
         // urut nama: "Layanan 1" lalu "Layanan 10", dst.
-        $this->get('/layanan')->assertInertia(fn ($p) => $p->where('services.total', 10)->where('services.per', 8)->where('service.name', 'Layanan 1'));
+        $this->get('/layanan')->assertInertia(fn ($p) => $p->where('services.total', 10)->where('services.per', 10)->where('service.name', 'Layanan 1'));
         $this->get('/layanan?q=Layanan 10')->assertInertia(fn ($p) => $p->where('services.total', 1)->where('service.name', 'Layanan 10'));
         $id = DB::table('services')->where('name', 'Layanan 5')->value('id');
         $this->get("/layanan?id=$id")->assertInertia(fn ($p) => $p->where('service.name', 'Layanan 5'));
@@ -187,7 +187,7 @@ class LayananTest extends TestCase
     public function test_filter_kategori_menyaring_daftar_dan_hitungan_hanya_dari_cabang_itu(): void
     {
         $this->as('admin');
-        foreach (range(1, 9) as $i) {
+        foreach (range(1, 12) as $i) {
             $this->buat("Pijat $i", 'Massage');
         }
         $this->buat('Facial 1', 'Facial');
@@ -196,11 +196,12 @@ class LayananTest extends TestCase
         $massage = DB::table('service_categories')->where('name', 'Massage')->value('id');
         $facial = DB::table('service_categories')->where('name', 'Facial')->value('id');
 
-        $this->get('/layanan')->assertInertia(fn ($p) => $p->where('services.total', 10)->where('filter.kategori', null)
-            ->where('kategoriCabang', fn ($k) => collect($k)->pluck('n', 'name')->all() === ['Massage' => 9, 'Facial' => 1]));
-        // 9 layanan Massage = 2 halaman (per 8); halaman terakhir 1 baris
-        $this->get("/layanan?kategori=$massage")->assertInertia(fn ($p) => $p->where('services.total', 9)->where('filter.kategori', $massage)->has('services.rows', 8));
-        $this->get("/layanan?kategori=$massage&page=2")->assertInertia(fn ($p) => $p->has('services.rows', 1));
+        $this->get('/layanan')->assertInertia(fn ($p) => $p->where('services.total', 13)->where('filter.kategori', null)
+            ->where('kategoriCabang', fn ($k) => collect($k)->pluck('n', 'name')->all() === ['Massage' => 12, 'Facial' => 1]));
+        // 12 layanan Massage = 2 halaman (per 10); halaman terakhir 2 baris; ?per=50 muat semuanya
+        $this->get("/layanan?kategori=$massage")->assertInertia(fn ($p) => $p->where('services.total', 12)->where('filter.kategori', $massage)->has('services.rows', 10));
+        $this->get("/layanan?kategori=$massage&page=2")->assertInertia(fn ($p) => $p->has('services.rows', 2));
+        $this->get("/layanan?kategori=$massage&per=50")->assertInertia(fn ($p) => $p->where('services.per', 50)->has('services.rows', 12));
         // digabung dengan pencarian; kategori tanpa layanan cabang ini = kosong
         $this->get("/layanan?kategori=$facial&q=Facial")->assertInertia(fn ($p) => $p->where('services.total', 1)->where('services.rows.0.name', 'Facial 1'));
         $this->get("/layanan?kategori=$facial&q=Pijat")->assertInertia(fn ($p) => $p->where('services.total', 0));

@@ -72,7 +72,7 @@ export default function LayananPage({ services, service, variants, materials, pr
                             </button>
                         ))}
                     </div>
-                    <Pager total={services.total} page={services.page} per={services.per} noun="layanan" compact tetap />
+                    <Pager total={services.total} page={services.page} per={services.per} noun="layanan" compact />
                 </div>
 
                 <div className="min-w-0 border-l border-[#EEE] pl-5">

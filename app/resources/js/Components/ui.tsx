@@ -67,24 +67,40 @@ export const Pager = ({ total, page, per, noun, param = 'page', compact, tetap }
     const go = (p: number) => buka({ [param]: p });
     const from = total ? (page - 1) * per + 1 : 0;
     const btn = 'grid size-9 place-items-center rounded-lg border border-[#E4E4E4] text-[14px] disabled:opacity-40';
+    const ket = <span>{compact ? '' : 'Menampilkan '}{from}-{Math.min(page * per, total)} dari {total}{compact ? '' : ` ${noun}`}</span>;
+    const jumlah = !tetap && (
+        <label className="flex items-center gap-2">
+            Tampilkan
+            <select value={pilih} onChange={(e) => buka({ [perKey]: e.target.value, [param]: 1 })} className="rounded-lg border border-[#E4E4E4] bg-white px-2 py-1.5 text-[13px] text-[#2B2B2B]">
+                <option value="10">10</option><option value="50">50</option><option value="all">Semua</option>
+            </select>
+        </label>
+    );
+    const catatan = !tetap && pilih === 'all' && total > per && <span>Menampilkan {per.toLocaleString('id-ID')} pertama, pakai pencarian atau filter untuk sisanya.</span>;
+    const prev = <button className={btn} disabled={page <= 1} onClick={() => go(page - 1)}>&lsaquo;</button>;
+    const next = <button className={btn} disabled={page >= last} onClick={() => go(page + 1)}>&rsaquo;</button>;
+
+    // Kolom sempit (daftar di samping): dua baris rapi, "keterangan + jumlah" lalu panah dengan "hal / total" di tengah, tidak pernah melebar.
+    if (compact) {
+        return (
+            <div className="mt-4 space-y-2 text-[13px] text-[#8C8C8C]">
+                <div className="flex items-center justify-between gap-2">{ket}{jumlah}</div>
+                {catatan && <p>{catatan}</p>}
+                <div className="flex items-center justify-between">
+                    {prev}
+                    <span className="font-semibold text-[#2B2B2B]">{page} / {last}</span>
+                    {next}
+                </div>
+            </div>
+        );
+    }
     return (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[13px] text-[#8C8C8C]">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span>{compact ? '' : 'Menampilkan '}{from}-{Math.min(page * per, total)} dari {total}{compact ? '' : ` ${noun}`}</span>
-                {!tetap && (
-                    <label className="flex items-center gap-2">
-                        Tampilkan
-                        <select value={pilih} onChange={(e) => buka({ [perKey]: e.target.value, [param]: 1 })} className="rounded-lg border border-[#E4E4E4] bg-white px-2 py-1.5 text-[13px] text-[#2B2B2B]">
-                            <option value="10">10</option><option value="50">50</option><option value="all">Semua</option>
-                        </select>
-                    </label>
-                )}
-                {!tetap && pilih === 'all' && total > per && <span>Menampilkan {per.toLocaleString('id-ID')} pertama, pakai pencarian atau filter untuk sisanya.</span>}
-            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">{ket}{jumlah}{catatan}</div>
             <div className="flex items-center gap-2">
-                <button className={btn} disabled={page <= 1} onClick={() => go(page - 1)}>&lsaquo;</button>
-                {compact ? <span className="min-w-16 px-1 text-center text-[13px] font-semibold text-[#2B2B2B]">{page} / {last}</span> : nomor(page, last).map((n, i) => n === 0 ? <span key={i} className="px-1">&hellip;</span> : n === page ? <span key={i} className="grid size-9 place-items-center rounded-lg bg-pri font-semibold text-white">{n}</span> : <button key={i} className={`${btn} text-[#2B2B2B]`} onClick={() => go(n)}>{n}</button>)}
-                <button className={btn} disabled={page >= last} onClick={() => go(page + 1)}>&rsaquo;</button>
+                {prev}
+                {nomor(page, last).map((n, i) => n === 0 ? <span key={i} className="px-1">&hellip;</span> : n === page ? <span key={i} className="grid size-9 place-items-center rounded-lg bg-pri font-semibold text-white">{n}</span> : <button key={i} className={`${btn} text-[#2B2B2B]`} onClick={() => go(n)}>{n}</button>)}
+                {next}
             </div>
         </div>
     );

@@ -23,7 +23,7 @@ class LayananController extends Controller
         $list = Page::of(
             's.id, s.name, s.is_active, c.name AS category, (SELECT COUNT(*) FROM service_variants v WHERE v.service_id = s.id) AS variants',
             'FROM services s JOIN service_categories c ON c.id = s.category_id WHERE s.branch_id = ?'.($q === '' ? '' : ' AND s.name LIKE ?').($kat ? ' AND s.category_id = ?' : ''),
-            [$cabang, ...($q === '' ? [] : ["%$q%"]), ...($kat ? [$kat] : [])], 's.is_active DESC, s.name', (int) $request->query('page', 1), 8,
+            [$cabang, ...($q === '' ? [] : ["%$q%"]), ...($kat ? [$kat] : [])], 's.is_active DESC, s.name', (int) $request->query('page', 1),
         );
 
         // layanan terpilih: ?id= bila milik cabang ini, kalau tidak yang pertama di daftar
