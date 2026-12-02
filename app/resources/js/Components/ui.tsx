@@ -42,6 +42,20 @@ export const Field = ({ label, error, hint, children, className = '' }: { label:
     </label>
 );
 
+// Pilihan jam 24 jam ("13.00"). Input time bawaan ikut bahasa perangkat dan bisa tampil AM/PM. value/onChange "HH:mm";
+// nilai di luar kelipatan step (mis. 23:59) tetap muncul sebagai pilihan. kosong = teks opsi tanpa jam (value "").
+export const JamInput = ({ value, onChange, step = 15, kosong, className = '' }: { value: string; onChange: (v: string) => void; step?: number; kosong?: string; className?: string }) => {
+    const v = value.slice(0, 5);
+    const opsi = Array.from({ length: 1440 / step }, (_, i) => `${String(Math.floor((i * step) / 60)).padStart(2, '0')}:${String((i * step) % 60).padStart(2, '0')}`);
+    if (v && !opsi.includes(v)) opsi.push(v), opsi.sort();
+    return (
+        <select value={v} onChange={(e) => onChange(e.target.value)} className={className}>
+            {kosong !== undefined && <option value="">{kosong}</option>}
+            {opsi.map((j) => <option key={j} value={j}>{j.replace(':', '.')}</option>)}
+        </select>
+    );
+};
+
 export const inputCls = 'h-11 w-full rounded-xl border border-[#E4E4E4] bg-white px-4 text-[14px] outline-none focus:border-pri focus:ring-2 focus:ring-pri/20';
 
 export const Btn = ({ tone = 'pri', className = '', ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'pri' | 'line' | 'danger' }) => (

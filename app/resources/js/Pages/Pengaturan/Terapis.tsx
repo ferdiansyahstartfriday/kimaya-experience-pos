@@ -2,7 +2,7 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
-import { Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
+import { JamInput, Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import KartuLayout from '@/Layouts/KartuLayout';
 import type { Paged, SharedProps } from '@/types';
 
@@ -146,9 +146,9 @@ function TerapisForm({ terapis, branches, cabang, kategori, today, onClose }: { 
                                     <span className={`text-[13px] font-medium ${h.aktif ? '' : 'text-[#8C8C8C]'}`}>{HARI[i]}</span>
                                     {h.aktif ? (
                                         <div className="flex items-center gap-2">
-                                            <input type="time" className={jam} value={h.start} onChange={(e) => hari(i, { start: e.target.value })} />
+                                            <JamInput step={15} className={jam} value={h.start} onChange={(v) => hari(i, { start: v })} />
                                             <span className="text-[#8C8C8C]">-</span>
-                                            <input type="time" className={jam} value={h.end} onChange={(e) => hari(i, { end: e.target.value })} />
+                                            <JamInput step={15} className={jam} value={h.end} onChange={(v) => hari(i, { end: v })} />
                                         </div>
                                     ) : <span className="text-[13px] text-[#8C8C8C]">Libur rutin</span>}
                                 </div>

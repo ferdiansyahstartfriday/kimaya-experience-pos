@@ -289,11 +289,11 @@ class KomisiTest extends TestCase
         return $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'cs_id' => $cs, 'items' => $items, 'payments' => [['method_id' => (int) DB::table('payment_methods')->where('type', 'cash')->value('id'), 'amount' => $total, 'tendered' => $total]]]);
     }
 
-    public function test_cs_bertugas_wajib_bila_cabang_punya_cs(): void
+    public function test_cs_bertugas_wajib_di_semua_transaksi(): void
     {
         $item = ['type' => 'product', 'product_id' => $this->produk, 'qty' => 1];
-        $this->bayar([$item], 50000, null)->assertSessionDoesntHaveErrors();   // cabang tanpa CS: tetap bisa jualan
-        $this->assertNull(DB::table('sales')->max('cs_id'));
+        $this->bayar([$item], 50000, null)->assertSessionHasErrors(['cs_id' => 'Belum ada staf CS aktif di cabang ini. Tambahkan di menu Terapis & CS, tab CS.']);   // cabang tanpa CS: tidak bisa transaksi
+        $this->assertSame(0, DB::table('sales')->count());
 
         $dewi = $this->staf('Dewi', $this->a);
         $lain = $this->staf('Lina', $this->b);
@@ -352,8 +352,8 @@ class KomisiTest extends TestCase
 
     public function test_cs_hanya_melihat_total_komisi_cabangnya(): void
     {
-        $this->jual($this->layanan($this->aya), 200000);   // sebelum ada CS di cabang
         $dewi = $this->staf('Dewi', $this->a);
+        $this->jual($this->layanan($this->aya), 200000);   // CS bertugas = Dewi (layanan tanpa komisi CS)
         $this->staf('Lina', $this->b);
         $this->bayar([['type' => 'membership']], 100000, $dewi)->assertSessionDoesntHaveErrors();
 

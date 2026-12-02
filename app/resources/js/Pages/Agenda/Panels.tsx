@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import { Badge, Btn, Field, Icon, inputCls, Modal } from '@/Components/ui';
+import { JamInput, Badge, Btn, Field, Icon, inputCls, Modal } from '@/Components/ui';
 import { hpTampil, rp } from '@/lib/format';
 import type { SharedProps } from '@/types';
 import { CustomerForm } from '../Customer/Modals';
@@ -262,7 +262,7 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
 
             <div className="mt-4 grid grid-cols-2 gap-3">
                 <Field label="Tanggal" error={errors.tgl}><input type="date" className={inputCls} value={tanggal} onChange={(e) => setTanggal(e.target.value)} /></Field>
-                <Field label="Jam mulai" error={errors.jam}><input type="time" step={900} className={inputCls} value={jam} onChange={(e) => setJam(e.target.value)} /></Field>
+                <Field label="Jam mulai" error={errors.jam}><JamInput step={15} className={inputCls} value={jam} onChange={setJam} /></Field>
             </div>
             <div className="mt-1 text-[11px] text-[#8C8C8C]">{tglPanjang(tanggal)}</div>
 

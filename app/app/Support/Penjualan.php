@@ -191,12 +191,12 @@ class Penjualan
     // Layanan yang dibayar langsung di kasir otomatis tercatat di Agenda dan tertaut ke faktur. Syarat: ada customer (agenda wajib punya customer)
     // dan semua layanan sudah ada terapisnya; selain itu faktur tetap jadi tanpa agenda. Jam mulai = isian kasir (kosong = sekarang), layanan berurutan.
     // Jam sudah lewat atau sekarang = Selesai; jam di depan = Dipesan (sudah dibayar, ditandai dari faktur lunas). Bentrok terapis menggagalkan transaksi.
-    // CS bertugas wajib dipilih bila cabang punya CS aktif (cabang tanpa CS tetap bisa jualan). Mengembalikan id CS yang sah atau null.
-    private static function csBertugas(int $cabang, $id): ?int
+    // CS bertugas wajib dipilih di setiap transaksi kasir (staf CS aktif cabang ini). Mengembalikan id CS yang sah.
+    private static function csBertugas(int $cabang, $id): int
     {
         $ids = array_map(fn ($r) => (int) $r->id, DB::select("SELECT id FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'cs'", [$cabang]));
         if (! $ids) {
-            return null;
+            throw ValidationException::withMessages(['cs_id' => 'Belum ada staf CS aktif di cabang ini. Tambahkan di menu Terapis & CS, tab CS.']);
         }
         if (! in_array((int) $id, $ids, true)) {
             throw ValidationException::withMessages(['cs_id' => 'Pilih CS yang bertugas.']);

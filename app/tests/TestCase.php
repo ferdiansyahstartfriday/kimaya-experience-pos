@@ -3,13 +3,27 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\DB;
 
 abstract class TestCase extends BaseTestCase
 {
     // Cabang outlet untuk data Toko Online (produk dan pesanan wajib punya cabang). Aman dipanggil berulang.
     protected function outlet(string $kode = 'KE1'): int
     {
-        return (int) (\Illuminate\Support\Facades\DB::table('branches')->where('code', $kode)->value('id')
-            ?? \Illuminate\Support\Facades\DB::table('branches')->insertGetId(['code' => $kode, 'name' => "Kimaya $kode", 'created_at' => now(), 'updated_at' => now()]));
+        return (int) (DB::table('branches')->where('code', $kode)->value('id')
+            ?? DB::table('branches')->insertGetId(['code' => $kode, 'name' => "Kimaya $kode", 'created_at' => now(), 'updated_at' => now()]));
+    }
+
+    // Setiap transaksi kasir wajib memilih CS bertugas. Test yang tidak membahas CS (tanpa kunci cs_id) memakai staf CS
+    // cabang kasir, dibuat bila belum ada. Test CS mengirim cs_id sendiri (termasuk null) dan tidak disentuh.
+    public function post($uri, array $data = [], array $headers = [])
+    {
+        if ($uri === '/kasir/bayar' && ! array_key_exists('cs_id', $data) && ($u = auth()->user())) {
+            $cabang = (int) ($u->role === 'cs' ? $u->branch_id : session('kasir_cabang', 0));
+            $data['cs_id'] = DB::table('therapists')->where(['branch_id' => $cabang, 'category' => 'cs', 'is_active' => 1])->orderBy('id')->value('id')
+                ?? ($cabang ? DB::table('therapists')->insertGetId(['branch_id' => $cabang, 'category' => 'cs', 'name' => 'CS Uji', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]) : null);
+        }
+
+        return parent::post($uri, $data, $headers);
     }
 }
