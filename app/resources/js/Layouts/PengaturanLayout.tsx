@@ -24,12 +24,12 @@ export default function PengaturanLayout({ title, sub, action, children }: { tit
                     })}
                 </nav>
                 <section className="min-w-0 flex-1 rounded-3xl bg-white p-4 sm:p-6">
-                    <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
-                        <div>
+                    <div className="mb-4 flex items-start justify-between gap-4">
+                        <div className="min-w-0 flex-1">
                             <h2 className="text-[20px] font-semibold">{title}</h2>
                             {sub && <p className="text-[13px] text-[#8C8C8C]">{sub}</p>}
                         </div>
-                        {action}
+                        {action && <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">{action}</div>}
                     </div>
                     <div className="overflow-x-auto">{children}</div>
                 </section>

@@ -24,12 +24,13 @@ export default function PaketPage({ packages, varian, branches, cabang, filter }
             title="Paket layanan"
             sub="Beberapa layanan dijual bersama dengan harga paket. Di kasir semua isinya masuk keranjang sekaligus."
             action={<>
+                <CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/layanan/paket', { cabang: v })} />
                 <Link href={`/layanan?cabang=${cabang}`} className="text-[14px] font-semibold text-pri">&lsaquo; Layanan &amp; durasi</Link>
                 {can.pengaturanUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Paket baru</Btn>}
             </>}
         >
             <Head title="Paket layanan" />
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/layanan/paket', { cabang: v })} /><Cari initial={filter.q} placeholder="Cari paket" className="w-full sm:w-[260px]" /></div>
+            <div className="mb-4"><Cari initial={filter.q} placeholder="Cari paket" className="w-full sm:w-[260px]" /></div>
             <table className="w-full border-separate border-spacing-0 text-[14px]">
                 <thead><tr><Th className="w-14">No</Th><Th>Nama paket</Th><Th>Isi</Th><Th>Harga paket</Th><Th>Status</Th>{can.pengaturanUbah && <Th>Aksi</Th>}</tr></thead>
                 <tbody>

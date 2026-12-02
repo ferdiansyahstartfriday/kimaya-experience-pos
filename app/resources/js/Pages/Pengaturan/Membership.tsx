@@ -1,6 +1,6 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
-import { type CabangOpt } from '@/Components/CabangScope';
+import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { Btn, Field, inputCls, Modal, Toggle } from '@/Components/ui';
 import PengaturanLayout from '@/Layouts/PengaturanLayout';
 import { num, rp } from '@/lib/format';
@@ -64,7 +64,7 @@ export default function Membership({ services, selected, membership, poin, branc
     const saldo = 1240;
 
     return (
-        <PengaturanLayout title="Membership & poin" sub="Harga, diskon, dan poin berlaku di semua cabang. Treatment member dan treatment ulang tahun diatur per cabang.">
+        <PengaturanLayout title="Membership & poin" sub="Harga, diskon, dan poin berlaku di semua cabang. Treatment member dan treatment ulang tahun diatur per cabang (pilih cabang di kanan atas)." action={<CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/pengaturan/membership', { cabang: v })} />}>
             <Head title="Membership & poin" />
             <form onSubmit={(e) => { e.preventDefault(); put('/pengaturan/membership', { preserveScroll: true }); }}>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -79,8 +79,7 @@ export default function Membership({ services, selected, membership, poin, branc
                         </div>
 
                         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEE] pt-4">
-                            <div><h4 className="text-[14px] font-semibold">Treatment per cabang</h4><p className="text-[12px] text-[#8C8C8C]">Simpan dulu sebelum ganti cabang, isian yang belum disimpan akan hilang.</p></div>
-                            <CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/pengaturan/membership', { cabang: v })} />
+                            <div><h4 className="text-[14px] font-semibold">Treatment per cabang: {shortName(branches.find((b) => b.id === cabang)?.name ?? '')}</h4><p className="text-[12px] text-[#8C8C8C]">Simpan dulu sebelum ganti cabang, isian yang belum disimpan akan hilang.</p></div>
                         </div>
                         <div className="mt-3 text-[13px] font-medium">Treatment yang dapat harga member</div>
                         <div className="mt-2 max-h-[300px] overflow-y-auto rounded-2xl bg-[#F8F8F8] p-2">
