@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { InputRp, Btn, Field, inputCls, Toggle } from '@/Components/ui';
+import { useState } from 'react';
+import { InputRp, Btn, CariLokal, cocok, Field, inputCls, Toggle } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp, tglLokal } from '@/lib/format';
 import { nilaiTeks, TIPE, type Tipe } from './shared';
@@ -24,6 +25,7 @@ const radio = (on: boolean, disabled = false) => `flex items-center gap-2 text-[
 const dot = (on: boolean) => <span className={`grid size-5 place-items-center rounded-full border-2 ${on ? 'border-pri' : 'border-[#DADADA]'}`}>{on && <span className="size-2.5 rounded-full bg-pri" />}</span>;
 
 export default function Form({ template: t, branches, csUmum, layanan }: Props) {
+    const [q, setQ] = useState('');
     const semua = layanan.flatMap((b) => b.kategori.flatMap((k) => k.services.map((sv) => ({ ...sv, branch_id: b.id }))));
     const semuaVarian = (id: number) => semua.find((sv) => sv.id === id)?.variants.map((v) => v.id) ?? [];
     const awalLayanan: Record<number, number[]> = {};
@@ -131,13 +133,17 @@ export default function Form({ template: t, branches, csUmum, layanan }: Props) 
                     {err('services') && <p className="mt-2 text-[12px] text-[#E5483B]">{err('services')}</p>}
                     {free && <p className="mt-2 text-[12px] text-[#8C8C8C]">Voucher gratis treatment wajib memilih layanan dan varian yang berlaku.</p>}
                     {!semuaLayanan && (
-                        <div className="mt-4 max-h-[560px] space-y-3 overflow-y-auto">
+                        <CariLokal value={q} onChange={setQ} className="mt-4" />
+                    )}
+                    {!semuaLayanan && (
+                        <div className="mt-3 max-h-[560px] space-y-3 overflow-y-auto">
                             {cabangBerlaku.length === 0 && <p className="text-[13px] text-[#8C8C8C]">Pilih cabang berlaku dulu, lalu centang layanannya.</p>}
                             {cabangBerlaku.map((b) => {
-                                const kategori = layanan.find((x) => x.id === b.id)?.kategori ?? [];
+                                const kategori = (layanan.find((x) => x.id === b.id)?.kategori ?? []).map((k) => ({ ...k, services: k.services.filter((s) => cocok(s.name, q)) })).filter((k) => k.services.length);
                                 const n = semua.filter((sv) => sv.branch_id === b.id && ids(sv.id).length).length;
+                                if (q.trim() && !kategori.length) return null;   // saat mencari, cabang tanpa hasil disembunyikan
                                 return (
-                                    <details key={b.id} open={cabangBerlaku.length === 1 || n > 0} className="rounded-2xl border border-[#EEE] p-4">
+                                    <details key={b.id} open={cabangBerlaku.length === 1 || n > 0 || q.trim() !== ''} className="rounded-2xl border border-[#EEE] p-4">
                                         <summary className="cursor-pointer text-[15px] font-semibold">{b.name.replace('Kimaya Experience ', '')} <span className="ml-1 text-[13px] font-normal text-[#8C8C8C]">{n} layanan dipilih</span></summary>
                                         {kategori.length === 0 && <p className="mt-2 text-[13px] text-[#8C8C8C]">Cabang ini belum punya layanan.</p>}
                                         {kategori.map((k) => (

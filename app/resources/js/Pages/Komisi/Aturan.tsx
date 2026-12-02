@@ -1,7 +1,7 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { Cari } from '@/Components/Filter';
-import { InputRp, Badge, Btn, Field, inputCls, Pager, Th, Toggle, zebra } from '@/Components/ui';
+import { InputRp, Badge, Btn, CariLokal, cocok, Field, inputCls, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { rp } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
@@ -91,7 +91,9 @@ function Form({ edit, terapis, varian, produk, onSelesai }: { edit: Aturan | nul
     const simpan = (e: React.FormEvent) => { e.preventDefault(); edit ? put(`/komisi/aturan/${edit.id}`, opsi) : post('/komisi/aturan', opsi); };
     const v = Number(data.value) || 0;
     const persen = data.type === 'percent';
-    const kelompok = [...new Set(varian.map((x) => x.service))];
+    const [q, setQ] = useState('');
+    const tampil = varian.filter((x) => String(x.id) === data.item_id || cocok(`${x.service} ${x.name}`, q));
+    const kelompok = [...new Set(tampil.map((x) => x.service))];
 
     return (
         <form onSubmit={simpan} className="rounded-3xl bg-white p-6">
@@ -111,9 +113,10 @@ function Form({ edit, terapis, varian, produk, onSelesai }: { edit: Aturan | nul
                     </select>
                 </Field>
                 <Field label="Item" error={errors.item_id} hint={`Kosongkan = ${SEMUA[data.scope].toLowerCase()}`}>
+                    <CariLokal value={q} onChange={setQ} placeholder={data.scope === 'service' ? 'Cari layanan' : 'Cari produk'} className="mb-2" />
                     <select value={data.item_id} onChange={(e) => setData('item_id', e.target.value)} className={inputCls}>
                         <option value="">{SEMUA[data.scope]}</option>
-                        {data.scope === 'service' ? kelompok.map((k) => <optgroup key={k} label={k}>{varian.filter((x) => x.service === k).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>) : produk.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        {data.scope === 'service' ? kelompok.map((k) => <optgroup key={k} label={k}>{tampil.filter((x) => x.service === k).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>) : produk.filter((p) => String(p.id) === data.item_id || cocok(p.name, q)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                 </Field>
                 <Field label="Tipe">

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { type CabangOpt } from '@/Components/CabangScope';
 import { Cari } from '@/Components/Filter';
 import { CabangPill } from '@/Pages/Analitik/shared';
-import { Badge, Btn, Field, Icon, InputRp, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
+import { Badge, Btn, CariLokal, cocok, Field, Icon, InputRp, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import KartuLayout from '@/Layouts/KartuLayout';
 import type { Paged, SharedProps } from '@/types';
 
@@ -63,6 +63,7 @@ function PaketForm({ paket, varian, cabang, onClose }: { paket: Paket | null; va
         items: paket ? paket.items.map((i) => ({ variant_id: String(i.variant_id), product_id: i.product_id ? String(i.product_id) : '', price: String(i.price) })) : [kosong, kosong],
     });
     const [hapus, setHapus] = useState(false);
+    const [q, setQ] = useState('');
     const err = errors as Record<string, string>;
     const ubah = (n: number, patch: Partial<typeof kosong>) => setData('items', data.items.map((x, i) => (i === n ? { ...x, ...patch } : x)));
     const v = (id: string) => varian.find((x) => x.id === Number(id));
@@ -88,7 +89,7 @@ function PaketForm({ paket, varian, cabang, onClose }: { paket: Paket | null; va
             <form onSubmit={simpan} className="space-y-3">
                 <Field label="Nama paket" error={errors.name}><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                 <div>
-                    <div className="text-[13px] font-medium">Isi paket</div>
+                    <div className="flex flex-wrap items-center justify-between gap-2"><div className="text-[13px] font-medium">Isi paket</div><CariLokal value={q} onChange={setQ} className="w-full sm:w-[240px]" /></div>
                     {err.items && <div className="text-[12px] text-[#E5483B]">{err.items}</div>}
                     <div className="mt-1 space-y-2">
                         {data.items.map((it, n) => {
@@ -98,7 +99,7 @@ function PaketForm({ paket, varian, cabang, onClose }: { paket: Paket | null; va
                                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_150px_auto]">
                                         <select className={inputCls} value={it.variant_id} onChange={(e) => ubah(n, { variant_id: e.target.value, product_id: '', price: it.price || String(v(e.target.value)?.base_price ?? '') })}>
                                             <option value="">Pilih layanan &amp; durasi</option>
-                                            {varian.map((x) => <option key={x.id} value={x.id}>{x.service} {x.duration_min} menit ({rp(x.base_price)})</option>)}
+                                            {varian.filter((x) => String(x.id) === it.variant_id || cocok(x.service, q)).map((x) => <option key={x.id} value={x.id}>{x.service} {x.duration_min} menit ({rp(x.base_price)})</option>)}
                                         </select>
                                         <InputRp value={it.price} onChange={(d) => ubah(n, { price: d })} placeholder="Harga di paket" />
                                         <button type="button" disabled={data.items.length <= 2} onClick={() => setData('items', data.items.filter((_, i) => i !== n))} className="text-[13px] font-semibold text-[#E5483B] disabled:text-[#B5B5B5]">Hapus</button>

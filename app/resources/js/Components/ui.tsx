@@ -107,6 +107,15 @@ export const Pager = ({ total, page, per, noun, param = 'page', compact, tetap }
 };
 
 // Tabel gaya desain: header biru solid, kolom No, baris zebra, tanpa ikon.
+// Kotak cari yang memfilter daftar di halaman (tidak memanggil server)
+export const CariLokal = ({ value, onChange, placeholder = 'Cari layanan', className = '' }: { value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) => (
+    <label className={`flex h-11 items-center gap-2 rounded-xl border border-[#E4E4E4] bg-white px-3 focus-within:border-pri ${className}`}>
+        <Icon name="search" className="size-4 shrink-0 text-[#8C8C8C]" />
+        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="w-full min-w-0 bg-transparent text-[14px] outline-none" />
+    </label>
+);
+export const cocok = (teks: string, q: string) => teks.toLowerCase().includes(q.trim().toLowerCase());
+
 export const Th = ({ children, className = '' }: { children?: ReactNode; className?: string }) => (
     <th className={`whitespace-nowrap bg-pri px-4 py-3 text-left text-[12px] font-semibold text-white first:rounded-tl-xl last:rounded-tr-xl ${className}`}>{children}</th>
 );

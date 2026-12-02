@@ -1,7 +1,7 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
-import { Btn, Field, inputCls, Modal, Toggle } from '@/Components/ui';
+import { Btn, CariLokal, cocok, Field, inputCls, Modal, Toggle } from '@/Components/ui';
 import PengaturanLayout from '@/Layouts/PengaturanLayout';
 import { num, rp } from '@/lib/format';
 import { CabangPill } from '@/Pages/Analitik/shared';
@@ -37,6 +37,7 @@ export default function Membership({ services, selected, membership, poin, branc
     const { can } = usePage<SharedProps>().props;
     const ubah = !!can.pengaturanUbah;
     const [pilih, setPilih] = useState<Layanan | null>(null);
+    const [q, setQ] = useState('');
 
     const awal = {
         price: String(membership.price), discount_percent: String(membership.discount_percent), birthday_variant_id: membership.birthday_variant_id ? String(membership.birthday_variant_id) : '', birthday_months: String(membership.birthday_months),
@@ -81,10 +82,11 @@ export default function Membership({ services, selected, membership, poin, branc
                         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEE] pt-4">
                             <div><h4 className="text-[14px] font-semibold">Treatment per cabang: {shortName(branches.find((b) => b.id === cabang)?.name ?? '')}</h4><p className="text-[12px] text-[#8C8C8C]">Simpan dulu sebelum ganti cabang, isian yang belum disimpan akan hilang.</p></div>
                         </div>
-                        <div className="mt-3 text-[13px] font-medium">Treatment yang dapat harga member</div>
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><div className="text-[13px] font-medium">Treatment yang dapat harga member</div><CariLokal value={q} onChange={setQ} className="w-full sm:w-[260px]" /></div>
                         <div className="mt-2 max-h-[300px] overflow-y-auto rounded-2xl bg-[#F8F8F8] p-2">
                             {services.length === 0 && <p className="px-3 py-6 text-center text-[13px] text-[#8C8C8C]">Cabang ini belum punya layanan. Isi dulu di menu Layanan.</p>}
-                            {services.map((s) => {
+                            {services.length > 0 && !services.some((s) => cocok(s.name, q)) && <p className="px-3 py-6 text-center text-[13px] text-[#8C8C8C]">Tidak ada layanan yang cocok.</p>}
+                            {services.filter((s) => cocok(s.name, q)).map((s) => {
                                 const ids = data.selected[s.id] ?? [];
                                 const on = ids.length > 0;
                                 return (
@@ -102,7 +104,7 @@ export default function Membership({ services, selected, membership, poin, branc
                             <Field label="Treatment gratis ulang tahun" error={err('membership.birthday_variant_id')}>
                                 <select disabled={!ubah} className={`${inputCls} disabled:bg-[#F7F7F7]`} value={data.birthday_variant_id} onChange={(e) => setData('birthday_variant_id', e.target.value)}>
                                     <option value="">Pilih treatment</option>
-                                    {gratis.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                                    {gratis.filter((v) => String(v.id) === String(data.birthday_variant_id) || cocok(v.label, q)).map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
                                 </select>
                             </Field>
                         </div>
