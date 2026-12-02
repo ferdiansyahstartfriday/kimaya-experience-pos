@@ -291,7 +291,7 @@ class VoucherTest extends TestCase
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
         $this->assertSame([231000, 200000, 31000, 0], [$r['grand_total'], $r['voucher']['amount'], $r['remaining'], $r['voucher']['hangus']]);   // pajak tetap dari harga penuh
 
-        $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode), ['method_id' => $this->metode('qris'), 'amount' => 31000]]]);
+        $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('qris'), 'amount' => 31000], $this->vc($kode)]]);
 
         $sale = DB::table('sales')->first();
         $this->assertSame(231000, (int) $sale->grand_total);   // omzet utuh
@@ -299,6 +299,11 @@ class VoucherTest extends TestCase
         $this->assertSame([200000, $kode], [(int) $p->amount, $p->reference]);
         $c = DB::table('voucher_codes')->where('code', $kode)->first();
         $this->assertSame(['used', (int) $sale->id], [$c->status, (int) $c->used_sale_id]);
+
+        // struk: voucher tampil paling atas ("Dikurangi voucher" + nama + kode) walau dimasukkan setelah QRIS
+        $this->get("/customer/faktur/{$sale->id}")->assertInertia(fn ($pg) => $pg
+            ->where('payments.0.type', 'voucher')->where('payments.0.voucher_name', $c->name)->where('payments.0.reference', $kode)
+            ->where('payments.1.type', 'qris')->where('payments.1.voucher_name', null));
     }
 
     public function test_sisa_nilai_nominal_hangus_dan_dilaporkan(): void

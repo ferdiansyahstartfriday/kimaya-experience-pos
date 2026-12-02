@@ -36,7 +36,7 @@ class FakturController extends Controller
                 }
             }
         }
-        $bayar = DB::select('SELECT p.amount, p.tendered, p.points_used, p.reference, m.name, m.type FROM sale_payments p JOIN payment_methods m ON m.id = p.payment_method_id WHERE p.sale_id = ? ORDER BY p.id', [$id]);
+        $bayar = DB::select('SELECT p.amount, p.tendered, p.points_used, p.reference, m.name, m.type, vc.name AS voucher_name FROM sale_payments p JOIN payment_methods m ON m.id = p.payment_method_id LEFT JOIN voucher_codes vc ON vc.id = p.voucher_code_id WHERE p.sale_id = ? ORDER BY m.type = \'voucher\' DESC, p.id', [$id]);
         $cust = $s->customer_id ? DB::selectOne('SELECT id, name, member_id, member_sale_id FROM customers WHERE id = ?', [$s->customer_id]) : null;
         // kode voucher yang terbit dari faktur ini (untuk struk, QR, dan Kirim WA ke pembeli)
         $hp = $s->customer_id ? DB::table('customers')->where('id', $s->customer_id)->value('phone') : null;
