@@ -146,9 +146,9 @@ function TerapisForm({ terapis, branches, cabang, kategori, today, onClose }: { 
                                     <span className={`text-[13px] font-medium ${h.aktif ? '' : 'text-[#8C8C8C]'}`}>{HARI[i]}</span>
                                     {h.aktif ? (
                                         <div className="flex items-center gap-2">
-                                            <JamInput className={jam} value={h.start} onChange={(v) => hari(i, { start: v })} />
+                                            <JamInput className={`${jam} !w-[70px] !text-left`} value={h.start} onChange={(v) => hari(i, { start: v })} />
                                             <span className="text-[#8C8C8C]">-</span>
-                                            <JamInput className={jam} value={h.end} onChange={(v) => hari(i, { end: v })} />
+                                            <JamInput className={`${jam} !w-[70px] !text-left`} value={h.end} onChange={(v) => hari(i, { end: v })} />
                                         </div>
                                     ) : <span className="text-[13px] text-[#8C8C8C]">Libur rutin</span>}
                                 </div>

@@ -262,7 +262,7 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
 
             <div className="mt-4 grid grid-cols-2 gap-3">
                 <Field label="Tanggal" error={errors.tgl}><input type="date" className={inputCls} value={tanggal} onChange={(e) => setTanggal(e.target.value)} /></Field>
-                <Field label="Jam mulai" error={errors.jam}><JamInput className={inputCls} value={jam} onChange={setJam} /></Field>
+                <Field label="Jam mulai" error={errors.jam}><JamInput className={`${inputCls} min-w-0 flex-1`} value={jam} onChange={setJam} /></Field>
             </div>
             <div className="mt-1 text-[11px] text-[#8C8C8C]">{tglPanjang(tanggal)}</div>
 

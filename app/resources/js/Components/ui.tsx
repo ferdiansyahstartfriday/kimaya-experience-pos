@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { icons } from '@/lib/icons';
 
 export const Icon = ({ name, className = 'size-5' }: { name: string; className?: string }) => (
@@ -42,32 +42,25 @@ export const Field = ({ label, error, hint, children, className = '' }: { label:
     </label>
 );
 
-// Jam 24 jam diketik "jj.mm" (titik muncul sendiri), bukan input time bawaan yang bisa tampil AM/PM. value/onChange "HH:mm", "" = kosong.
-// Saat keluar kolom: "9" -> 09.00, "13.0" -> 13.00, "930" -> 09.30; jam tidak sah (mis. 25.00) ditandai merah lalu dikembalikan ke nilai sebelumnya.
-const jamSah = (d: string) => d.length === 4 && Number(d.slice(0, 2)) < 24 && Number(d.slice(2)) < 60;
-export function JamInput({ value, onChange, placeholder = 'jj.mm', className = '' }: { value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
-    const tampil = (v: string) => v.slice(0, 5).replace(':', '.');
-    const [t, setT] = useState(tampil(value));
-    useEffect(() => setT(tampil(value)), [value]);
-    const d = t.replace(/\D/g, '');
-    const salah = d.length === 4 && !jamSah(d);
-    const ketik = (s: string) => {
-        const x = s.replace(/\D/g, '').slice(0, 4);
-        setT(x.length > 2 ? `${x.slice(0, 2)}.${x.slice(2)}` : x);
-        if (!x) onChange('');
-        else if (jamSah(x)) onChange(`${x.slice(0, 2)}:${x.slice(2)}`);
-    };
-    const keluar = () => {
-        // 3 angka mengikuti tampilan: "13.0" -> 13.00, tapi "93.0" (jam tak sah) dibaca 09.30
-        const x = d.length && d.length <= 2 ? d.padStart(2, '0') + '00' : d.length === 3 ? (Number(d.slice(0, 2)) < 24 ? d + '0' : '0' + d) : d;
-        if (jamSah(x)) {
-            onChange(`${x.slice(0, 2)}:${x.slice(2)}`);
-            setT(`${x.slice(0, 2)}.${x.slice(2)}`);
-        } else setT(tampil(value));
-    };
-
-    return <input inputMode="numeric" maxLength={5} placeholder={placeholder} value={t} onChange={(e) => ketik(e.target.value)} onBlur={keluar} aria-invalid={salah} className={`${className} ${salah ? '!border-[#E5483B]' : ''}`} />;
-}
+// Jam 24 jam: dropdown jam 00-23 + dropdown menit 00-59, jadi bisa memilih 00.00 s/d 23.59. Input time bawaan bisa tampil AM/PM
+// tergantung perangkat. value/onChange "HH:mm". kosong = teks pilihan tanpa jam (value ""), mis. "Sekarang" di kasir; menit dipilih setelah jam.
+const angka2 = (n: number) => Array.from({ length: n }, (_, i) => String(i).padStart(2, '0'));
+export const JamInput = ({ value, onChange, kosong, className = '' }: { value: string; onChange: (v: string) => void; kosong?: string; className?: string }) => {
+    const [j, m] = value ? value.slice(0, 5).split(':') : ['', ''];
+    return (
+        <div className="flex items-center gap-1">
+            <select aria-label="Jam" value={j} onChange={(e) => onChange(e.target.value ? `${e.target.value}:${m || '00'}` : '')} className={className}>
+                {kosong !== undefined && <option value="">{kosong}</option>}
+                {angka2(24).map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+            <span className="text-[#8C8C8C]">.</span>
+            <select aria-label="Menit" value={m} disabled={!j} onChange={(e) => onChange(`${j}:${e.target.value}`)} className={className}>
+                {!j && <option value="">--</option>}
+                {angka2(60).map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+        </div>
+    );
+};
 
 export const inputCls = 'h-11 w-full rounded-xl border border-[#E4E4E4] bg-white px-4 text-[14px] outline-none focus:border-pri focus:ring-2 focus:ring-pri/20';
 
