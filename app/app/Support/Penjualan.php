@@ -118,20 +118,24 @@ class Penjualan
                 throw ValidationException::withMessages(['problems' => $r['problems'][0]]);
             }
 
+            $cs = self::csBertugas($cabang, $in['cs_id'] ?? null);
             $b = DB::selectOne('SELECT code FROM branches WHERE id = ?', [$cabang]);
             $invoice = Nomor::buat('KE-'.$b->code.'-'.now(Jadwal::TZ)->format('ymd'));
-            DB::insert('INSERT INTO sales (invoice_no, branch_id, customer_id, appointment_id, cashier_id, subtotal, discount_total, service_percent, service_total, tax_percent, tax_total, price_mode, grand_total, status, refund_status, note, sold_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'completed\', \'none\', ?, ?, NOW(), NOW())', [
-                $invoice, $cabang, $custId, $agenda->id ?? null, $user->id, $r['subtotal'], $r['discount_total'], $r['service_percent'], $r['service_total'],
+            DB::insert('INSERT INTO sales (invoice_no, branch_id, customer_id, appointment_id, cashier_id, cs_id, subtotal, discount_total, service_percent, service_total, tax_percent, tax_total, price_mode, grand_total, status, refund_status, note, sold_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'completed\', \'none\', ?, ?, NOW(), NOW())', [
+                $invoice, $cabang, $custId, $agenda->id ?? null, $user->id, $cs, $r['subtotal'], $r['discount_total'], $r['service_percent'], $r['service_total'],
                 $r['tax_percent'], $r['tax_total'], $r['price_mode'], $r['grand_total'], trim((string) ($in['note'] ?? '')) ?: null, now()->toDateTimeString(),
             ]);
             $sale = (int) DB::getPdo()->lastInsertId();
 
             foreach ($r['lines'] as $l) {
-                [$komisi, $label] = $l['type'] === 'voucher' ? [0, null] : Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
-                DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, item_name, options, therapist_id, qty, price, discount, discount_kind, discount_type_id, discount_reason, net_amount, commission_amount, commission_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
-                    $sale, $l['type'], $l['item_id'], $l['name'], $l['options'] ? json_encode($l['options']) : null, $l['therapist_id'], $l['qty'], $l['price'],
-                    $l['discount'], $l['kind'], $l['type_id'], $l['reason'], $l['net'], $komisi, $label,
+                // voucher dan Magic Card: komisi untuk CS bertugas; layanan dan produk: komisi terapis
+                $jualan = in_array($l['type'], ['voucher', 'membership'], true);
+                [$komisi, $label] = $jualan ? [0, null] : Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
+                [$kCs, $lCs] = $jualan && $cs ? Komisi::cs($l['type'], $l['item_id'], $l['qty'], $l['net']) : [0, null];
+                DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, item_name, options, therapist_id, qty, price, discount, discount_kind, discount_type_id, discount_reason, net_amount, commission_amount, commission_label, cs_commission_amount, cs_commission_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+                    $sale, $l['type'], $l['item_id'], $l['name'], $l['options'] ? json_encode($l['options']) : null, $jualan ? null : $l['therapist_id'], $l['qty'], $l['price'],
+                    $l['discount'], $l['kind'], $l['type_id'], $l['reason'], $l['net'], $komisi, $label, $kCs, $lCs,
                 ]);
                 self::potongStok($l, $cabang, $user->id, $sale, $invoice);
                 if ($l['type'] === 'voucher') {
@@ -187,6 +191,20 @@ class Penjualan
     // Layanan yang dibayar langsung di kasir otomatis tercatat di Agenda dan tertaut ke faktur. Syarat: ada customer (agenda wajib punya customer)
     // dan semua layanan sudah ada terapisnya; selain itu faktur tetap jadi tanpa agenda. Jam mulai = isian kasir (kosong = sekarang), layanan berurutan.
     // Jam sudah lewat atau sekarang = Selesai; jam di depan = Dipesan (sudah dibayar, ditandai dari faktur lunas). Bentrok terapis menggagalkan transaksi.
+    // CS bertugas wajib dipilih bila cabang punya CS aktif (cabang tanpa CS tetap bisa jualan). Mengembalikan id CS yang sah atau null.
+    private static function csBertugas(int $cabang, $id): ?int
+    {
+        $ids = array_map(fn ($r) => (int) $r->id, DB::select("SELECT id FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'cs'", [$cabang]));
+        if (! $ids) {
+            return null;
+        }
+        if (! in_array((int) $id, $ids, true)) {
+            throw ValidationException::withMessages(['cs_id' => 'Pilih CS yang bertugas.']);
+        }
+
+        return (int) $id;
+    }
+
     private static function agendaDariKasir(User $user, int $cabang, int $customer, int $sale, array $in): void
     {
         $items = [];
@@ -238,6 +256,10 @@ class Penjualan
         }
         foreach (DB::select('SELECT t.name, CAST(SUM(i.commission_amount) AS SIGNED) AS total FROM sale_items i JOIN therapists t ON t.id = i.therapist_id WHERE i.sale_id = ? AND i.commission_amount > 0 GROUP BY t.id, t.name', [$id]) as $k) {
             $out[] = "Komisi {$k->name} Rp ".number_format($k->total, 0, ',', '.').' dibatalkan';
+        }
+        $kcs = DB::selectOne('SELECT t.name, CAST(SUM(i.cs_commission_amount) AS SIGNED) AS total FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN therapists t ON t.id = s.cs_id WHERE i.sale_id = ? GROUP BY t.id, t.name HAVING total > 0', [$id]);
+        if ($kcs) {
+            $out[] = "Komisi CS {$kcs->name} Rp ".number_format($kcs->total, 0, ',', '.').' dibatalkan';
         }
         $poin = DB::selectOne("SELECT CAST(COALESCE(SUM(CASE WHEN type = 'earn' THEN points END), 0) AS SIGNED) AS dapat, CAST(COALESCE(SUM(CASE WHEN type = 'redeem' THEN -points END), 0) AS SIGNED) AS pakai FROM point_ledger WHERE sale_id = ?", [$id]);
         if ($poin->dapat > 0) {
@@ -333,7 +355,7 @@ class Penjualan
                 'service_id' => (int) $v->service_id, 'package_item_id' => $pk ? (int) $pk->id : null, 'package_id' => $pk ? (int) $pk->package_id : null, 'qty' => $pk ? 1 : $qty];
 
             if ($tid = (int) ($it['therapist_id'] ?? 0)) {
-                if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1', [$tid, $cabang])) {
+                if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1 AND category = \'terapis\'', [$tid, $cabang])) {
                     throw ValidationException::withMessages(["items.$i.therapist_id" => 'Terapis tidak ditemukan di cabang ini.']);
                 }
                 $l['therapist_id'] = $tid;
@@ -348,7 +370,7 @@ class Penjualan
             }
             $l = [...$l, 'item_id' => (int) $p->id, 'name' => $p->name, 'price' => (int) $p->price];
             if ($tid = (int) ($it['therapist_id'] ?? 0)) {
-                if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1', [$tid, $cabang])) {
+                if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1 AND category = \'terapis\'', [$tid, $cabang])) {
                     throw ValidationException::withMessages(["items.$i.therapist_id" => 'Terapis tidak ditemukan di cabang ini.']);
                 }
                 $l['therapist_id'] = $tid;
@@ -360,13 +382,7 @@ class Penjualan
             if ($cust && (! $cust->phone || ! $cust->birth_date)) {
                 throw ValidationException::withMessages(["items.$i.type" => 'Magic Card butuh nomor HP dan tanggal lahir customer. Lengkapi dulu di menu Customer.']);
             }
-            $l = [...$l, 'name' => 'Magic Card', 'price' => (int) Setting::get('membership')['price'], 'qty' => 1];
-            if ($tid = (int) ($it['therapist_id'] ?? 0)) {
-                if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1', [$tid, $cabang])) {
-                    throw ValidationException::withMessages(["items.$i.therapist_id" => 'Terapis tidak ditemukan di cabang ini.']);
-                }
-                $l['therapist_id'] = $tid;
-            }
+            $l = [...$l, 'name' => 'Magic Card', 'price' => (int) Setting::get('membership')['price'], 'qty' => 1];   // komisi penjual = CS bertugas
         } elseif ($it['type'] === 'voucher') {
             // dijual hanya di cabang tempat voucher berlaku, selama template aktif dan masa berlakunya belum lewat
             $v = DB::selectOne("SELECT id, name, sell_price FROM voucher_templates WHERE id = ? AND is_active = 1 AND sell_price IS NOT NULL AND (validity_mode = 'days' OR valid_until >= ?)

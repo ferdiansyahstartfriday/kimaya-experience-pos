@@ -16,7 +16,7 @@ class FakturController extends Controller
     public function show(Request $request, int $id)
     {
         $u = $request->user();
-        $s = DB::selectOne('SELECT s.*, b.name AS branch, b.address AS branch_address, u.name AS cashier FROM sales s JOIN branches b ON b.id = s.branch_id JOIN users u ON u.id = s.cashier_id WHERE s.id = ?', [$id]);
+        $s = DB::selectOne('SELECT s.*, b.name AS branch, b.address AS branch_address, u.name AS cashier, cs.name AS cs FROM sales s JOIN branches b ON b.id = s.branch_id JOIN users u ON u.id = s.cashier_id LEFT JOIN therapists cs ON cs.id = s.cs_id WHERE s.id = ?', [$id]);
         abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
 
         $items = DB::select('SELECT i.*, t.name AS therapist FROM sale_items i LEFT JOIN therapists t ON t.id = i.therapist_id WHERE i.sale_id = ? ORDER BY i.id', [$id]);
@@ -88,7 +88,7 @@ class FakturController extends Controller
             'poin' => $cust ? ['earned' => (int) array_sum(array_map(fn ($l) => $l->type === 'earn' ? $l->points : 0, $ledger)), 'balance' => (int) DB::selectOne('SELECT COALESCE(SUM(points), 0) AS s FROM point_ledger WHERE customer_id = ?', [$cust->id])->s] : null,
             'komisi' => $cs ? [] : array_values(array_filter($items, fn ($i) => $i->therapist && $i->commission_amount > 0)),
             // terapis cabang faktur untuk Koreksi komisi (baris voucher tidak berkomisi)
-            'terapisCabang' => $cs ? [] : DB::select('SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 ORDER BY name', [$s->branch_id]),
+            'terapisCabang' => $cs ? [] : DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'terapis' ORDER BY name", [$s->branch_id]),
             'riwayat' => $riwayat, 'vouchers' => $kodeJual,
             'pengajuan' => $pengajuan ? end($pengajuan) : null,   // pengajuan terakhir menentukan tombol di layar
         ]);
@@ -111,7 +111,7 @@ class FakturController extends Controller
             abort_unless($i, 404);
 
             $terapis = $d['therapist_id'] ?? null;
-            if ($terapis && ! DB::selectOne('SELECT 1 AS x FROM therapists WHERE id = ? AND branch_id = ?', [$terapis, $s->branch_id])) {
+            if ($terapis && ! DB::selectOne("SELECT 1 AS x FROM therapists WHERE id = ? AND branch_id = ? AND category = 'terapis'", [$terapis, $s->branch_id])) {
                 throw ValidationException::withMessages(['therapist_id' => 'Terapis harus dari cabang faktur ini.']);
             }
             if ($d['commission_amount'] > 0 && ! $terapis) {

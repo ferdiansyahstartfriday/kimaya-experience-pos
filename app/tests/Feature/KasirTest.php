@@ -299,17 +299,19 @@ class KasirTest extends TestCase
         $this->assertNull(DB::table('sales')->value('customer_id'));
     }
 
-    public function test_magic_card_menerbitkan_member_id_dan_komisi_penjual(): void
+    public function test_magic_card_menerbitkan_member_id_dan_komisi_cs_bertugas(): void
     {
+        $dewi = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'category' => 'cs', 'name' => 'Dewi', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         // 100.000 + service 5.000 = 105.000, pajak 10.500 -> 115.500
-        $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'items' => [['type' => 'membership', 'therapist_id' => $this->aya]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 115500, 'tendered' => 115500]]])
+        $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'cs_id' => $dewi, 'items' => [['type' => 'membership', 'therapist_id' => $this->aya]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 115500, 'tendered' => 115500]]])
             ->assertRedirect()->assertSessionDoesntHaveErrors();
 
         $c = DB::table('customers')->find($this->cust);
         $this->assertSame('MC-AAA-00002', $c->member_id);   // 00001 sudah dipakai Mira, dilewati
         $this->assertNotNull($c->member_since);
         $this->assertSame((int) DB::table('sales')->value('id'), (int) $c->member_sale_id);
-        $this->assertSame(20000, (int) DB::table('sale_items')->value('commission_amount'));
+        $this->assertSame([0, 20000, null], [(int) DB::table('sale_items')->value('commission_amount'), (int) DB::table('sale_items')->value('cs_commission_amount'), DB::table('sale_items')->value('therapist_id')]);   // komisi ke CS, terapis diabaikan
+        $this->assertSame($dewi, (int) DB::table('sales')->value('cs_id'));
         $this->assertSame(0, Poin::saldo($this->cust));   // Magic Card bukan layanan: tanpa poin
     }
 

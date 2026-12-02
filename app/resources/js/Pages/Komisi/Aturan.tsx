@@ -1,28 +1,30 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { Cari } from '@/Components/Filter';
-import { InputRp, Badge, Btn, Field, inputCls, Modal, Pager, Th, zebra } from '@/Components/ui';
+import { InputRp, Badge, Btn, Field, inputCls, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { rp } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 
-type Scope = 'service' | 'product' | 'membership';
-type Aturan = { id: number; scope: Scope; therapist_id: number | null; item_id: number | null; type: 'percent' | 'fixed'; value: number; therapist: string | null; item_name: string | null; skor: 0 | 1 | 2 | 3 };
+type Scope = 'service' | 'product';
+type Tipe = 'percent' | 'fixed';
+type Aturan = { id: number; scope: Scope; therapist_id: number | null; item_id: number | null; type: Tipe; value: number; note: string | null; is_active: number; therapist: string | null; item_name: string | null; skor: 0 | 1 | 2 | 3 };
+type AturanCs = { kind: 'voucher' | 'membership'; type: Tipe; value: number };
 type Props = {
-    rules: Paged<Aturan>; q: string; total: number;
+    rules: Paged<Aturan>; q: string; total: number; csRules: AturanCs[];
     terapis: { id: number; name: string; branch: string }[]; varian: { id: number; name: string; service: string }[]; produk: { id: number; name: string }[];
 };
 
-const SCOPE: Record<Scope, string> = { service: 'Layanan', product: 'Produk', membership: 'Membership' };
-const SEMUA: Record<Scope, string> = { service: 'Semua layanan', product: 'Semua produk', membership: 'Magic Card' };
+const SCOPE: Record<Scope, string> = { service: 'Layanan', product: 'Produk' };
+const SEMUA: Record<Scope, string> = { service: 'Semua layanan', product: 'Semua produk' };
+const KIND: Record<AturanCs['kind'], [string, string]> = { voucher: ['Penjualan voucher', 'Per voucher terjual. Voucher bisa punya nilai sendiri di form voucher.'], membership: ['Magic Card (member baru)', 'Per Magic Card terjual.'] };
 const PRIORITAS = [['Umum', 'grey'], ['Item', 'gold'], ['Terapis', 'blue'], ['Terapis + item', 'purple']] as const;
-const nilai = (r: { type: 'percent' | 'fixed'; value: number }) => (r.type === 'percent' ? `${r.value}%` : `${rp(r.value)}/unit`);
+const nilai = (r: { type: Tipe; value: number }) => (r.type === 'percent' ? `${r.value}%` : `${rp(r.value)}/unit`);
 
-export default function AturanKomisi({ rules, q, total, terapis, varian, produk }: Props) {
+export default function AturanKomisi({ rules, q, total, csRules, terapis, varian, produk }: Props) {
     const { can } = usePage<SharedProps>().props;
     const [edit, setEdit] = useState<Aturan | null>(null);
-    const [hapus, setHapus] = useState<Aturan | null>(null);
-    const kolom = can.komisiKelola ? 7 : 6;
+    const kolom = can.komisiKelola ? 8 : 7;
 
     return (
         <AppLayout title="Aturan komisi" subtitle="Yang paling spesifik menang. Komisi dihitung dari nilai baris setelah diskon, voucher tidak mengurangi." back={{ href: '/komisi', label: 'Komisi' }}>
@@ -31,24 +33,24 @@ export default function AturanKomisi({ rules, q, total, terapis, varian, produk 
                 <section className="rounded-3xl bg-white p-6">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-[17px] font-semibold">Daftar aturan</h2>
-                        <Cari initial={q} placeholder="Cari terapis atau item" />
+                        <Cari initial={q} placeholder="Cari terapis, item, atau catatan" />
                     </div>
                     <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
-                        <thead><tr><Th className="w-14">No</Th><Th>Cakupan</Th><Th>Terapis</Th><Th>Item</Th><Th>Nilai</Th><Th>Prioritas</Th>{can.komisiKelola && <Th>Aksi</Th>}</tr></thead>
+                        <thead><tr><Th className="w-14">No</Th><Th>Cakupan</Th><Th>Terapis</Th><Th>Item</Th><Th>Nilai</Th><Th>Prioritas</Th><Th>Status</Th>{can.komisiKelola && <Th>Aksi</Th>}</tr></thead>
                         <tbody>
                             {rules.rows.length === 0 && <tr><td colSpan={kolom} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada aturan yang cocok.</td></tr>}
                             {rules.rows.map((r, i) => (
-                                <tr key={r.id} className={edit?.id === r.id ? 'bg-pri-tint' : zebra(i)}>
+                                <tr key={r.id} className={`${edit?.id === r.id ? 'bg-pri-tint' : zebra(i)} ${r.is_active ? '' : 'text-[#8C8C8C]'}`}>
                                     <td className="px-4 py-3 text-[#8C8C8C]">{(rules.page - 1) * rules.per + i + 1}</td>
                                     <td className="px-4 py-3">{SCOPE[r.scope]}</td>
                                     <td className={`px-4 py-3 ${r.therapist ? 'font-bold' : ''}`}>{r.therapist ?? 'Semua'}</td>
-                                    <td className="px-4 py-3 font-bold">{r.item_name ?? SEMUA[r.scope]}</td>
+                                    <td className="px-4 py-3"><div className="font-bold">{r.item_name ?? SEMUA[r.scope]}</div>{r.note && <div className="text-[11px] font-normal text-[#8C8C8C]">{r.note}</div>}</td>
                                     <td className="whitespace-nowrap px-4 py-3 font-bold">{nilai(r)}</td>
                                     <td className="px-4 py-3"><Badge tone={PRIORITAS[r.skor][1]}>{PRIORITAS[r.skor][0]}</Badge></td>
+                                    <td className="px-4 py-3">{r.is_active ? <Badge tone="green">Aktif</Badge> : <Badge tone="grey">Nonaktif</Badge>}</td>
                                     {can.komisiKelola && (
                                         <td className="whitespace-nowrap px-4 py-3">
                                             <button onClick={() => setEdit(r)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</button>
-                                            <button onClick={() => setHapus(r)} className="ml-2 rounded-full bg-[#FDE8E6] px-3 py-1 text-[12px] font-semibold text-[#E5483B]">Hapus</button>
                                         </td>
                                     )}
                                 </tr>
@@ -56,6 +58,7 @@ export default function AturanKomisi({ rules, q, total, terapis, varian, produk 
                         </tbody>
                     </table></div>
                     <Pager total={rules.total} page={rules.page} per={rules.per} noun={`aturan (dari ${total})`} />
+                    <p className="mt-3 text-[12px] text-[#8C8C8C]">Aturan tidak dihapus, cukup dinonaktifkan lewat Edit supaya riwayatnya tetap ada. Transaksi lama tidak berubah.</p>
                     <div className="mt-5 border-t border-[#EEE] pt-4">
                         <div className="text-[13px] font-semibold">Urutan prioritas</div>
                         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -67,15 +70,13 @@ export default function AturanKomisi({ rules, q, total, terapis, varian, produk 
                 {can.komisiKelola && <Form key={edit?.id ?? 'baru'} edit={edit} terapis={terapis} varian={varian} produk={produk} onSelesai={() => setEdit(null)} />}
             </div>
 
-            {hapus && (
-                <Modal title="Hapus aturan?" sub="Transaksi lama tidak berubah. Transaksi baru memakai aturan lain yang berlaku." onClose={() => setHapus(null)}>
-                    <div className="rounded-2xl bg-[#F7F7F7] px-4 py-3 text-[14px]">{SCOPE[hapus.scope]} &middot; {hapus.therapist ?? 'Semua terapis'} &middot; <b>{hapus.item_name ?? SEMUA[hapus.scope]}</b> &middot; {nilai(hapus)}</div>
-                    <div className="mt-5 grid grid-cols-2 gap-3">
-                        <Btn tone="line" onClick={() => setHapus(null)}>Batal</Btn>
-                        <Btn tone="danger" onClick={() => router.delete(`/komisi/aturan/${hapus.id}`, { preserveScroll: true, onSuccess: () => { if (edit?.id === hapus.id) setEdit(null); setHapus(null); } })}>Hapus aturan</Btn>
-                    </div>
-                </Modal>
-            )}
+            <section className="mt-5 rounded-3xl bg-white p-6">
+                <h2 className="text-[17px] font-semibold">Komisi CS</h2>
+                <p className="text-[12px] text-[#8C8C8C]">Untuk CS bertugas yang dipilih di kasir. Isi 0 bila tanpa komisi. Penjualan lewat Toko Online dan voucher gratis tidak berkomisi.</p>
+                <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    {csRules.map((r) => <FormCs key={`${r.kind}-${r.type}-${r.value}`} aturan={r} ubah={can.komisiKelola} />)}
+                </div>
+            </section>
         </AppLayout>
     );
 }
@@ -84,7 +85,7 @@ export default function AturanKomisi({ rules, q, total, terapis, varian, produk 
 function Form({ edit, terapis, varian, produk, onSelesai }: { edit: Aturan | null; terapis: Props['terapis']; varian: Props['varian']; produk: Props['produk']; onSelesai: () => void }) {
     const { data, setData, post, put, processing, errors, reset } = useForm({
         scope: (edit?.scope ?? 'service') as Scope, therapist_id: edit?.therapist_id ? String(edit.therapist_id) : '', item_id: edit?.item_id ? String(edit.item_id) : '',
-        type: (edit?.type ?? 'percent') as 'percent' | 'fixed', value: edit ? String(edit.value) : '',
+        type: (edit?.type ?? 'percent') as Tipe, value: edit ? String(edit.value) : '', note: edit?.note ?? '', is_active: edit ? !!edit.is_active : true,
     });
     const opsi = { preserveScroll: true, onSuccess: () => { reset(); onSelesai(); } };
     const simpan = (e: React.FormEvent) => { e.preventDefault(); edit ? put(`/komisi/aturan/${edit.id}`, opsi) : post('/komisi/aturan', opsi); };
@@ -109,15 +110,12 @@ function Form({ edit, terapis, varian, produk, onSelesai }: { edit: Aturan | nul
                         {terapis.map((t) => <option key={t.id} value={t.id}>{t.name} - {t.branch.replace(/^Kimaya Experience /, '')}</option>)}
                     </select>
                 </Field>
-                {data.scope !== 'membership' && (
-                    <Field label="Item" error={errors.item_id} hint={`Kosongkan = ${SEMUA[data.scope].toLowerCase()}`}>
-                        <select value={data.item_id} onChange={(e) => setData('item_id', e.target.value)} className={inputCls}>
-                            <option value="">{SEMUA[data.scope]}</option>
-                            {data.scope === 'service' ? kelompok.map((k) => <optgroup key={k} label={k}>{varian.filter((x) => x.service === k).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>) : produk.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                        </select>
-                    </Field>
-                )}
-                {data.scope === 'membership' && <Field label="Item" error={errors.item_id}><div className="flex h-11 items-center rounded-xl bg-[#F4F4F4] px-4 text-[14px] text-[#5F5F5F]">Magic Card (komisi untuk penjual)</div></Field>}
+                <Field label="Item" error={errors.item_id} hint={`Kosongkan = ${SEMUA[data.scope].toLowerCase()}`}>
+                    <select value={data.item_id} onChange={(e) => setData('item_id', e.target.value)} className={inputCls}>
+                        <option value="">{SEMUA[data.scope]}</option>
+                        {data.scope === 'service' ? kelompok.map((k) => <optgroup key={k} label={k}>{varian.filter((x) => x.service === k).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>) : produk.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                </Field>
                 <Field label="Tipe">
                     <div className="flex rounded-xl bg-[#F4F4F4] p-1">
                         {([['percent', 'Persen'], ['fixed', 'Nominal / unit']] as const).map(([k, l]) => <button type="button" key={k} onClick={() => setData('type', k)} className={`flex-1 rounded-lg py-2 text-[13px] ${data.type === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
@@ -131,6 +129,14 @@ function Form({ edit, terapis, varian, produk, onSelesai }: { edit: Aturan | nul
                         <span className="absolute right-4 top-3 text-[13px] text-[#8C8C8C]">{persen ? '%' : 'Rp'}</span>
                     </div>
                 </Field>
+                <Field label="Catatan" error={errors.note} hint="Opsional, mis. alasan aturan ini dibuat">
+                    <input value={data.note} onChange={(e) => setData('note', e.target.value)} maxLength={255} className={inputCls} />
+                </Field>
+                {edit && (
+                    <Field label="Status" error={errors.is_active}>
+                        <div className="flex items-center gap-3 pt-1"><Toggle on={data.is_active} onChange={(v) => setData('is_active', v)} /><span className="text-[13px]">{data.is_active ? 'Aktif, dipakai untuk transaksi baru' : 'Nonaktif, tidak dipakai'}</span></div>
+                    </Field>
+                )}
             </div>
 
             {data.value !== '' && (
@@ -143,6 +149,32 @@ function Form({ edit, terapis, varian, produk, onSelesai }: { edit: Aturan | nul
                 <Btn type="button" tone="line" onClick={() => { reset(); onSelesai(); }}>Batal</Btn>
                 <Btn disabled={processing || data.value === ''}>{edit ? 'Simpan aturan' : 'Tambah aturan'}</Btn>
             </div>
+        </form>
+    );
+}
+
+// Satu aturan komisi CS global (voucher atau Magic Card); key berganti setelah disimpan = form diisi ulang dari server
+function FormCs({ aturan, ubah }: { aturan: AturanCs; ubah: boolean }) {
+    const { data, setData, put, processing, errors, isDirty } = useForm({ type: aturan.type, value: String(aturan.value) });
+    const persen = data.type === 'percent';
+
+    return (
+        <form onSubmit={(e) => { e.preventDefault(); put(`/komisi/aturan-cs/${aturan.kind}`, { preserveScroll: true }); }} className="rounded-2xl border border-[#EEE] p-4">
+            <div className="text-[15px] font-semibold">{KIND[aturan.kind][0]}</div>
+            <div className="text-[12px] text-[#8C8C8C]">{KIND[aturan.kind][1]} Sekarang: <b className="text-[#2B2B2B]">{aturan.value > 0 ? nilai(aturan) : 'tanpa komisi'}</b></div>
+            <div className="mt-3 flex flex-wrap items-start gap-3">
+                <div className="flex rounded-xl bg-[#F4F4F4] p-1">
+                    {([['percent', 'Persen'], ['fixed', 'Nominal']] as const).map(([k, l]) => <button type="button" key={k} disabled={!ubah} onClick={() => setData('type', k)} className={`rounded-lg px-4 py-2 text-[13px] ${data.type === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
+                </div>
+                <div className="relative min-w-[140px] flex-1">
+                    {persen
+                        ? <input type="number" min={0} max={100} disabled={!ubah} value={data.value} onChange={(e) => setData('value', e.target.value)} className={`${inputCls} pr-12`} />
+                        : <InputRp prefix={false} disabled={!ubah} className={`${inputCls} pr-12`} value={data.value} onChange={(d) => setData('value', d)} />}
+                    <span className="absolute right-4 top-3 text-[13px] text-[#8C8C8C]">{persen ? '%' : 'Rp'}</span>
+                </div>
+                {ubah && <Btn disabled={processing || !isDirty || data.value === ''}>Simpan</Btn>}
+            </div>
+            {(errors.value || errors.type) && <p className="mt-2 text-[12px] text-[#E5483B]">{errors.value || errors.type}</p>}
         </form>
     );
 }

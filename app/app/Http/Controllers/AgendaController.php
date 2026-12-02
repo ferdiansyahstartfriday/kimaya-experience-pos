@@ -44,7 +44,7 @@ class AgendaController extends Controller
         ], DB::select('SELECT t.id, t.name, t.is_active, s.start_time, s.end_time, l.kind, l.reason FROM therapists t
             LEFT JOIN therapist_schedules s ON s.therapist_id = t.id AND s.weekday = ?
             LEFT JOIN therapist_leaves l ON l.therapist_id = t.id AND l.date = ?
-            WHERE t.branch_id = ? AND (t.is_active = 1 OR EXISTS (SELECT 1 FROM appointment_items i WHERE i.therapist_id = t.id AND i.start_at >= ? AND i.start_at < ?))
+            WHERE t.branch_id = ? AND t.category = \'terapis\' AND (t.is_active = 1 OR EXISTS (SELECT 1 FROM appointment_items i WHERE i.therapist_id = t.id AND i.start_at >= ? AND i.start_at < ?))
             ORDER BY t.name', [$hari->isoWeekday(), $tgl, $cabang, $dari, $sampai]));
 
         $blok = array_map(fn ($i) => [
@@ -325,7 +325,7 @@ class AgendaController extends Controller
 
         return [
             'variants' => $variants,
-            'terapis' => DB::select('SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 ORDER BY name', [$cabang]),
+            'terapis' => DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'terapis' ORDER BY name", [$cabang]),
             'alasan' => DB::select('SELECT id, name FROM cancellation_reasons WHERE is_active = 1 ORDER BY name'),
             'customer' => ($id = (int) $request->query('customer')) ? DB::selectOne('SELECT id, name, phone, member_id IS NOT NULL AS member, zenwel_visits FROM customers WHERE id = ?', [$id]) : null,
         ];

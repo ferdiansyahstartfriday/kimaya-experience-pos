@@ -51,7 +51,8 @@ class KasirController extends Controller
             'layanan' => $layanan,
             'paket' => $paket,
             'produk' => DB::select('SELECT p.id, p.name, p.sku, p.price, p.unit, COALESCE(ps.qty, 0) AS stok FROM products p LEFT JOIN product_stocks ps ON ps.product_id = p.id AND ps.branch_id = ? WHERE p.is_active = 1 AND p.is_sellable = 1 AND p.price IS NOT NULL ORDER BY p.name', [$cabang]),
-            'terapis' => DB::select('SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 ORDER BY name', [$cabang]),
+            'terapis' => DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'terapis' ORDER BY name", [$cabang]),
+            'cs' => $this->csCabang($cabang),
             'metode' => DB::select("SELECT id, name, type FROM payment_methods WHERE is_active = 1 AND type <> 'voucher' AND (NOT EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id) OR EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id AND x.branch_id = ?)) ORDER BY FIELD(type, 'cash', 'qris', 'edc', 'transfer', 'point'), name", [$cabang]),
             'diskon' => DB::select('SELECT id, name, type, value FROM discount_types WHERE is_active = 1 AND (all_branches = 1 OR EXISTS (SELECT 1 FROM discount_type_branches x WHERE x.discount_type_id = discount_types.id AND x.branch_id = ?)) ORDER BY name', [$cabang]),
             'member' => [
@@ -140,6 +141,17 @@ class KasirController extends Controller
         return back();
     }
 
+    // CS aktif di cabang + bertugas (jam sekarang masuk jam kerja hari ini, tidak libur/cuti). Kasir memakai yang bertugas sebagai pilihan awal.
+    private function csCabang(int $cabang): array
+    {
+        $now = now(Jadwal::TZ);
+
+        return array_map(fn ($r) => ['id' => (int) $r->id, 'name' => $r->name, 'bertugas' => (bool) $r->bertugas], DB::select("SELECT t.id, t.name,
+                EXISTS (SELECT 1 FROM therapist_schedules s WHERE s.therapist_id = t.id AND s.weekday = ? AND s.start_time <= ? AND s.end_time >= ?)
+                AND NOT EXISTS (SELECT 1 FROM therapist_leaves l WHERE l.therapist_id = t.id AND l.date = ?) AS bertugas
+            FROM therapists t WHERE t.branch_id = ? AND t.is_active = 1 AND t.category = 'cs' ORDER BY t.name", [$now->isoWeekday(), $now->format('H:i:s'), $now->format('H:i:s'), $now->toDateString(), $cabang]));
+    }
+
     // Template voucher yang bisa dijual di cabang ini (katalog tab Voucher)
     private function voucherDijual(int $cabang): array
     {
@@ -156,7 +168,7 @@ class KasirController extends Controller
     private function bentuk(Request $request, bool $simpan = false): array
     {
         $d = $request->validate([
-            'customer_id' => 'nullable|integer', 'appointment_id' => 'nullable|integer', 'note' => 'nullable|string|max:500',
+            'customer_id' => 'nullable|integer', 'appointment_id' => 'nullable|integer', 'cs_id' => 'nullable|integer', 'note' => 'nullable|string|max:500',
             'jadwal' => 'nullable|date_format:Y-m-d\TH:i|after_or_equal:'.now(Jadwal::TZ)->format('Y-m-d').' 00:00|before_or_equal:+30 days',   // jam mulai layanan (WIB); kosong = sekarang; mundur paling jauh awal hari ini WIB
             'items' => 'nullable|array|max:40', 'items.*.type' => 'required|in:service,product,membership,voucher',
             'items.*.variant_id' => 'nullable|integer', 'items.*.product_id' => 'nullable|integer', 'items.*.voucher_id' => 'nullable|integer', 'items.*.qty' => 'nullable|integer',

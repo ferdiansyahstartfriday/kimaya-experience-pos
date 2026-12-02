@@ -238,15 +238,17 @@ Route::middleware('auth')->group(function () {
         Route::get('{key}/ekspor', [AnalitikController::class, 'ekspor'])->where('key', '[a-z]+');
     });
 
-    // ---- Komisi: laporan per terapis, aturan (Admin kelola, Owner lihat)
+    // ---- Komisi: laporan terapis dan CS (CS hanya total cabangnya), aturan dan ekspor hanya Admin
     Route::middleware('akses:komisi')->prefix('komisi')->group(function () {
         Route::get('/', [KomisiController::class, 'index'])->name('komisi');
-        Route::get('ekspor', [KomisiController::class, 'ekspor']);
-        Route::get('aturan', [KomisiController::class, 'aturan']);
+        Route::middleware('akses:komisi_rinci')->group(function () {
+            Route::get('ekspor', [KomisiController::class, 'ekspor']);
+            Route::get('aturan', [KomisiController::class, 'aturan']);
+        });
         Route::middleware('akses:komisi_kelola')->group(function () {
             Route::post('aturan', [KomisiController::class, 'store']);
             Route::put('aturan/{id}', [KomisiController::class, 'update'])->whereNumber('id');
-            Route::delete('aturan/{id}', [KomisiController::class, 'destroy'])->whereNumber('id');
+            Route::put('aturan-cs/{kind}', [KomisiController::class, 'aturanCs'])->whereIn('kind', ['voucher', 'membership']);
         });
     });
 

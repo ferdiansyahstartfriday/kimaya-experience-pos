@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
-// Modul Komisi: aturan (prioritas, CRUD), snapshot saat transaksi, laporan per terapis, ekspor, koreksi per faktur.
+// Modul Komisi: aturan (prioritas, CRUD), snapshot saat transaksi, laporan per terapis dan CS, ekspor, koreksi per faktur.
+// Komisi CS (seperti Kimaya Reserve): CS bertugas di kasir mendapat komisi penjualan voucher dan Magic Card.
 // Cabang A: tanpa pajak/service supaya nilai gampang dihitung. Layanan 60 menit Rp200.000, produk Rp50.000.
 class KomisiTest extends TestCase
 {
@@ -87,16 +88,18 @@ class KomisiTest extends TestCase
 
     public function test_akses_per_role(): void
     {
-        $this->get('/komisi')->assertForbidden();
+        // CS: boleh membuka laporan cabangnya (total saja), tidak boleh aturan, ekspor, dan mengubah aturan
+        $this->get('/komisi')->assertOk();
         $this->get('/komisi/aturan')->assertForbidden();
         $this->get('/komisi/ekspor')->assertForbidden();
+        $this->post('/komisi/aturan', [])->assertForbidden();
+        $this->put('/komisi/aturan-cs/voucher', ['type' => 'fixed', 'value' => 1])->assertForbidden();
 
         $this->actingAs($this->owner);                                      // Owner hanya memantau lewat Analitik (Laporan komisi), bukan menu Komisi
         $this->get('/komisi')->assertForbidden();
         $this->get('/komisi/aturan')->assertForbidden();
         $this->get('/komisi/ekspor')->assertForbidden();
         $this->post('/komisi/aturan', [])->assertForbidden();
-        $this->delete('/komisi/aturan/1')->assertForbidden();
 
         $this->actingAs($this->admin);
         $this->get('/komisi')->assertOk();
@@ -159,10 +162,27 @@ class KomisiTest extends TestCase
         $this->assertSame(12, (int) DB::table('commission_rules')->where('id', $id)->value('value'));
         $this->assertSame(1, DB::table('audit_logs')->where('action', 'komisi.aturan_ubah')->count());
 
-        $this->delete("/komisi/aturan/$id")->assertRedirect();
-        $this->assertNull(DB::table('commission_rules')->find($id));
-        $this->assertSame(1, DB::table('audit_logs')->where('action', 'komisi.aturan_hapus')->count());
-        $this->delete('/komisi/aturan/99999')->assertNotFound();
+        // tidak ada hapus (seperti Kimaya Reserve): nonaktifkan + catatan; kombinasi yang sama boleh dibuat lagi setelah yang lama nonaktif
+        $this->delete("/komisi/aturan/$id")->assertStatus(405);
+        $this->put("/komisi/aturan/$id", ['scope' => 'service', 'therapist_id' => $this->aya, 'item_id' => $this->v60, 'type' => 'percent', 'value' => 12, 'is_active' => false, 'note' => 'Promo selesai'])->assertSessionDoesntHaveErrors();
+        $r = DB::table('commission_rules')->find($id);
+        $this->assertSame([0, 'Promo selesai'], [(int) $r->is_active, $r->note]);
+        $this->assertSame(10000, Komisi::hitung('service', $this->v60, $this->aya, 1, 200000)[0]);   // aturan nonaktif tidak dipakai, kembali ke umum 5%
+        $this->post('/komisi/aturan', ['scope' => 'service', 'therapist_id' => $this->aya, 'item_id' => $this->v60, 'type' => 'percent', 'value' => 7])->assertSessionDoesntHaveErrors();
+        // mengaktifkan lagi aturan lama sekarang bentrok dengan yang baru
+        $this->put("/komisi/aturan/$id", ['scope' => 'service', 'therapist_id' => $this->aya, 'item_id' => $this->v60, 'type' => 'percent', 'value' => 12, 'is_active' => true])->assertSessionHasErrors('item_id');
+        $this->put('/komisi/aturan/99999', ['scope' => 'service', 'type' => 'percent', 'value' => 1])->assertNotFound();
+    }
+
+    public function test_aturan_komisi_cs_global(): void
+    {
+        $this->actingAs($this->admin);
+        $this->get('/komisi/aturan')->assertInertia(fn (Assert $p) => $p->where('csRules', fn ($r) => collect($r)->map(fn ($x) => [$x['kind'], $x['type'], (int) $x['value']])->all() === [['voucher', 'fixed', 0], ['membership', 'fixed', 20000]]));
+        $this->put('/komisi/aturan-cs/voucher', ['type' => 'percent', 'value' => 101])->assertSessionHasErrors('value');
+        $this->put('/komisi/aturan-cs/voucher', ['type' => 'percent', 'value' => 2])->assertSessionDoesntHaveErrors();
+        $this->assertSame(['percent', 2], [DB::table('cs_commission_rules')->where('kind', 'voucher')->value('type'), (int) DB::table('cs_commission_rules')->where('kind', 'voucher')->value('value')]);
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'komisi.aturan_cs')->count());
+        $this->put('/komisi/aturan-cs/lain', ['type' => 'percent', 'value' => 2])->assertNotFound();
     }
 
     public function test_validasi_aturan(): void
@@ -174,15 +194,15 @@ class KomisiTest extends TestCase
         $this->post('/komisi/aturan', ['scope' => 'service', 'therapist_id' => 99999, 'type' => 'fixed', 'value' => 5000])->assertSessionHasErrors('therapist_id');
         $this->post('/komisi/aturan', ['scope' => 'xx', 'type' => 'fixed', 'value' => 5000])->assertSessionHasErrors('scope');
 
-        // membership tidak punya item: item_id dibuang, jadi bentrok dengan aturan umum membership bawaan
-        $this->post('/komisi/aturan', ['scope' => 'membership', 'item_id' => $this->v60, 'type' => 'fixed', 'value' => 1000])->assertSessionHasErrors('item_id');
+        // Magic Card bukan lagi aturan terapis (pindah ke Komisi CS)
+        $this->post('/komisi/aturan', ['scope' => 'membership', 'type' => 'fixed', 'value' => 1000])->assertSessionHasErrors('scope');
     }
 
     public function test_daftar_aturan_prioritas_dan_cari(): void
     {
         $this->aturan(['therapist_id' => $this->aya, 'item_id' => $this->v60, 'value' => 10]);
         $this->actingAs($this->admin);
-        $this->get('/komisi/aturan')->assertInertia(fn (Assert $p) => $p->where('rules.total', 3)->where('rules.rows.2.skor', 3)->where('rules.rows.2.therapist', 'Aya')->where('rules.rows.2.item_name', 'Balinese 60 - Kimaya A')->where('rules.rows.0.skor', 0));
+        $this->get('/komisi/aturan')->assertInertia(fn (Assert $p) => $p->where('rules.total', 2)->where('rules.rows.1.skor', 3)->where('rules.rows.1.therapist', 'Aya')->where('rules.rows.1.item_name', 'Balinese 60 - Kimaya A')->where('rules.rows.0.skor', 0));
         $this->get('/komisi/aturan?q=aya')->assertInertia(fn (Assert $p) => $p->where('rules.total', 1));
         $this->get('/komisi/aturan?q=balinese 60')->assertInertia(fn (Assert $p) => $p->where('rules.total', 1));
     }
@@ -202,15 +222,15 @@ class KomisiTest extends TestCase
         $this->actingAs($this->admin);
         $this->get("/komisi?cabang={$this->a}&dari=2026-11-01&sampai=2026-11-26")->assertInertia(fn (Assert $p) => $p
             ->where('kpi', ['komisi' => 35000, 'omzet' => 700000, 'treatment' => 3, 'aktif' => 2])
-            ->where('terapis.rows.0.name', 'Aya')->where('terapis.rows.0.komisi', 25000)->where('terapis.rows.0.treatment', 2)->where('terapis.rows.0.omzet', 500000)
-            ->where('terapis.rows.1.name', 'Bimo')->where('terapis.rows.1.komisi', 10000)
+            ->where('staf.rows.0.name', 'Aya')->where('staf.rows.0.komisi', 25000)->where('staf.rows.0.treatment', 2)->where('staf.rows.0.omzet', 500000)
+            ->where('staf.rows.1.name', 'Bimo')->where('staf.rows.1.komisi', 10000)
             ->where('terpilih.name', 'Aya')->where('rincian.total', 2)->where('maks', 25000));
 
         // rincian terapis lain dan periode lain
-        $this->get("/komisi?cabang={$this->a}&dari=2026-11-01&sampai=2026-11-26&terapis={$this->bimo}")->assertInertia(fn (Assert $p) => $p->where('terpilih.name', 'Bimo')->where('rincian.total', 1));
+        $this->get("/komisi?cabang={$this->a}&dari=2026-11-01&sampai=2026-11-26&staf={$this->bimo}")->assertInertia(fn (Assert $p) => $p->where('terpilih.name', 'Bimo')->where('rincian.total', 1));
         $this->get("/komisi?cabang={$this->a}&dari=2026-10-01&sampai=2026-10-31")->assertInertia(fn (Assert $p) => $p->where('kpi.komisi', 10000));
         // cabang lain hanya terapisnya sendiri; tanggal terbalik ditukar
-        $this->get("/komisi?cabang={$this->b}&dari=2026-11-26&sampai=2026-11-01")->assertInertia(fn (Assert $p) => $p->where('dari', '2026-11-01')->where('kpi.komisi', 0)->where('terapis.total', 1));
+        $this->get("/komisi?cabang={$this->b}&dari=2026-11-26&sampai=2026-11-01")->assertInertia(fn (Assert $p) => $p->where('dari', '2026-11-01')->where('kpi.komisi', 0)->where('staf.total', 1));
     }
 
     public function test_laporan_zona_wib_batas_hari(): void
@@ -237,10 +257,101 @@ class KomisiTest extends TestCase
         $inv = DB::table('sales')->where('id', $sale)->value('invoice_no');
         $this->actingAs($this->admin);
         $r = $this->get("/komisi/ekspor?cabang={$this->a}&dari=2026-11-01&sampai=2026-11-30");
-        $r->assertOk()->assertDownload('komisi-AAA-2026-11-01-2026-11-30.csv');
+        $r->assertOk()->assertDownload('komisi-terapis-AAA-2026-11-01-2026-11-30.csv');
         $csv = str_replace('"', '', $r->streamedContent());   // fputcsv memberi kutip pada isi yang berspasi
         $this->assertStringStartsWith("\xEF\xBB\xBFTanggal (WIB);Invoice;Terapis", $csv);
         $this->assertStringContainsString("2026-11-26 10:00;$inv;Aya;Balinese Massage 60 menit;service;1;200000;5%;10000;", $csv);
+    }
+
+    // ---------- komisi CS (voucher dan Magic Card)
+
+    protected function staf(string $nama, int $cabang, string $kategori = 'cs'): int
+    {
+        return DB::table('therapists')->insertGetId(['branch_id' => $cabang, 'category' => $kategori, 'name' => $nama, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    protected function voucherJual(int $harga, array $o = []): int
+    {
+        return DB::table('voucher_templates')->insertGetId(array_merge(['name' => 'Voucher '.$harga.' '.uniqid(), 'type' => 'nominal', 'value' => $harga, 'sell_price' => $harga, 'validity_mode' => 'days', 'validity_days' => 90, 'all_branches' => true, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()], $o));
+    }
+
+    protected function bayar(array $items, int $total, ?int $cs)
+    {
+        return $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'cs_id' => $cs, 'items' => $items, 'payments' => [['method_id' => (int) DB::table('payment_methods')->where('type', 'cash')->value('id'), 'amount' => $total, 'tendered' => $total]]]);
+    }
+
+    public function test_cs_bertugas_wajib_bila_cabang_punya_cs(): void
+    {
+        $item = ['type' => 'product', 'product_id' => $this->produk, 'qty' => 1];
+        $this->bayar([$item], 50000, null)->assertSessionDoesntHaveErrors();   // cabang tanpa CS: tetap bisa jualan
+        $this->assertNull(DB::table('sales')->max('cs_id'));
+
+        $dewi = $this->staf('Dewi', $this->a);
+        $lain = $this->staf('Lina', $this->b);
+        $this->bayar([$item], 50000, null)->assertSessionHasErrors('cs_id');
+        $this->bayar([$item], 50000, $lain)->assertSessionHasErrors('cs_id');      // CS cabang lain
+        $this->bayar([$item], 50000, $this->aya)->assertSessionHasErrors('cs_id'); // terapis bukan CS
+        $this->bayar([$item], 50000, $dewi)->assertSessionDoesntHaveErrors();
+        $this->assertSame($dewi, (int) DB::table('sales')->orderByDesc('id')->value('cs_id'));
+
+        // staf CS tidak boleh dipilih sebagai terapis layanan
+        $this->bayar([$this->layanan($dewi)], 200000, $dewi)->assertSessionHasErrors('items.0.therapist_id');
+    }
+
+    public function test_komisi_cs_voucher_global_override_dan_magic_card(): void
+    {
+        $dewi = $this->staf('Dewi', $this->a);
+        $umum = $this->voucherJual(100000);
+        $khusus = $this->voucherJual(200000, ['cs_commission_type' => 'fixed', 'cs_commission_value' => 7500]);
+        $nol = $this->voucherJual(300000, ['cs_commission_type' => 'fixed', 'cs_commission_value' => 0]);
+
+        // aturan global voucher masih 0: voucher umum tanpa komisi, voucher khusus tetap memakai nilainya sendiri
+        $this->bayar([['type' => 'voucher', 'voucher_id' => $umum, 'qty' => 1], ['type' => 'voucher', 'voucher_id' => $khusus, 'qty' => 2]], 500000, $dewi)->assertSessionDoesntHaveErrors();
+        $baris = DB::table('sale_items')->orderBy('id')->get(['cs_commission_amount', 'cs_commission_label', 'commission_amount', 'therapist_id']);
+        $this->assertSame([[0, null], [15000, 'Rp 7.500/unit']], $baris->map(fn ($b) => [(int) $b->cs_commission_amount, $b->cs_commission_label])->all());
+
+        DB::table('cs_commission_rules')->where('kind', 'voucher')->update(['type' => 'percent', 'value' => 2]);
+        $this->bayar([['type' => 'voucher', 'voucher_id' => $umum, 'qty' => 1], ['type' => 'voucher', 'voucher_id' => $nol, 'qty' => 1]], 400000, $dewi)->assertSessionDoesntHaveErrors();
+        $sale = (int) DB::table('sales')->max('id');
+        $this->assertSame([2000, 0], DB::table('sale_items')->where('sale_id', $sale)->orderBy('id')->pluck('cs_commission_amount')->map(fn ($x) => (int) $x)->all());   // 2% global; override 0 = sengaja tanpa komisi
+
+        // Magic Card: komisi ke CS bertugas (aturan bawaan Rp20.000), bukan ke terapis
+        $this->bayar([['type' => 'membership', 'therapist_id' => $this->aya]], 100000, $dewi)->assertSessionDoesntHaveErrors();
+        $mc = DB::table('sale_items')->where('item_type', 'membership')->first();
+        $this->assertSame([20000, 0, null], [(int) $mc->cs_commission_amount, (int) $mc->commission_amount, $mc->therapist_id]);
+
+        // laporan CS (admin): voucher + Magic Card, void tidak dihitung
+        $void = $this->bayar([['type' => 'voucher', 'voucher_id' => $khusus, 'qty' => 1]], 200000, $dewi);
+        DB::table('sales')->where('id', DB::table('sales')->max('id'))->update(['status' => 'void']);
+        $this->actingAs($this->admin);
+        $this->get("/komisi?cabang={$this->a}&peran=cs")->assertInertia(fn (Assert $p) => $p
+            ->where('peran', 'cs')->where('kpi', ['komisi' => 37000, 'omzet' => 1000000, 'voucher' => 5, 'member' => 1])
+            ->where('staf.rows.0.name', 'Dewi')->where('staf.rows.0.komisi', 37000)->where('terpilih.name', 'Dewi')->where('rincian.total', 5));
+        // tab Terapis tidak memuat staf CS
+        $this->get("/komisi?cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->where('staf.rows', fn ($r) => ! collect($r)->pluck('name')->contains('Dewi')));
+        $r = $this->get("/komisi/ekspor?cabang={$this->a}&peran=cs&dari=2026-11-01&sampai=2026-11-30");
+        $r->assertDownload('komisi-cs-AAA-2026-11-01-2026-11-30.csv');
+        $this->assertStringContainsString(';CS;', str_replace('"', '', $r->streamedContent()));
+    }
+
+    public function test_cs_hanya_melihat_total_komisi_cabangnya(): void
+    {
+        $this->jual($this->layanan($this->aya), 200000);   // sebelum ada CS di cabang
+        $dewi = $this->staf('Dewi', $this->a);
+        $this->staf('Lina', $this->b);
+        $this->bayar([['type' => 'membership']], 100000, $dewi)->assertSessionDoesntHaveErrors();
+
+        $this->get("/komisi?cabang={$this->b}")->assertInertia(fn (Assert $p) => $p
+            ->where('cabang', $this->a)->where('kpi', ['komisi' => 10000])->where('terpilih', null)->where('rincian.total', 0)
+            ->where('staf.rows.0', fn ($r) => collect($r)->keys()->sort()->values()->all() === ['branch', 'id', 'is_active', 'komisi', 'name']));
+        $this->get('/komisi?peran=cs')->assertInertia(fn (Assert $p) => $p->where('kpi', ['komisi' => 20000])->where('staf.total', 1)->where('staf.rows.0.name', 'Dewi'));
+    }
+
+    public function test_void_menampilkan_komisi_cs_yang_batal(): void
+    {
+        $dewi = $this->staf('Dewi', $this->a);
+        $this->bayar([['type' => 'membership']], 100000, $dewi)->assertSessionDoesntHaveErrors();
+        $this->assertContains('Komisi CS Dewi Rp 20.000 dibatalkan', \App\Support\Penjualan::dampakVoid((int) DB::table('sales')->max('id')));
     }
 
     // ---------- koreksi per faktur

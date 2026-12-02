@@ -512,7 +512,7 @@ class Laporan
         [$cs, $cb] = $c->cab('ms.branch_id');
         $w = "WHERE c.member_since >= ? AND c.member_since < ?$cs";
         $b = [$c->a, $c->b, ...$cb];
-        $from = "FROM customers c LEFT JOIN sales ms ON ms.id = c.member_sale_id LEFT JOIN branches b ON b.id = ms.branch_id LEFT JOIN sale_items mi ON mi.sale_id = ms.id AND mi.item_type = 'membership' LEFT JOIN therapists t ON t.id = mi.therapist_id";
+        $from = "FROM customers c LEFT JOIN sales ms ON ms.id = c.member_sale_id LEFT JOIN branches b ON b.id = ms.branch_id LEFT JOIN sale_items mi ON mi.sale_id = ms.id AND mi.item_type = 'membership' LEFT JOIN therapists t ON t.id = COALESCE(ms.cs_id, mi.therapist_id)";
         $n = self::satu("SELECT COUNT(*) AS n FROM customers c LEFT JOIN sales ms ON ms.id = c.member_sale_id $w", $b)->n;
 
         return [

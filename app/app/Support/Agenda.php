@@ -22,7 +22,7 @@ class Agenda
             if (! $v) {
                 throw ValidationException::withMessages(["items.$i.variant_id" => 'Layanan tidak tersedia di cabang ini.']);
             }
-            if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1', [$it['therapist_id'], $cabang])) {
+            if (! DB::selectOne("SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1 AND category = 'terapis'", [$it['therapist_id'], $cabang])) {
                 throw ValidationException::withMessages(["items.$i.therapist_id" => 'Terapis tidak ditemukan di cabang ini.']);
             }
 

@@ -10,7 +10,7 @@ import type { SharedProps } from '@/types';
 
 type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; mulai: string | null; selesai: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; therapist_id: number | null; commission_amount: number; commission_label: string | null; commission_corrected: number };
 type Props = {
-    sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; branch_address: string | null; cashier: string; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number };
+    sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; branch_address: string | null; cashier: string; cs: string | null; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number };
     items: Item[]; customer: { id: number; name: string; member_id: string | null } | null;
     payments: { name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null }[];
     poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
@@ -95,7 +95,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
         <AppLayout
             title={`Faktur ${sale.invoice_no}`}
             back={customer && role !== 'owner' ? { href: `/customer?id=${customer.id}`, label: customer.name } : role === 'cs' ? { href: '/kasir', label: 'Kasir' } : { href: '/analitik', label: 'Analitik' }}
-            subtitle={<span className="flex items-center gap-2"><Badge tone={lunas ? 'green' : 'red'}>{lunas ? 'Lunas' : 'Void'}</Badge>{menunggu && <Badge tone="gold">Menunggu persetujuan {pengajuan!.type}</Badge>}{sale.refund_status === 'pending' && <Badge tone="gold">Refund menunggu uang kembali</Badge>}{sale.refund_status === 'refunded' && <Badge tone="green">Refund selesai</Badge>}{tgl(sale.sold_at)} &middot; {sale.branch} &middot; dibuat oleh {sale.cashier}</span>}
+            subtitle={<span className="flex items-center gap-2"><Badge tone={lunas ? 'green' : 'red'}>{lunas ? 'Lunas' : 'Void'}</Badge>{menunggu && <Badge tone="gold">Menunggu persetujuan {pengajuan!.type}</Badge>}{sale.refund_status === 'pending' && <Badge tone="gold">Refund menunggu uang kembali</Badge>}{sale.refund_status === 'refunded' && <Badge tone="green">Refund selesai</Badge>}{tgl(sale.sold_at)} &middot; {sale.branch} &middot; dibuat oleh {sale.cashier}{sale.cs ? ` · CS bertugas ${sale.cs}` : ''}</span>}
             action={<>{lunas && can.saleAjukan && !menunggu && <Btn tone="line" className="!border-0 !bg-[#FDE8E6] !text-[#E5483B]" onClick={() => setAjukan(true)}>Ajukan void</Btn>}<Btn onClick={() => window.print()}>Cetak struk</Btn></>}
         >
             <style>{`@media print { body * { visibility: hidden; } #struk, #struk * { visibility: visible; } #struk { display: block !important; position: absolute; left: 0; top: 0; width: 80mm; } @page { size: 80mm auto; margin: 4mm; } #struk { width: 72mm; } }`}</style>
@@ -245,7 +245,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                 )}
                 {sale.note && <div className="mt-2">Catatan: {sale.note}</div>}
                 <div className="mt-3 border-t border-dashed border-black pt-2 text-center">
-                    <div>Dilayani oleh {sale.cashier}</div>
+                    <div>Dilayani oleh {sale.cs ?? sale.cashier}</div>
                     <b>Terima kasih telah memilih Kimaya Experience</b>
                 </div>
             </div>

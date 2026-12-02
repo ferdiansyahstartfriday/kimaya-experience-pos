@@ -13,45 +13,65 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
-// Menu Komisi (Admin kelola, Owner lihat): laporan per terapis per periode + rincian per transaksi + ekspor, dan aturan komisi.
-// Angka laporan diambil dari snapshot sale_items.commission_amount, jadi mengubah aturan tidak mengubah transaksi lama.
-// Faktur void tidak dihitung. Koreksi per baris faktur ada di FakturController::koreksiKomisi.
+// Menu Komisi, logika seperti Kimaya Reserve: satu laporan dua peran.
+//  - Terapis: komisi layanan/produk (snapshot sale_items.commission_amount, terapis di baris).
+//  - CS: komisi penjualan voucher dan Magic Card (snapshot sale_items.cs_commission_amount, CS bertugas di sales.cs_id).
+// Admin melihat semuanya + rincian, aturan, ekspor. CS hanya cabangnya dan hanya total komisi per orang (jumlah item dan omzet
+// tidak dikirim supaya persen tidak bisa dihitung balik). Faktur void tidak dihitung. Mengubah aturan tidak mengubah transaksi lama.
+// Koreksi komisi terapis per baris faktur ada di FakturController::koreksiKomisi.
 class KomisiController extends Controller
 {
-
     public function index(Request $request)
     {
         [$branches, $cabang] = Cabang::pilih($request);
         [$dari, $sampai] = $this->periode($request);
         $bind = $this->bind($cabang, $dari, $sampai);
+        $peran = $this->peran($request);
+        $rinci = $this->rinci($request);
 
-        // satu baris per terapis aktif di cabang ini + terapis lain (mis. sudah nonaktif) yang punya komisi di periode ini
-        $semua = DB::select("SELECT t.id, t.name, t.is_active, b.name AS branch,
-                CAST(COALESCE(x.treatment, 0) AS SIGNED) AS treatment, CAST(COALESCE(x.omzet, 0) AS SIGNED) AS omzet, CAST(COALESCE(x.komisi, 0) AS SIGNED) AS komisi
-            FROM therapists t JOIN branches b ON b.id = t.branch_id
-            LEFT JOIN (SELECT i.therapist_id, SUM(CASE WHEN i.item_type = 'service' THEN i.qty ELSE 0 END) AS treatment,
-                    SUM(CASE WHEN i.commission_amount > 0 THEN i.net_amount ELSE 0 END) AS omzet, SUM(i.commission_amount) AS komisi {$this->dasar()} GROUP BY i.therapist_id) x ON x.therapist_id = t.id
-            WHERE (t.branch_id = ? AND t.is_active = 1) OR x.therapist_id IS NOT NULL
-            ORDER BY komisi DESC, t.name", [...$bind, $cabang]);
+        // satu baris per staf aktif peran ini di cabang + staf lain (mis. sudah nonaktif / pindah kategori) yang punya komisi di periode ini
+        $semua = $peran === 'cs'
+            ? DB::select("SELECT t.id, t.name, t.is_active, b.name AS branch,
+                    CAST(COALESCE(x.voucher, 0) AS SIGNED) AS voucher, CAST(COALESCE(x.member, 0) AS SIGNED) AS member, CAST(COALESCE(x.omzet, 0) AS SIGNED) AS omzet, CAST(COALESCE(x.komisi, 0) AS SIGNED) AS komisi
+                FROM therapists t JOIN branches b ON b.id = t.branch_id
+                LEFT JOIN (SELECT s.cs_id, SUM(CASE WHEN i.item_type = 'voucher' THEN i.qty ELSE 0 END) AS voucher, SUM(CASE WHEN i.item_type = 'membership' THEN i.qty ELSE 0 END) AS member,
+                        SUM(i.net_amount) AS omzet, SUM(i.cs_commission_amount) AS komisi {$this->dasarCs()} GROUP BY s.cs_id) x ON x.cs_id = t.id
+                WHERE (t.branch_id = ? AND t.is_active = 1 AND t.category = 'cs') OR x.cs_id IS NOT NULL
+                ORDER BY komisi DESC, t.name", [...$bind, $cabang])
+            : DB::select("SELECT t.id, t.name, t.is_active, b.name AS branch,
+                    CAST(COALESCE(x.treatment, 0) AS SIGNED) AS treatment, CAST(COALESCE(x.omzet, 0) AS SIGNED) AS omzet, CAST(COALESCE(x.komisi, 0) AS SIGNED) AS komisi
+                FROM therapists t JOIN branches b ON b.id = t.branch_id
+                LEFT JOIN (SELECT i.therapist_id, SUM(CASE WHEN i.item_type = 'service' THEN i.qty ELSE 0 END) AS treatment,
+                        SUM(CASE WHEN i.commission_amount > 0 THEN i.net_amount ELSE 0 END) AS omzet, SUM(i.commission_amount) AS komisi {$this->dasar()} GROUP BY i.therapist_id) x ON x.therapist_id = t.id
+                WHERE (t.branch_id = ? AND t.is_active = 1 AND t.category = 'terapis') OR x.therapist_id IS NOT NULL
+                ORDER BY komisi DESC, t.name", [...$bind, $cabang]);
 
-        $terpilih = collect($semua)->firstWhere('id', (int) $request->query('terapis')) ?? ($semua[0] ?? null);
+        $jumlah = fn (string $k) => (int) array_sum(array_column($semua, $k));
+        $kpi = ['komisi' => $jumlah('komisi')];
+        if ($rinci) {
+            $kpi += $peran === 'cs'
+                ? ['omzet' => $jumlah('omzet'), 'voucher' => $jumlah('voucher'), 'member' => $jumlah('member')]
+                : ['omzet' => $jumlah('omzet'), 'treatment' => $jumlah('treatment'), 'aktif' => count(array_filter($semua, fn ($t) => $t->is_active))];
+        } else {
+            $semua = array_map(fn ($t) => (object) ['id' => $t->id, 'name' => $t->name, 'is_active' => $t->is_active, 'branch' => $t->branch, 'komisi' => $t->komisi], $semua);
+        }
+
+        $terpilih = $rinci ? (collect($semua)->firstWhere('id', (int) $request->query('staf')) ?? ($semua[0] ?? null)) : null;
         [$per, $halaman] = Page::ukuran(null, (int) $request->query('page', 1));
+        $rincian = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 10];
+        if ($terpilih) {
+            $rincian = $peran === 'cs'
+                ? Page::of('i.id, i.item_name, i.item_type, i.qty, i.net_amount, i.cs_commission_amount AS commission_amount, i.cs_commission_label AS commission_label, 0 AS commission_corrected, s.id AS sale_id, s.invoice_no, s.sold_at, c.name AS customer',
+                    $this->dasarCs().' AND s.cs_id = ?', [...$bind, $terpilih->id], 's.sold_at DESC, i.id DESC', (int) $request->query('dpage', 1), null, 'dpage')
+                : Page::of('i.id, i.item_name, i.item_type, i.qty, i.net_amount, i.commission_amount, i.commission_label, i.commission_corrected, s.id AS sale_id, s.invoice_no, s.sold_at, c.name AS customer',
+                    $this->dasar().' AND i.therapist_id = ?', [...$bind, $terpilih->id], 's.sold_at DESC, i.id DESC', (int) $request->query('dpage', 1), null, 'dpage');
+        }
 
         return Inertia::render('Komisi/Index', [
-            'branches' => $branches, 'cabang' => $cabang, 'dari' => $dari, 'sampai' => $sampai,
-            'kpi' => [
-                'komisi' => (int) array_sum(array_column($semua, 'komisi')),
-                'omzet' => (int) array_sum(array_column($semua, 'omzet')),
-                'treatment' => (int) array_sum(array_column($semua, 'treatment')),
-                'aktif' => count(array_filter($semua, fn ($t) => $t->is_active)),
-            ],
-            'terapis' => ['rows' => array_slice($semua, ($halaman - 1) * $per, $per), 'total' => count($semua), 'page' => $halaman, 'per' => $per],
+            'branches' => $branches, 'cabang' => $cabang, 'dari' => $dari, 'sampai' => $sampai, 'peran' => $peran, 'kpi' => $kpi,
+            'staf' => ['rows' => array_slice($semua, ($halaman - 1) * $per, $per), 'total' => count($semua), 'page' => $halaman, 'per' => $per],
             'maks' => max([1, ...array_column($semua, 'komisi')]),   // panjang batang terpanjang = 100%
-            'terpilih' => $terpilih,
-            'rincian' => $terpilih ? Page::of(
-                'i.id, i.item_name, i.item_type, i.qty, i.net_amount, i.commission_amount, i.commission_label, i.commission_corrected, s.id AS sale_id, s.invoice_no, s.sold_at, c.name AS customer',
-                $this->dasar().' AND i.therapist_id = ?', [...$bind, $terpilih->id], 's.sold_at DESC, i.id DESC', (int) $request->query('dpage', 1), null, 'dpage',
-            ) : ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 10],
+            'terpilih' => $terpilih, 'rincian' => $rincian,
         ]);
     }
 
@@ -60,38 +80,43 @@ class KomisiController extends Controller
     {
         [, $cabang] = Cabang::pilih($request);
         [$dari, $sampai] = $this->periode($request);
-        $baris = DB::select("SELECT s.sold_at, s.invoice_no, t.name AS terapis, i.item_name, i.item_type, i.qty, i.net_amount, i.commission_label, i.commission_amount, i.commission_corrected
-            {$this->dasar()} AND i.commission_amount > 0 ORDER BY t.name, s.sold_at, i.id", $this->bind($cabang, $dari, $sampai));
+        $peran = $this->peran($request);
+        $baris = $peran === 'cs'
+            ? DB::select("SELECT s.sold_at, s.invoice_no, t.name AS staf, i.item_name, i.item_type, i.qty, i.net_amount, i.cs_commission_label AS commission_label, i.cs_commission_amount AS commission_amount, 0 AS commission_corrected
+                {$this->dasarCs()} AND i.cs_commission_amount > 0 ORDER BY t.name, s.sold_at, i.id", $this->bind($cabang, $dari, $sampai))
+            : DB::select("SELECT s.sold_at, s.invoice_no, t.name AS staf, i.item_name, i.item_type, i.qty, i.net_amount, i.commission_label, i.commission_amount, i.commission_corrected
+                {$this->dasar()} AND i.commission_amount > 0 ORDER BY t.name, s.sold_at, i.id", $this->bind($cabang, $dari, $sampai));
         $kode = DB::table('branches')->where('id', $cabang)->value('code');
 
-        return response()->streamDownload(function () use ($baris) {
+        return response()->streamDownload(function () use ($baris, $peran) {
             $f = fopen('php://output', 'w');
             fwrite($f, "\xEF\xBB\xBF");
-            fputcsv($f, ['Tanggal (WIB)', 'Invoice', 'Terapis', 'Item', 'Jenis', 'Qty', 'Dasar', 'Aturan', 'Komisi', 'Dikoreksi'], ';');
+            fputcsv($f, ['Tanggal (WIB)', 'Invoice', $peran === 'cs' ? 'CS' : 'Terapis', 'Item', 'Jenis', 'Qty', 'Dasar', 'Aturan', 'Komisi', 'Dikoreksi'], ';');
             foreach ($baris as $r) {
-                fputcsv($f, [Jadwal::wib($r->sold_at)->format('Y-m-d H:i'), $r->invoice_no, $r->terapis, $r->item_name, $r->item_type, $r->qty, $r->net_amount, $r->commission_label ?? '', $r->commission_amount, $r->commission_corrected ? 'ya' : ''], ';');
+                fputcsv($f, [Jadwal::wib($r->sold_at)->format('Y-m-d H:i'), $r->invoice_no, $r->staf, $r->item_name, $r->item_type, $r->qty, $r->net_amount, $r->commission_label ?? '', $r->commission_amount, $r->commission_corrected ? 'ya' : ''], ';');
             }
             fclose($f);
-        }, "komisi-$kode-$dari-$sampai.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }, "komisi-$peran-$kode-$dari-$sampai.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function aturan(Request $request)
     {
         $cari = trim((string) $request->query('q'));
         $q = "%$cari%";
-        $dasar = "FROM (SELECT r.id, r.scope, r.therapist_id, r.item_id, r.type, r.value, t.name AS therapist,
+        $dasar = "FROM (SELECT r.id, r.scope, r.therapist_id, r.item_id, r.type, r.value, r.note, r.is_active, t.name AS therapist,
                 CASE r.scope WHEN 'service' THEN (SELECT CONCAT(v.name, ' - ', REPLACE(br.name, 'Kimaya Experience ', '')) FROM service_variants v JOIN services s ON s.id = v.service_id JOIN branches br ON br.id = s.branch_id WHERE v.id = r.item_id) WHEN 'product' THEN (SELECT p.name FROM products p WHERE p.id = r.item_id) END AS item_name
-            FROM commission_rules r LEFT JOIN therapists t ON t.id = r.therapist_id WHERE r.is_active = 1) r WHERE (? = '' OR r.therapist LIKE ? OR r.item_name LIKE ?)";
+            FROM commission_rules r LEFT JOIN therapists t ON t.id = r.therapist_id) r WHERE (? = '' OR r.therapist LIKE ? OR r.item_name LIKE ? OR r.note LIKE ?)";
 
-        $rules = Page::of('r.*', $dasar, [$cari, $q, $q], 'r.id', (int) $request->query('page', 1));
+        $rules = Page::of('r.*', $dasar, [$cari, $q, $q, $q], 'r.is_active DESC, r.id', (int) $request->query('page', 1));
         foreach ($rules['rows'] as $r) {
             $r->skor = Komisi::skor($r);   // 3 terapis+item, 2 terapis, 1 item, 0 umum (badge Prioritas)
         }
 
         return Inertia::render('Komisi/Aturan', [
             'rules' => $rules, 'q' => (string) $request->query('q'),
-            'total' => (int) DB::table('commission_rules')->where('is_active', 1)->count(),
-            'terapis' => DB::select('SELECT t.id, t.name, b.name AS branch FROM therapists t JOIN branches b ON b.id = t.branch_id WHERE t.is_active = 1 ORDER BY b.name, t.name'),
+            'total' => (int) DB::table('commission_rules')->count(),
+            'csRules' => DB::select('SELECT kind, type, value FROM cs_commission_rules ORDER BY kind'),
+            'terapis' => DB::select("SELECT t.id, t.name, b.name AS branch FROM therapists t JOIN branches b ON b.id = t.branch_id WHERE t.is_active = 1 AND t.category = 'terapis' ORDER BY b.name, t.name"),
             // layanan milik cabang: nama kelompok ikut nama cabang supaya layanan bernama sama tidak tercampur
             'varian' => DB::select("SELECT v.id, v.name, CONCAT(s.name, ' - ', REPLACE(b.name, 'Kimaya Experience ', '')) AS service FROM service_variants v JOIN services s ON s.id = v.service_id JOIN branches b ON b.id = s.branch_id ORDER BY b.name, s.name, v.duration_min"),
             'produk' => DB::select('SELECT id, name FROM products WHERE is_sellable = 1 ORDER BY name'),
@@ -101,30 +126,35 @@ class KomisiController extends Controller
     public function store(Request $request)
     {
         $d = $this->validated($request);
-        DB::insert('INSERT INTO commission_rules (scope, therapist_id, item_id, type, value, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, NOW(), NOW())', [$d['scope'], $d['therapist_id'], $d['item_id'], $d['type'], $d['value']]);
+        DB::insert('INSERT INTO commission_rules (scope, therapist_id, item_id, type, value, note, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, NOW(), NOW())', [$d['scope'], $d['therapist_id'], $d['item_id'], $d['type'], $d['value'], $d['note']]);
         Audit::catat($request->user()->id, 'komisi.aturan_tambah', 'commission_rules', (int) DB::getPdo()->lastInsertId(), null, $d);
 
         return back();
     }
 
+    // Aturan tidak dihapus (seperti Kimaya Reserve): dinonaktifkan supaya jejaknya tetap ada. Transaksi lama memakai snapshot.
     public function update(Request $request, int $id)
     {
-        $lama = DB::table('commission_rules')->where('id', $id)->where('is_active', 1)->first();
+        $lama = DB::table('commission_rules')->where('id', $id)->first();
         abort_unless($lama, 404);
         $d = $this->validated($request, $id);
-        DB::update('UPDATE commission_rules SET scope = ?, therapist_id = ?, item_id = ?, type = ?, value = ?, updated_at = NOW() WHERE id = ?', [$d['scope'], $d['therapist_id'], $d['item_id'], $d['type'], $d['value'], $id]);
+        DB::update('UPDATE commission_rules SET scope = ?, therapist_id = ?, item_id = ?, type = ?, value = ?, note = ?, is_active = ?, updated_at = NOW() WHERE id = ?', [$d['scope'], $d['therapist_id'], $d['item_id'], $d['type'], $d['value'], $d['note'], $d['is_active'], $id]);
         Audit::catat($request->user()->id, 'komisi.aturan_ubah', 'commission_rules', $id, (array) $lama, $d);
 
         return back();
     }
 
-    // Aman dihapus: transaksi lama memakai snapshot, bukan aturan ini.
-    public function destroy(Request $request, int $id)
+    // Komisi CS global: penjualan voucher dan Magic Card. Voucher boleh punya nilai sendiri di template (menggantikan aturan ini).
+    public function aturanCs(Request $request, string $kind)
     {
-        $lama = DB::table('commission_rules')->where('id', $id)->first();
+        $lama = DB::table('cs_commission_rules')->where('kind', $kind)->first();
         abort_unless($lama, 404);
-        DB::delete('DELETE FROM commission_rules WHERE id = ?', [$id]);
-        Audit::catat($request->user()->id, 'komisi.aturan_hapus', 'commission_rules', $id, (array) $lama, null);
+        $d = $request->validate([
+            'type' => 'required|in:percent,fixed',
+            'value' => 'required|integer|min:0|max:'.($request->input('type') === 'percent' ? 100 : 100000000),
+        ]);
+        DB::update('UPDATE cs_commission_rules SET type = ?, value = ?, updated_at = NOW() WHERE kind = ?', [$d['type'], (int) $d['value'], $kind]);
+        Audit::catat($request->user()->id, 'komisi.aturan_cs', 'cs_commission_rules', 0, (array) $lama, $d + ['kind' => $kind]);
 
         return back();
     }
@@ -132,24 +162,38 @@ class KomisiController extends Controller
     private function validated(Request $request, ?int $id = null): array
     {
         $in = $request->validate([
-            'scope' => 'required|in:service,product,membership',
+            'scope' => 'required|in:service,product',
             'therapist_id' => 'nullable|integer|exists:therapists,id',
             'item_id' => 'nullable|integer',
             'type' => 'required|in:percent,fixed',
             'value' => 'required|integer|min:0|max:'.($request->input('type') === 'percent' ? 100 : 100000000),
+            'note' => 'nullable|string|max:255',
+            'is_active' => 'boolean',
         ]);
-        // item_id = varian layanan atau produk; membership tidak punya item
-        $item = $in['scope'] === 'membership' ? null : ($in['item_id'] ?? null);
+        // item_id = varian layanan atau produk
+        $item = $in['item_id'] ?? null;
         if ($item && ! DB::table($in['scope'] === 'service' ? 'service_variants' : 'products')->where('id', $item)->exists()) {
             throw ValidationException::withMessages(['item_id' => 'Item tidak ditemukan.']);
         }
         $terapis = $in['therapist_id'] ?? null;
-        // dua aturan dengan cakupan, terapis, dan item sama akan rebutan, jadi ditolak
-        if (DB::selectOne('SELECT 1 AS x FROM commission_rules WHERE scope = ? AND therapist_id <=> ? AND item_id <=> ? AND id <> ?', [$in['scope'], $terapis, $item, (int) $id])) {
-            throw ValidationException::withMessages(['item_id' => 'Aturan untuk kombinasi cakupan, terapis, dan item ini sudah ada. Ubah aturan yang lama.']);
+        $aktif = $id ? (int) ($in['is_active'] ?? 1) : 1;
+        // dua aturan AKTIF dengan cakupan, terapis, dan item sama akan rebutan, jadi ditolak
+        if ($aktif && DB::selectOne('SELECT 1 AS x FROM commission_rules WHERE is_active = 1 AND scope = ? AND therapist_id <=> ? AND item_id <=> ? AND id <> ?', [$in['scope'], $terapis, $item, (int) $id])) {
+            throw ValidationException::withMessages(['item_id' => 'Sudah ada aturan aktif untuk kombinasi cakupan, terapis, dan item ini. Ubah atau nonaktifkan aturan yang lama.']);
         }
 
-        return ['scope' => $in['scope'], 'therapist_id' => $terapis, 'item_id' => $item, 'type' => $in['type'], 'value' => (int) $in['value']];
+        return ['scope' => $in['scope'], 'therapist_id' => $terapis, 'item_id' => $item, 'type' => $in['type'], 'value' => (int) $in['value'],
+            'note' => trim((string) ($in['note'] ?? '')) ?: null, 'is_active' => $aktif];
+    }
+
+    private function peran(Request $request): string
+    {
+        return $request->query('peran') === 'cs' ? 'cs' : 'terapis';
+    }
+
+    private function rinci(Request $request): bool
+    {
+        return in_array($request->user()->role, config('permissions.abilities.komisi_rinci'), true);
     }
 
     private function periode(Request $request): array
@@ -163,10 +207,17 @@ class KomisiController extends Controller
         return [$cabang, Jadwal::rentang($dari)[0], Jadwal::rentang($sampai)[1]];
     }
 
-    // Baris transaksi berkomisi: faktur selesai (bukan void) di satu cabang dan periode, ada terapisnya, bukan penjualan voucher
+    // Baris komisi terapis: faktur selesai (bukan void) di satu cabang dan periode, ada terapisnya, bukan penjualan voucher
     private function dasar(): string
     {
         return "FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN therapists t ON t.id = i.therapist_id LEFT JOIN customers c ON c.id = s.customer_id
             WHERE s.status = 'completed' AND s.branch_id = ? AND s.sold_at >= ? AND s.sold_at < ? AND i.item_type <> 'voucher'";
+    }
+
+    // Baris komisi CS: penjualan voucher dan Magic Card pada faktur selesai yang punya CS bertugas
+    private function dasarCs(): string
+    {
+        return "FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN therapists t ON t.id = s.cs_id LEFT JOIN customers c ON c.id = s.customer_id
+            WHERE s.status = 'completed' AND s.branch_id = ? AND s.sold_at >= ? AND s.sold_at < ? AND i.item_type IN ('voucher', 'membership')";
     }
 }

@@ -16,7 +16,7 @@ return [
         'terapis'    => ['label' => 'Terapis',    'path' => '/terapis',    'roles' => ['admin']],
         'customer'   => ['label' => 'Customer',   'path' => '/customer',   'roles' => ['cs', 'admin']],
         'analitik'   => ['label' => 'Analitik',   'path' => '/analitik',   'roles' => ['cs', 'admin', 'owner']],
-        'komisi'     => ['label' => 'Komisi',     'path' => '/komisi',     'roles' => ['admin']],
+        'komisi'     => ['label' => 'Komisi',     'path' => '/komisi',     'roles' => ['cs', 'admin']],   // CS: cabangnya sendiri, total komisi per orang saja
         'void'       => ['label' => 'Void',       'path' => '/void',       'roles' => ['admin']],
         'pengaturan' => ['label' => 'Pengaturan', 'path' => '/pengaturan', 'roles' => ['admin']],
     ],
@@ -48,7 +48,8 @@ return [
         'settlement_simpan' => ['cs'],          // CS menyimpan settlement cabangnya (termasuk pesanan online cabang itu); Admin dan Owner memantau
         'toko_admin' => ['admin'],              // Toko Online: kupon, pengaturan toko (rekening), dan mutasi bank yang belum cocok; CS tidak punya
         'faktur_lihat' => ['cs', 'admin', 'owner'], // buka struk faktur (dari Customer dan dari laporan Analitik); hanya baca
-        'komisi_kelola' => ['admin'],           // tambah/ubah/hapus aturan komisi
+        'komisi_rinci' => ['admin'],            // jumlah item, omzet, rincian per faktur, aturan, ekspor. CS hanya melihat total komisi per orang (seperti Kimaya Reserve)
+        'komisi_kelola' => ['admin'],           // tambah/ubah/nonaktifkan aturan komisi
         'komisi_koreksi' => ['admin'],          // ganti terapis / nilai komisi per baris faktur. CS tidak boleh melihat nilai/persen komisi (keputusan user 27 Nov)
     ],
 ];

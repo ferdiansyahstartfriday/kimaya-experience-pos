@@ -14,7 +14,7 @@ const sel = 'h-10 w-full rounded-xl border border-[#E4E4E4] bg-white px-3 text-[
 const hariIni = () => new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Kasir(props: Props) {
-    const { cabang, branches, layanan, paket, produk, terapis, metode, diskon, member, poin, voucher, metodeVoucher, prefill } = props;
+    const { cabang, branches, layanan, paket, produk, terapis, cs, metode, diskon, member, poin, voucher, metodeVoucher, prefill } = props;
 
     const [tab, setTab] = useState<'layanan' | 'paket' | 'produk' | 'voucher' | 'magic'>('layanan');
     const [vch, setVch] = useState<{ code: string } | null>(null);   // baris kode voucher di pembayaran (maks satu)
@@ -27,6 +27,8 @@ export default function Kasir(props: Props) {
     const [trx, setTrx] = useState<Disc>({ kind: 'none' });
     const [bayar, setBayar] = useState<Bayar[]>([]);
     const [note, setNote] = useState('');
+    // CS bertugas (komisi penjualan voucher dan Magic Card): awalnya CS yang sedang jam kerja; satu-satunya CS langsung terpilih
+    const [csId, setCsId] = useState(() => String((cs.find((c) => c.bertugas) ?? (cs.length === 1 ? cs[0] : null))?.id ?? ''));
     const [jadwal, setJadwal] = useState('');   // jam mulai layanan (WIB, 'YYYY-MM-DDTHH:mm'); kosong = sekarang
     const [hasil, setHasil] = useState<Hasil | null>(null);
     // hasil cek kode muncul di bawah area gulir: gulirkan supaya kasir langsung melihatnya
@@ -119,7 +121,7 @@ export default function Kasir(props: Props) {
     // ---- kiriman ke server (pratinjau dan simpan memakai bentuk yang sama)
     const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, package_item_id: l.package_item_id, product_id: l.product_id, voucher_id: l.voucher_id, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ product_id: o.product_id })), discount: l.discount }));
     const body = () => ({
-        customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, note, jadwal: jadwal || null, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
+        customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, cs_id: csId ? Number(csId) : null, note, jadwal: jadwal || null, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
         payments: [...(vch?.code.trim() && metodeVoucher ? [{ method_id: metodeVoucher, code: vch.code }] : []), ...bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
             method_id: b.method_id, amount: Number(b.amount), tendered: b.type === 'cash' && b.tendered ? Number(b.tendered) : undefined,
             points: b.type === 'point' ? Math.round((Number(b.amount) / poin.redeem_value) * poin.redeem_step) : undefined,
@@ -184,7 +186,8 @@ export default function Kasir(props: Props) {
     const jmlTerapisLengkap = lines.every((l) => l.type !== 'service' || l.therapist_id);
     const adaLayanan = lines.some((l) => l.type === 'service');
     const bolehNanti = !!cust && lines.length > 0 && lines.every((l) => l.type === 'service') && jmlTerapisLengkap && !proses;
-    const bolehBayar = !!hasil && lines.length > 0 && hasil.problems.length === 0 && !galat && !proses;
+    const kurangCs = cs.length > 0 && !csId;
+    const bolehBayar = !!hasil && lines.length > 0 && hasil.problems.length === 0 && !galat && !proses && !kurangCs;
     const card = 'rounded-[20px] bg-white p-5 text-left shadow-[0_1px_2px_#0000000A] transition hover:ring-2 hover:ring-pri/40';
 
     return (
@@ -304,7 +307,7 @@ export default function Kasir(props: Props) {
                                     {l.paket && row('Durasi', <span className="font-semibold">{l.service!.variants.find((v) => v.id === l.variant_id)?.durasi} menit</span>)}
                                     {l.paket && !l.options.length && (l.service!.variants.find((v) => v.id === l.variant_id)?.pilihan.length ?? 0) > 0 && row('Bahan', <select value="" onChange={(e) => ubah(l.key, { options: [{ product_id: Number(e.target.value), label: e.target.selectedOptions[0].text }] })} className={sel}><option value="">Pilih bahan</option>{l.service!.variants.find((v) => v.id === l.variant_id)!.pilihan.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>)}
                                     {l.type === 'service' && !l.paket && row('Durasi', <select value={l.variant_id} onChange={(e) => ubah(l.key, { variant_id: Number(e.target.value) })} className={sel}>{l.service!.variants.map((v) => <option key={v.id} value={v.id}>{v.durasi} menit - {rp(v.price)}</option>)}</select>)}
-                                    {(l.type === 'service' || l.type === 'membership') && row(l.type === 'membership' ? 'Penjual' : 'Terapis', <select value={l.therapist_id ?? ''} onChange={(e) => ubah(l.key, { therapist_id: e.target.value ? Number(e.target.value) : null })} className={sel}><option value="">{l.type === 'membership' ? 'Pilih penjual (opsional)' : 'Pilih terapis'}</option>{terapis.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>)}
+                                    {l.type === 'service' && row('Terapis', <select value={l.therapist_id ?? ''} onChange={(e) => ubah(l.key, { therapist_id: e.target.value ? Number(e.target.value) : null })} className={sel}><option value="">Pilih terapis</option>{terapis.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>)}
                                     {l.paket && row('Harga', <b className="text-right text-[15px]">{hr ? rp(hr.gross) : ''}</b>)}
                                     {l.type !== 'membership' && !l.paket && row('Jumlah', (
                                         <div className="flex items-center justify-between">
@@ -392,8 +395,14 @@ export default function Kasir(props: Props) {
                             </div>
                         ))}
 
-                        {lines.length > 0 && (galat || hasil?.problems[0]
-                            ? <div className="pt-1 text-[12px] text-[#B7791F]">&bull; {galat || hasil?.problems[0]}</div>
+                        {cs.length > 0 && (
+                            <div className="flex items-center gap-2 pt-2">
+                                <span className="w-24 shrink-0 text-[#8C8C8C]">CS bertugas</span>
+                                <select value={csId} onChange={(e) => setCsId(e.target.value)} className={sel}><option value="">Pilih CS</option>{cs.map((c) => <option key={c.id} value={c.id}>{c.name}{c.bertugas ? '' : ' (di luar jam kerja)'}</option>)}</select>
+                            </div>
+                        )}
+                        {lines.length > 0 && (galat || hasil?.problems[0] || kurangCs
+                            ? <div className="pt-1 text-[12px] text-[#B7791F]">&bull; {galat || hasil?.problems[0] || 'Pilih CS yang bertugas.'}</div>
                             : <div className="pt-1 text-[13px] font-semibold text-[#2EAE74]">Pembayaran pas.</div>)}
                         {adaLayanan && !prefill?.appointment_id && (
                             <div className="mt-2 rounded-xl bg-[#F8F8F8] p-3">

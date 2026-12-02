@@ -9,8 +9,9 @@ import type { Paged, SharedProps } from '@/types';
 type Sel = { tipe: 'kerja' | 'libur' | 'cuti'; jam: string | null };
 type Jadwal = { weekday: number; start: string; end: string };
 type Libur = { date: string; kind: 'libur' | 'cuti'; reason: string | null };
-type Terapis = { id: number; name: string; phone: string | null; is_active: number; branch_id: number; cells: Sel[]; jadwal: Jadwal[]; libur: Libur[] };
-type Props = { therapists: Paged<Terapis>; branches: CabangOpt[]; cabang: number; days: string[]; today: string; prev: string; next: string };
+type Kategori = 'terapis' | 'cs';
+type Terapis = { id: number; name: string; phone: string | null; is_active: number; branch_id: number; category: Kategori; cells: Sel[]; jadwal: Jadwal[]; libur: Libur[] };
+type Props = { therapists: Paged<Terapis>; branches: CabangOpt[]; cabang: number; kategori: Kategori; jumlah: Partial<Record<Kategori, number>>; days: string[]; today: string; prev: string; next: string };
 
 const HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 const SINGKAT = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
@@ -22,9 +23,10 @@ const rentang = (days: string[]) => {
     const a = tgl(days[0]), b = tgl(days[6]);
     return `${a.getUTCDate()}${a.getUTCMonth() !== b.getUTCMonth() ? ' ' + BULAN[a.getUTCMonth()] : ''} - ${b.getUTCDate()} ${BULAN[b.getUTCMonth()]} ${b.getUTCFullYear()}`;
 };
+const LABEL: Record<Kategori, string> = { terapis: 'Terapis', cs: 'CS' };
 const CHIP = { kerja: 'bg-pri-tint text-pri', libur: 'bg-[#EFEFEF] text-[#8C8C8C]', cuti: 'bg-[#FDE8E6] text-[#E5483B]' };
 
-export default function TerapisPage({ therapists, branches, cabang, days, today, prev, next }: Props) {
+export default function TerapisPage({ therapists, branches, cabang, kategori, jumlah, days, today, prev, next }: Props) {
     const { can } = usePage<SharedProps>().props;
     const [form, setForm] = useState<Terapis | 'baru' | null>(null);
     const namaCabang = shortName(branches.find((b) => b.id === cabang)?.name ?? '');
@@ -32,11 +34,14 @@ export default function TerapisPage({ therapists, branches, cabang, days, today,
 
     return (
         <KartuLayout
-            title="Terapis & jadwal"
-            sub="Jam kerja mingguan dan libur per tanggal. CS bisa mengatur terapis di cabangnya sendiri."
-            action={can.pengaturanUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Terapis baru</Btn>}
+            title="Terapis & CS"
+            sub="Jam kerja mingguan dan libur per tanggal. CS dipilih sebagai CS bertugas di kasir dan mendapat komisi penjualan voucher dan Magic Card."
+            action={can.pengaturanUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> {LABEL[kategori]} baru</Btn>}
         >
-            <Head title="Terapis & jadwal" />
+            <Head title="Terapis & CS" />
+            <div className="mb-4 inline-flex rounded-full bg-[#F4F4F4] p-1">
+                {(['terapis', 'cs'] as const).map((k) => <button key={k} onClick={() => visit({ kategori: k === 'terapis' ? null : k })} className={`rounded-full px-5 py-1.5 text-[13px] ${kategori === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{LABEL[k]} ({jumlah[k] ?? 0})</button>)}
+            </div>
             <div className="mb-4 flex items-center gap-3">
                 <select value={cabang} onChange={(e) => visit({ cabang: e.target.value })} className="h-10 rounded-full bg-[#F4F4F4] px-5 text-[13px] font-medium outline-none">
                     {branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}
@@ -54,13 +59,13 @@ export default function TerapisPage({ therapists, branches, cabang, days, today,
             <table className="w-full border-separate border-spacing-0 text-[13px]">
                 <thead>
                     <tr>
-                        <Th className="!px-3">No</Th><Th className="!px-3">Terapis</Th>
+                        <Th className="!px-3">No</Th><Th className="!px-3">{LABEL[kategori]}</Th>
                         {days.map((d, i) => <Th key={d} className={`!px-1 text-center ${d === today ? '!bg-[#1D4ED8]' : ''}`}>{SINGKAT[i]} {tgl(d).getUTCDate()}</Th>)}
                         {can.pengaturanUbah && <Th className="!px-3">Aksi</Th>}
                     </tr>
                 </thead>
                 <tbody>
-                    {therapists.rows.length === 0 && <tr><td colSpan={10} className="px-3 py-10 text-center text-[#8C8C8C]">Belum ada terapis di cabang ini.</td></tr>}
+                    {therapists.rows.length === 0 && <tr><td colSpan={10} className="px-3 py-10 text-center text-[#8C8C8C]">Belum ada {kategori === 'cs' ? 'CS' : 'terapis'} di cabang ini.</td></tr>}
                     {therapists.rows.map((t, i) => (
                         <tr key={t.id} className={zebra(i)}>
                             <td className="px-3 py-3 text-[#8C8C8C]">{(therapists.page - 1) * therapists.per + i + 1}</td>
@@ -70,23 +75,23 @@ export default function TerapisPage({ therapists, branches, cabang, days, today,
                             </td>
                             {t.is_active ? t.cells.map((c, d) => (
                                 <td key={d} className="px-[3px] py-2"><span className={`block rounded-[10px] py-2 text-center text-[11px] font-semibold ${CHIP[c.tipe]}`}>{c.jam?.replace(/:/g, '.') ??(c.tipe === 'cuti' ? 'Cuti' : 'Libur')}</span></td>
-                            )) : <td colSpan={7} className="px-3 py-3 text-[12px] text-[#8C8C8C]">Tidak dijadwalkan, terapis nonaktif</td>}
+                            )) : <td colSpan={7} className="px-3 py-3 text-[12px] text-[#8C8C8C]">Tidak dijadwalkan, nonaktif</td>}
                             {can.pengaturanUbah && <td className="px-3 py-3"><button onClick={() => setForm(t)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</button></td>}
                         </tr>
                     ))}
                 </tbody>
             </table>
-            <Pager total={therapists.total} page={therapists.page} per={therapists.per} noun={`terapis ${namaCabang}`} />
-            <p className="mt-4 rounded-xl bg-pri-tint px-4 py-3 text-[13px] text-pri">Agenda dan kasir memberi peringatan bila terapis dipilih di luar jam kerja, saat libur, atau sedang cuti. Terapis tidak punya akun login; komisi tetap tercatat atas namanya.</p>
+            <Pager total={therapists.total} page={therapists.page} per={therapists.per} noun={`${kategori === 'cs' ? 'CS' : 'terapis'} ${namaCabang}`} />
+            <p className="mt-4 rounded-xl bg-pri-tint px-4 py-3 text-[13px] text-pri">Agenda dan kasir memberi peringatan bila terapis dipilih di luar jam kerja, saat libur, atau sedang cuti. Terapis dan CS tidak punya akun login; komisi tetap tercatat atas namanya. CS tidak muncul di pilihan terapis.</p>
 
-            {form && <TerapisForm key={form === 'baru' ? 'baru' : form.id} terapis={form === 'baru' ? null : form} branches={branches} cabang={cabang} today={today} onClose={() => setForm(null)} />}
+            {form && <TerapisForm key={form === 'baru' ? 'baru' : form.id} terapis={form === 'baru' ? null : form} branches={branches} cabang={cabang} kategori={kategori} today={today} onClose={() => setForm(null)} />}
         </KartuLayout>
     );
 }
 
-function TerapisForm({ terapis, branches, cabang, today, onClose }: { terapis: Terapis | null; branches: CabangOpt[]; cabang: number; today: string; onClose: () => void }) {
+function TerapisForm({ terapis, branches, cabang, kategori, today, onClose }: { terapis: Terapis | null; branches: CabangOpt[]; cabang: number; kategori: Kategori; today: string; onClose: () => void }) {
     const { data, setData, post, put, processing, errors } = useForm({
-        name: terapis?.name ?? '', phone: terapis?.phone ?? '', branch_id: String(terapis?.branch_id ?? cabang), is_active: terapis ? !!terapis.is_active : true,
+        name: terapis?.name ?? '', phone: terapis?.phone ?? '', branch_id: String(terapis?.branch_id ?? cabang), category: terapis?.category ?? kategori, is_active: terapis ? !!terapis.is_active : true,
         // 7 baris Senin..Minggu; terapis baru: Senin-Sabtu 10.00-18.00, Minggu libur
         jadwal: HARI.map((_, i) => {
             const j = terapis?.jadwal.find((x) => x.weekday === i + 1);
@@ -112,13 +117,18 @@ function TerapisForm({ terapis, branches, cabang, today, onClose }: { terapis: T
     const err = (k: string) => errors[k as keyof typeof errors];
 
     return (
-        <Modal title={terapis ? 'Edit terapis' : 'Terapis baru'} sub={terapis ? `${terapis.name} · ${branches.find((b) => b.id === terapis.branch_id)?.name ?? ''}` : 'Jam kerja dan libur bisa diubah kapan saja'} onClose={onClose}>
+        <Modal title={terapis ? `Edit ${LABEL[terapis.category]}` : `${LABEL[kategori]} baru`} sub={terapis ? `${terapis.name} · ${branches.find((b) => b.id === terapis.branch_id)?.name ?? ''}` : 'Jam kerja dan libur bisa diubah kapan saja'} onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Nama" error={errors.name}><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                     <Field label="No HP" error={errors.phone}><input className={inputCls} value={data.phone} onChange={(e) => setData('phone', e.target.value)} /></Field>
                     <Field label="Cabang" error={errors.branch_id}>
                         <select className={inputCls} value={data.branch_id} onChange={(e) => setData('branch_id', e.target.value)}>{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select>
+                    </Field>
+                    <Field label="Kategori" error={errors.category}>
+                        <div className="flex rounded-xl bg-[#F4F4F4] p-1">
+                            {(['terapis', 'cs'] as const).map((k) => <button type="button" key={k} onClick={() => setData('category', k)} className={`flex-1 rounded-lg py-2 text-[13px] ${data.category === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{LABEL[k]}</button>)}
+                        </div>
                     </Field>
                     <div>
                         <span className="text-[13px] font-medium">Status</span>

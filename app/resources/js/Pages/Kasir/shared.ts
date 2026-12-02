@@ -28,7 +28,7 @@ export type Hasil = {
 export type Props = {
     cabang: { id: number; code: string; name: string } | null;   // null = Admin belum memilih cabang
     branches: { id: number; name: string }[];   // pilihan cabang untuk Admin; kosong untuk CS
-    layanan: Layanan[]; paket: Paket[]; produk: Produk[]; terapis: { id: number; name: string }[]; metode: Metode[]; diskon: Diskon[];
+    layanan: Layanan[]; paket: Paket[]; produk: Produk[]; terapis: { id: number; name: string }[]; cs: { id: number; name: string; bertugas: boolean }[]; metode: Metode[]; diskon: Diskon[];
     member: { price: number; percent: number; birthdayVariant: number | null; varian: number[] };
     poin: { enabled: boolean; redeem_step: number; redeem_value: number };
     voucher: VoucherJual[]; metodeVoucher: number | null;

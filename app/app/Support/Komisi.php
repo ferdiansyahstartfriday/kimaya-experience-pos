@@ -7,9 +7,10 @@ use Illuminate\Support\Facades\DB;
 // Komisi satu baris transaksi, dihitung saat transaksi disimpan lalu di-snapshot di sale_items.commission_amount.
 // Prioritas (paling spesifik menang): terapis + item > terapis > item > umum. Persen dihitung dari nilai baris setelah diskon;
 // nominal tetap dikali qty. Tanpa terapis hanya aturan item/umum yang berlaku.
+// Komisi CS (seperti Kimaya Reserve): penjualan voucher dan Magic Card untuk CS bertugas, lihat cs().
 class Komisi
 {
-    // $scope: service | product | membership. $item = variant_id / product_id (NULL untuk membership).
+    // $scope: service | product. $item = variant_id / product_id.
     // Hasil [komisi, label aturan] mis. [12500, '5%'] atau [10000, 'Rp 10.000/unit']; tanpa aturan [0, null].
     public static function hitung(string $scope, ?int $item, ?int $terapis, int $qty, int $net): array
     {
@@ -23,9 +24,26 @@ class Komisi
             return [0, null];
         }
 
-        return $r->type === 'percent'
-            ? [(int) round($net * $r->value / 100), $r->value.'%']
-            : [(int) $r->value * $qty, 'Rp '.number_format($r->value, 0, ',', '.').'/unit'];
+        return self::nilai($r->type, (int) $r->value, $qty, $net);
+    }
+
+    // Komisi CS untuk satu baris voucher atau Magic Card. Voucher boleh punya nilai sendiri di template (menggantikan aturan global).
+    // Hasil [komisi, label]; nilai 0 / tanpa aturan = [0, null].
+    public static function cs(string $kind, ?int $voucherId, int $qty, int $net): array
+    {
+        $r = $kind === 'voucher' && $voucherId
+            ? DB::selectOne('SELECT cs_commission_type AS type, cs_commission_value AS value FROM voucher_templates WHERE id = ? AND cs_commission_type IS NOT NULL', [$voucherId])
+            : null;
+        $r ??= DB::selectOne('SELECT type, value FROM cs_commission_rules WHERE kind = ?', [$kind]);
+
+        return $r && $r->value > 0 ? self::nilai($r->type, (int) $r->value, $qty, $net) : [0, null];
+    }
+
+    private static function nilai(string $type, int $value, int $qty, int $net): array
+    {
+        return $type === 'percent'
+            ? [(int) round($net * $value / 100), $value.'%']
+            : [$value * $qty, 'Rp '.number_format($value, 0, ',', '.').'/unit'];
     }
 
     // terapis+item (3) > terapis (2) > item (1) > umum (0)

@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
-// Terapis + jam kerja mingguan + libur/cuti per tanggal. Admin mengubah; Owner hanya melihat.
+// Staf (terapis dan CS) + jam kerja mingguan + libur/cuti per tanggal. Admin mengubah; Owner hanya melihat.
+// CS = staf kategori cs: dipilih sebagai "CS bertugas" di kasir dan mendapat komisi penjualan voucher dan Magic Card (seperti Kimaya Reserve).
 // ponytail: CS mengatur jadwal cabangnya lewat menu Agenda (belum dibangun), bukan lewat Pengaturan.
 class TerapisController extends Controller
 {
@@ -24,7 +25,8 @@ class TerapisController extends Controller
         $branches = DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name');
         $cabang = collect($branches)->firstWhere('id', (int) $request->query('cabang'))->id ?? ($branches[0]->id ?? 0);
 
-        $data = Page::of('id, name, phone, is_active, branch_id', 'FROM therapists WHERE branch_id = ?', [$cabang], 'is_active DESC, name', (int) $request->query('page', 1));
+        $kategori = $request->query('kategori') === 'cs' ? 'cs' : 'terapis';
+        $data = Page::of('id, name, phone, is_active, branch_id, category', 'FROM therapists WHERE branch_id = ? AND category = ?', [$cabang, $kategori], 'is_active DESC, name', (int) $request->query('page', 1));
         $ids = array_column($data['rows'], 'id');
 
         $jadwal = $libur = collect();
@@ -62,6 +64,8 @@ class TerapisController extends Controller
             'therapists' => $data,
             'branches' => $branches,
             'cabang' => $cabang,
+            'kategori' => $kategori,
+            'jumlah' => collect(DB::select('SELECT category, COUNT(*) AS n FROM therapists WHERE branch_id = ? GROUP BY category', [$cabang]))->pluck('n', 'category'),
             'days' => $hari,
             'today' => $today->toDateString(),
             'prev' => $minggu->subWeek()->toDateString(),
@@ -73,11 +77,11 @@ class TerapisController extends Controller
     {
         $d = $this->validated($request);
         DB::transaction(function () use ($d) {
-            DB::insert('INSERT INTO therapists (branch_id, name, phone, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())', [$d['branch_id'], $d['name'], $d['phone'], $d['is_active']]);
+            DB::insert('INSERT INTO therapists (branch_id, category, name, phone, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())', [$d['branch_id'], $d['category'], $d['name'], $d['phone'], $d['is_active']]);
             $this->simpanJadwal((int) DB::getPdo()->lastInsertId(), $d);
         });
 
-        return redirect('/terapis?cabang='.$d['branch_id']);
+        return redirect('/terapis?cabang='.$d['branch_id'].($d['category'] === 'cs' ? '&kategori=cs' : ''));
     }
 
     public function update(Request $request, int $id)
@@ -85,7 +89,7 @@ class TerapisController extends Controller
         $d = $this->validated($request);
         abort_unless(DB::table('therapists')->where('id', $id)->exists(), 404);
         DB::transaction(function () use ($d, $id) {
-            DB::update('UPDATE therapists SET branch_id=?, name=?, phone=?, is_active=?, updated_at=NOW() WHERE id=?', [$d['branch_id'], $d['name'], $d['phone'], $d['is_active'], $id]);
+            DB::update('UPDATE therapists SET branch_id=?, category=?, name=?, phone=?, is_active=?, updated_at=NOW() WHERE id=?', [$d['branch_id'], $d['category'], $d['name'], $d['phone'], $d['is_active'], $id]);
             $this->simpanJadwal($id, $d);
         });
 
@@ -112,6 +116,7 @@ class TerapisController extends Controller
             'name' => 'required|string|max:255',
             'phone' => 'nullable|string|max:30',
             'branch_id' => 'required|exists:branches,id',
+            'category' => 'nullable|in:terapis,cs',   // kosong = terapis
             'is_active' => 'boolean',
             'jadwal' => 'required|array|size:7',
             'jadwal.*.weekday' => 'required|integer|between:1,7|distinct',
@@ -136,7 +141,7 @@ class TerapisController extends Controller
         }
 
         return [
-            'name' => trim($d['name']), 'phone' => trim((string) ($d['phone'] ?? '')) ?: null, 'branch_id' => (int) $d['branch_id'],
+            'name' => trim($d['name']), 'phone' => trim((string) ($d['phone'] ?? '')) ?: null, 'branch_id' => (int) $d['branch_id'], 'category' => $d['category'] ?? 'terapis',
             'is_active' => (int) ($d['is_active'] ?? 1), 'jadwal' => $jadwal, 'libur' => $d['libur'] ?? [],
         ];
     }

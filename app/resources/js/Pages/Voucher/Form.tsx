@@ -8,10 +8,12 @@ type Varian = { id: number; name: string; duration_min: number };
 type Props = {
     template: {
         id: number; name: string; type: Tipe; value: number | null; max_discount: number | null; min_transaction: number | null; sell_price: number | null;
+        cs_commission_type: 'percent' | 'fixed' | null; cs_commission_value: number | null;
         validity_mode: 'days' | 'date'; validity_days: number | null; valid_until: string | null; is_active: boolean;
         branch_ids: number[] | null; services: { service_id: number; variant_ids: number[] | null }[] | null;
     } | null;
     branches: { id: number; name: string }[];
+    csUmum: { type: 'percent' | 'fixed'; value: number } | null;
     // layanan milik cabang: per cabang -> kategori -> layanan
     layanan: { id: number; kategori: { name: string; services: { id: number; name: string; variants: Varian[] }[] }[] }[];
 };
@@ -21,7 +23,7 @@ const Rupiah = InputRp;   // komponen bersama di Components/ui
 const radio = (on: boolean, disabled = false) => `flex items-center gap-2 text-[14px] ${on ? 'font-semibold' : 'text-[#5F5F5F]'} ${disabled ? 'opacity-40' : ''}`;
 const dot = (on: boolean) => <span className={`grid size-5 place-items-center rounded-full border-2 ${on ? 'border-pri' : 'border-[#DADADA]'}`}>{on && <span className="size-2.5 rounded-full bg-pri" />}</span>;
 
-export default function Form({ template: t, branches, layanan }: Props) {
+export default function Form({ template: t, branches, csUmum, layanan }: Props) {
     const semua = layanan.flatMap((b) => b.kategori.flatMap((k) => k.services.map((sv) => ({ ...sv, branch_id: b.id }))));
     const semuaVarian = (id: number) => semua.find((sv) => sv.id === id)?.variants.map((v) => v.id) ?? [];
     const awalLayanan: Record<number, number[]> = {};
@@ -32,6 +34,7 @@ export default function Form({ template: t, branches, layanan }: Props) {
         validity_mode: t?.validity_mode ?? 'days', validity_days: String(t?.validity_days ?? 90), valid_until: t?.valid_until ?? '',
         branch_scope: t && t.branch_ids ? 'some' : 'all', branch_ids: t?.branch_ids ?? ([] as number[]),
         service_scope: t && t.services ? 'some' : 'all', selected: awalLayanan, is_active: t?.is_active ?? true,
+        cs_mode: (t?.cs_commission_type ?? '') as '' | 'percent' | 'fixed', cs_value: String(t?.cs_commission_value ?? ''),   // '' = ikut aturan komisi CS umum
     });
     const err = (k: string) => (errors as Record<string, string>)[k];
     const free = data.type === 'free_treatment';
@@ -43,6 +46,7 @@ export default function Form({ template: t, branches, layanan }: Props) {
 
     transform((d) => ({
         name: d.name, type: d.type, value: free ? null : ke(d.value), max_discount: d.type === 'percent' ? ke(d.max_discount) : null, min_transaction: ke(d.min_transaction), sell_price: ke(d.sell_price),
+        cs_commission_type: d.cs_mode || null, cs_commission_value: d.cs_mode ? ke(d.cs_value) : null,
         validity_mode: d.validity_mode, validity_days: d.validity_mode === 'days' ? ke(d.validity_days) : null, valid_until: d.validity_mode === 'date' ? d.valid_until || null : null,
         branch_scope: d.branch_scope, branch_ids: d.branch_scope === 'some' ? d.branch_ids : [],
         service_scope: free ? 'some' : d.service_scope, services: Object.entries(d.selected).filter(([id, v]) => v.length && berlakuDi(d).includes(milik(Number(id)))).map(([id, variants]) => ({ service_id: Number(id), variants })), is_active: d.is_active,
@@ -88,6 +92,17 @@ export default function Form({ template: t, branches, layanan }: Props) {
                         )}
                         <Field label="Minimal transaksi" error={err('min_transaction')} hint="Kosongkan bila tanpa minimal"><Rupiah value={data.min_transaction} onChange={(v) => setData('min_transaction', v)} /></Field>
                         <Field label="Harga jual" error={err('sell_price')} hint="Kosongkan bila hanya diterbitkan gratis oleh Admin"><Rupiah value={data.sell_price} onChange={(v) => setData('sell_price', v)} /></Field>
+                        {data.sell_price !== '' && (
+                            <Field label="Komisi CS (opsional)" error={err('cs_commission_value') || err('cs_commission_type')} hint={data.cs_mode ? 'Per voucher terjual di kasir, menggantikan aturan umum. Isi 0 bila voucher ini tanpa komisi.' : `Ikut aturan umum di menu Komisi: ${csUmum && csUmum.value > 0 ? (csUmum.type === 'percent' ? `${csUmum.value}% dari harga jual` : `${rp(csUmum.value)} per voucher`) : 'saat ini tanpa komisi'}.`}>
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <div className="flex rounded-xl bg-[#F4F4F4] p-1">
+                                        {([['', 'Ikut aturan umum'], ['percent', 'Persen'], ['fixed', 'Nominal']] as const).map(([k, l]) => <button type="button" key={k} onClick={() => setData('cs_mode', k)} className={`h-9 rounded-lg px-3 text-[13px] ${data.cs_mode === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
+                                    </div>
+                                    {data.cs_mode === 'percent' && <div className="relative w-32"><input inputMode="numeric" className={`${inputCls} pr-10`} value={data.cs_value} onChange={(e) => setData('cs_value', e.target.value.replace(/\D/g, ''))} /><span className="absolute right-4 top-3 text-[13px] text-[#8C8C8C]">%</span></div>}
+                                    {data.cs_mode === 'fixed' && <div className="w-44"><Rupiah value={data.cs_value} onChange={(v) => setData('cs_value', v)} /></div>}
+                                </div>
+                            </Field>
+                        )}
                         <div>
                             <div className="text-[13px] font-medium">Masa berlaku</div>
                             <div className="mt-1 flex rounded-xl bg-[#F4F4F4] p-1">
