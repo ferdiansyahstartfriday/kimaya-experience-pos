@@ -93,7 +93,7 @@ class KomisiTest extends TestCase
         $this->get('/komisi/aturan')->assertForbidden();
         $this->get('/komisi/ekspor')->assertForbidden();
         $this->post('/komisi/aturan', [])->assertForbidden();
-        $this->put('/komisi/aturan-cs/membership', ['type' => 'fixed', 'value' => 1])->assertForbidden();
+        $this->put('/komisi/aturan/1', ['scope' => 'membership', 'type' => 'fixed', 'value' => 1])->assertForbidden();
 
         $this->actingAs($this->owner);                                      // Owner hanya memantau lewat Analitik (Laporan komisi), bukan menu Komisi
         $this->get('/komisi')->assertForbidden();
@@ -174,15 +174,23 @@ class KomisiTest extends TestCase
         $this->put('/komisi/aturan/99999', ['scope' => 'service', 'type' => 'percent', 'value' => 1])->assertNotFound();
     }
 
-    public function test_aturan_komisi_cs_magic_card(): void
+    public function test_aturan_magic_card_di_daftar_aturan_untuk_cs(): void
     {
         $this->actingAs($this->admin);
-        $this->get('/komisi/aturan')->assertInertia(fn (Assert $p) => $p->where('csRules', fn ($r) => collect($r)->map(fn ($x) => [$x['kind'], $x['type'], (int) $x['value']])->all() === [['membership', 'fixed', 20000]]));
-        $this->put('/komisi/aturan-cs/membership', ['type' => 'percent', 'value' => 101])->assertSessionHasErrors('value');
-        $this->put('/komisi/aturan-cs/membership', ['type' => 'percent', 'value' => 2])->assertSessionDoesntHaveErrors();
-        $this->assertSame(['percent', 2], [DB::table('cs_commission_rules')->where('kind', 'membership')->value('type'), (int) DB::table('cs_commission_rules')->where('kind', 'membership')->value('value')]);
-        $this->assertSame(1, DB::table('audit_logs')->where('action', 'komisi.aturan_cs')->count());
-        $this->put('/komisi/aturan-cs/voucher', ['type' => 'percent', 'value' => 2])->assertNotFound();   // komisi voucher diatur per template
+        $mc = (int) DB::table('commission_rules')->where('scope', 'membership')->value('id');
+        $this->get('/komisi/aturan')->assertInertia(fn (Assert $p) => $p->where('rules.rows', fn ($r) => collect($r)->contains(fn ($x) => $x['scope'] === 'membership' && (int) $x['value'] === 20000)));
+
+        // terapis/item dibuang (penerimanya CS bertugas); aturan Magic Card aktif kedua ditolak
+        $this->put("/komisi/aturan/$mc", ['scope' => 'membership', 'therapist_id' => $this->aya, 'item_id' => $this->v60, 'type' => 'fixed', 'value' => 25000, 'is_active' => true, 'note' => 'naik'])->assertSessionDoesntHaveErrors();
+        $r = DB::table('commission_rules')->find($mc);
+        $this->assertSame([null, null, 25000, 'naik'], [$r->therapist_id, $r->item_id, (int) $r->value, $r->note]);
+        $this->post('/komisi/aturan', ['scope' => 'membership', 'type' => 'fixed', 'value' => 1000])->assertSessionHasErrors('item_id');
+        $this->assertSame([25000, 'Rp 25.000/unit'], Komisi::cs('membership', null, 1, 100000));
+
+        // nonaktif = Magic Card tanpa komisi CS
+        $this->put("/komisi/aturan/$mc", ['scope' => 'membership', 'type' => 'fixed', 'value' => 25000, 'is_active' => false])->assertSessionDoesntHaveErrors();
+        $this->assertSame([0, null], Komisi::cs('membership', null, 1, 100000));
+        $this->assertSame([0, null], Komisi::cs('voucher', null, 1, 100000));   // voucher tanpa centang di template
     }
 
     public function test_validasi_aturan(): void
@@ -194,15 +202,14 @@ class KomisiTest extends TestCase
         $this->post('/komisi/aturan', ['scope' => 'service', 'therapist_id' => 99999, 'type' => 'fixed', 'value' => 5000])->assertSessionHasErrors('therapist_id');
         $this->post('/komisi/aturan', ['scope' => 'xx', 'type' => 'fixed', 'value' => 5000])->assertSessionHasErrors('scope');
 
-        // Magic Card bukan lagi aturan terapis (pindah ke Komisi CS)
-        $this->post('/komisi/aturan', ['scope' => 'membership', 'type' => 'fixed', 'value' => 1000])->assertSessionHasErrors('scope');
+        $this->post('/komisi/aturan', ['scope' => 'voucher', 'type' => 'fixed', 'value' => 1000])->assertSessionHasErrors('scope');   // voucher diatur di template
     }
 
     public function test_daftar_aturan_prioritas_dan_cari(): void
     {
         $this->aturan(['therapist_id' => $this->aya, 'item_id' => $this->v60, 'value' => 10]);
         $this->actingAs($this->admin);
-        $this->get('/komisi/aturan')->assertInertia(fn (Assert $p) => $p->where('rules.total', 2)->where('rules.rows.1.skor', 3)->where('rules.rows.1.therapist', 'Aya')->where('rules.rows.1.item_name', 'Balinese 60 - Kimaya A')->where('rules.rows.0.skor', 0));
+        $this->get('/komisi/aturan')->assertInertia(fn (Assert $p) => $p->where('rules.total', 3)->where('rules.rows.2.skor', 3)->where('rules.rows.2.therapist', 'Aya')->where('rules.rows.2.item_name', 'Balinese 60 - Kimaya A')->where('rules.rows.0.skor', 0));
         $this->get('/komisi/aturan?q=aya')->assertInertia(fn (Assert $p) => $p->where('rules.total', 1));
         $this->get('/komisi/aturan?q=balinese 60')->assertInertia(fn (Assert $p) => $p->where('rules.total', 1));
     }

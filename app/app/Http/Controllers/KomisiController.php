@@ -115,7 +115,6 @@ class KomisiController extends Controller
         return Inertia::render('Komisi/Aturan', [
             'rules' => $rules, 'q' => (string) $request->query('q'),
             'total' => (int) DB::table('commission_rules')->count(),
-            'csRules' => DB::select('SELECT kind, type, value FROM cs_commission_rules ORDER BY kind'),
             'terapis' => DB::select("SELECT t.id, t.name, b.name AS branch FROM therapists t JOIN branches b ON b.id = t.branch_id WHERE t.is_active = 1 AND t.category = 'terapis' ORDER BY b.name, t.name"),
             // layanan milik cabang: nama kelompok ikut nama cabang supaya layanan bernama sama tidak tercampur
             'varian' => DB::select("SELECT v.id, v.name, CONCAT(s.name, ' - ', REPLACE(b.name, 'Kimaya Experience ', '')) AS service FROM service_variants v JOIN services s ON s.id = v.service_id JOIN branches b ON b.id = s.branch_id ORDER BY b.name, s.name, v.duration_min"),
@@ -144,25 +143,10 @@ class KomisiController extends Controller
         return back();
     }
 
-    // Komisi CS global: penjualan voucher dan Magic Card. Voucher boleh punya nilai sendiri di template (menggantikan aturan ini).
-    public function aturanCs(Request $request, string $kind)
-    {
-        $lama = DB::table('cs_commission_rules')->where('kind', $kind)->first();
-        abort_unless($lama, 404);
-        $d = $request->validate([
-            'type' => 'required|in:percent,fixed',
-            'value' => 'required|integer|min:0|max:'.($request->input('type') === 'percent' ? 100 : 100000000),
-        ]);
-        DB::update('UPDATE cs_commission_rules SET type = ?, value = ?, updated_at = NOW() WHERE kind = ?', [$d['type'], (int) $d['value'], $kind]);
-        Audit::catat($request->user()->id, 'komisi.aturan_cs', 'cs_commission_rules', 0, (array) $lama, $d + ['kind' => $kind]);
-
-        return back();
-    }
-
     private function validated(Request $request, ?int $id = null): array
     {
         $in = $request->validate([
-            'scope' => 'required|in:service,product',
+            'scope' => 'required|in:service,product,membership',
             'therapist_id' => 'nullable|integer|exists:therapists,id',
             'item_id' => 'nullable|integer',
             'type' => 'required|in:percent,fixed',
@@ -170,12 +154,13 @@ class KomisiController extends Controller
             'note' => 'nullable|string|max:255',
             'is_active' => 'boolean',
         ]);
-        // item_id = varian layanan atau produk
-        $item = $in['item_id'] ?? null;
+        // item_id = varian layanan atau produk. Magic Card: satu aturan untuk CS bertugas, tanpa terapis/item
+        $mc = $in['scope'] === 'membership';
+        $item = $mc ? null : ($in['item_id'] ?? null);
         if ($item && ! DB::table($in['scope'] === 'service' ? 'service_variants' : 'products')->where('id', $item)->exists()) {
             throw ValidationException::withMessages(['item_id' => 'Item tidak ditemukan.']);
         }
-        $terapis = $in['therapist_id'] ?? null;
+        $terapis = $mc ? null : ($in['therapist_id'] ?? null);
         $aktif = $id ? (int) ($in['is_active'] ?? 1) : 1;
         // dua aturan AKTIF dengan cakupan, terapis, dan item sama akan rebutan, jadi ditolak
         if ($aktif && DB::selectOne('SELECT 1 AS x FROM commission_rules WHERE is_active = 1 AND scope = ? AND therapist_id <=> ? AND item_id <=> ? AND id <> ?', [$in['scope'], $terapis, $item, (int) $id])) {
