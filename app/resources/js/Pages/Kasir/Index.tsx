@@ -414,7 +414,7 @@ export default function Kasir(props: Props) {
                                 <div className="flex items-center justify-between"><span className="text-[12px] font-semibold">Jadwal layanan (masuk Agenda)</span>{jadwal && <button type="button" onClick={() => setJadwal('')} className="text-[12px] font-semibold text-pri">Sekarang</button>}</div>
                                 <div className="mt-1 grid grid-cols-2 gap-2">
                                     <input type="date" value={jadwal.slice(0, 10)} onChange={(e) => setJadwal(e.target.value ? `${e.target.value}T${jadwal.slice(11) || wib().jam}` : '')} className={`${inputCls} !h-10 text-[13px]`} />
-                                    <JamInput step={5} kosong="Sekarang" value={jadwal.slice(11)} onChange={(v) => setJadwal(v ? `${jadwal.slice(0, 10) || wib().tgl}T${v}` : '')} className={`${inputCls} !h-10 text-[13px]`} />
+                                    <JamInput placeholder="jj.mm (kosong = sekarang)" value={jadwal.slice(11)} onChange={(v) => setJadwal(v ? `${jadwal.slice(0, 10) || wib().tgl}T${v}` : '')} className={`${inputCls} !h-10 text-[13px]`} />
                                 </div>
                                 <div className="mt-1 text-[11px] text-[#8C8C8C]">Kosong = mulai sekarang. Isi jam sebenarnya bila treatment sudah berjalan (paling awal hari ini). Jam di depan tercatat sebagai agenda yang sudah dibayar.</div>
                             </div>
