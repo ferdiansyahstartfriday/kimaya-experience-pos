@@ -212,6 +212,46 @@ class KasirTest extends TestCase
         $this->assertSame([-5, -7, 0], [$stok($this->bahan) - $sebelum[0], $stok($lain) - $sebelum[1], $stok($this->produk) - $sebelum[2]]);
     }
 
+    public function test_booking_berjadwal_boleh_tanpa_bahan_lalu_bahan_dipilih_di_agenda_memotong_stok_faktur(): void
+    {
+        $lain = DB::table('products')->insertGetId(['sku' => 'B-2', 'name' => 'Olive Oil', 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('service_materials')->insert([
+            ['service_id' => $this->service, 'product_id' => $this->produk, 'qty' => 3, 'is_choice' => 1],
+            ['service_id' => $this->service, 'product_id' => $lain, 'qty' => 7, 'is_choice' => 1],
+        ]);
+        $stok = fn (int $p) => (int) DB::table('product_stocks')->where(['product_id' => $p, 'branch_id' => $this->a])->value('qty');
+
+        // jadwal sekarang / sudah lewat: bahan tetap wajib; jadwal di depan: boleh kosong
+        $this->assertStringContainsString('Pilih bahan', implode(' ', $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()]])['problems']));
+        $this->assertStringContainsString('Pilih bahan', implode(' ', $this->hitung(['customer_id' => $this->cust, 'jadwal' => '2026-11-26T09:00', 'items' => [$this->layanan()]])['problems']));
+        $this->assertStringNotContainsString('Pilih bahan', implode(' ', $this->hitung(['customer_id' => $this->cust, 'jadwal' => '2026-11-27T14:30', 'items' => [$this->layanan()]])['problems']));
+
+        $this->bayarLayananTunai(['jadwal' => '2026-11-27T14:30'])->assertSessionDoesntHaveErrors();
+        $a = DB::table('appointments')->first();
+        $item = DB::table('appointment_items')->where('appointment_id', $a->id)->first();
+        $this->assertNull($item->options);
+        $this->assertSame([95, 10, 0], [$stok($this->bahan), $stok($this->produk), $stok($lain)]);       // bahan pilihan belum terpotong
+
+        // agenda lunas: treatment tidak bisa diganti, bahan bisa
+        $v90 = DB::table('service_variants')->insertGetId(['service_id' => $this->service, 'name' => 'Balinese 90', 'duration_min' => 90, 'base_price' => 300000, 'created_at' => now(), 'updated_at' => now()]);
+        $this->post("/agenda/{$a->id}/layanan/{$item->id}", ['variant_id' => $v90])->assertStatus(422);
+        $this->post("/agenda/{$a->id}/layanan/{$item->id}", ['variant_id' => $this->v, 'options' => [['product_id' => $lain]]])->assertSessionDoesntHaveErrors();
+        $this->assertSame([-7, 10], [$stok($lain), $stok($this->produk)]);
+
+        // ganti bahan: Olive Oil kembali, Body Lotion terpotong; semua tercatat ke faktur
+        $this->post("/agenda/{$a->id}/layanan/{$item->id}", ['variant_id' => $this->v, 'options' => [['product_id' => $this->produk]]])->assertSessionDoesntHaveErrors();
+        $this->assertSame([0, 7], [$stok($lain), $stok($this->produk)]);
+        $this->assertSame([['product_id' => $this->produk]], json_decode(DB::table('appointment_items')->where('id', $item->id)->value('options'), true));
+        $sale = (int) DB::table('sales')->value('id');
+        $this->assertSame(3, DB::table('stock_movements')->where('sale_id', $sale)->where('type', 'usage')->where('note', 'like', '%bahan diubah%')->count());
+
+        // void faktur: semua stok kembali ke awal
+        $req = $this->ajukan($sale);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->post("/void/$req/putuskan", ['keputusan' => 'setuju', 'catatan' => 'ok'])->assertRedirect();
+        $this->assertSame([100, 10, 0], [$stok($this->bahan), $stok($this->produk), $stok($lain)]);
+    }
+
     // ---------- simpan
 
     protected function bayarLayananTunai(array $o = [], int $customer = null)
@@ -620,7 +660,7 @@ class KasirTest extends TestCase
 
         // tidak muncul sebagai "belum dibayar" dan tidak bisa dibatalkan selagi fakturnya lunas
         $this->get("/agenda?buka={$a->id}&cabang={$this->a}")->assertInertia(fn ($p) => $p->where('selected.dibayar', true)->where('selected.bayar', false));
-        $this->post("/agenda/{$a->id}/batal", ['status' => 'cancelled', 'reason_id' => $this->alasanBatal()])->assertStatus(422);
+        $this->post("/agenda/{$a->id}/batal")->assertStatus(422);
 
         $this->post("/agenda/{$a->id}/maju")->assertRedirect();
         $this->post("/agenda/{$a->id}/maju")->assertRedirect();

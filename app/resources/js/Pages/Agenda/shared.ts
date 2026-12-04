@@ -8,13 +8,13 @@ export type Status = 'booked' | 'arrived' | 'in_progress' | 'done' | 'cancelled'
 export type Detail = {
     id: number; number: string; status: Status; source: string; notes: string | null; total: number; bayar: boolean; dibayar: boolean; alasan: string | null;
     customer: { id: number; name: string; phone: string | null; member: boolean; notes: string | null; kunjungan: number };
-    items: { id: number; service: string; durasi: number; terapis: string; price: number; jam: string; opsi: string[] }[];
+    items: { id: number; variant_id: number; bahan: number | null; service: string; durasi: number; terapis: string; price: number; jam: string; opsi: string[] }[];
     logs: { status: Status; jam: string; oleh: string | null }[];
     wa: string | null; waJenis: 'konfirmasi' | 'pengingat';
 };
 export type Varian = { id: number; service: string; variant: string; durasi: number; harga: number; pilihan: { id: number; name: string }[] };
 export type FormData = {
-    variants: Varian[]; terapis: { id: number; name: string }[]; alasan: { id: number; name: string }[];
+    variants: Varian[]; terapis: { id: number; name: string }[];
     customer: { id: number; name: string; phone: string | null; member: number | boolean; zenwel_visits: number } | null;
 };
 export type Props = {

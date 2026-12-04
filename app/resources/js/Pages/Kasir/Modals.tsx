@@ -4,7 +4,8 @@ import { Btn, Modal } from '@/Components/ui';
 import { num, rp } from '@/lib/format';
 import type { Layanan, Line, Varian } from './shared';
 
-// Pilih durasi (02a) lalu bahan wajib bila durasi itu punya pilihan bahan di resep (02b). Durasi tanpa pilihan langsung masuk keranjang.
+// Pilih durasi (02a) lalu bahan (02b) bila durasi itu punya pilihan bahan di resep. Bahan boleh dikosongkan untuk booking berjadwal
+// (dipilih di Agenda saat tamu datang); untuk layanan sekarang server tetap mewajibkannya. Durasi tanpa pilihan langsung masuk keranjang.
 export function PilihLayanan({ layanan, onClose, onTambah }: { layanan: Layanan; onClose: () => void; onTambah: (v: Varian, options: Line['options']) => void }) {
     const [v, setV] = useState<Varian | null>(layanan.variants.length === 1 ? layanan.variants[0] : null);
     const [pil, setPil] = useState<number | null>(null);
@@ -37,10 +38,11 @@ export function PilihLayanan({ layanan, onClose, onTambah }: { layanan: Layanan;
                         </button>
                     ))}
                 </div>
+                <p className="mt-2 text-[12px] text-[#8C8C8C]">Boleh dikosongkan bila jadwal layanan diisi. Bahan dipilih di Agenda saat tamu datang.</p>
             </div>
             <div className="mt-5 grid grid-cols-2 gap-3">
                 <Btn tone="line" onClick={() => (layanan.variants.length === 1 ? onClose() : setV(null))}>Kembali</Btn>
-                <Btn disabled={v.pilihan.length > 0 && !pil} onClick={tambah}>Tambah ke keranjang</Btn>
+                <Btn onClick={tambah}>Tambah ke keranjang</Btn>
             </div>
         </Modal>
     );

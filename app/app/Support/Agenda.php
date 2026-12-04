@@ -43,7 +43,7 @@ class Agenda
     }
 
     // Pilihan bahan (opsional di agenda, wajib di kasir) hanya untuk layanan dengan 2+ bahan pilihan, dan harus salah satunya
-    private static function opsi(int $service, array $pilihan, int $i): array
+    public static function opsi(int $service, array $pilihan, int $i): array
     {
         $pid = (int) ($pilihan[0]['product_id'] ?? 0);
         if (! $pid) {

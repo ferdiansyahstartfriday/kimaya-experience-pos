@@ -27,6 +27,7 @@ const sumberLabel = (s: string) => (s === 'kasir' ? 'Kasir' : SUMBER.find(([k]) 
 export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | null; onClose: () => void }) {
     const { can, auth } = usePage<SharedProps>().props;
     const [modal, setModal] = useState<'batal' | 'layanan' | null>(null);
+    const [ubah, setUbah] = useState<Detail['items'][number] | null>(null);
     const buka = s.status === 'booked' || s.status === 'arrived' || s.status === 'in_progress';
     const tutup = s.status === 'cancelled' || s.status === 'no_show';
     const maju = s.status === 'booked' ? 'Tandai hadir' : s.status === 'arrived' ? 'Mulai dikerjakan' : s.status === 'in_progress' && s.dibayar ? 'Tandai selesai' : null;
@@ -51,7 +52,13 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                             <div className="truncate text-[15px] font-semibold">{i.service} {i.durasi} menit{i.opsi.length > 0 && ` · ${i.opsi.join(', ')}`}</div>
                             <div className="text-[12px] text-[#8C8C8C]">{i.terapis} · {i.jam}</div>
                         </div>
-                        <span className="shrink-0 pl-3 text-[15px] font-semibold">{rp(i.price)}</span>
+                        <div className="flex shrink-0 items-center gap-3 pl-3">
+                            <span className="text-[15px] font-semibold">{rp(i.price)}</span>
+                            {/* sudah dibayar: hanya bahan yang bisa diubah, jadi tombol muncul bila layanannya punya pilihan bahan */}
+                            {can.agendaUbah && buka && form && (!s.dibayar || (form.variants.find((v) => v.id === i.variant_id)?.pilihan.length ?? 0) > 0) && (
+                                <button onClick={() => setUbah(i)} className="text-[13px] font-semibold text-pri">{s.dibayar ? (i.bahan ? 'Ganti bahan' : 'Pilih bahan') : 'Ubah'}</button>
+                            )}
+                        </div>
                     </div>
                 ))}
             </div>
@@ -90,29 +97,62 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                 </div>
             )}
 
-            {modal === 'batal' && form && <BatalModal s={s} alasan={form.alasan} onClose={() => setModal(null)} />}
+            {modal === 'batal' && <BatalModal s={s} onClose={() => setModal(null)} />}
+            {ubah && form && <UbahLayanan s={s} item={ubah} form={form} onClose={() => setUbah(null)} />}
             {modal === 'layanan' && form && <TambahLayanan s={s} form={form} onClose={() => setModal(null)} />}
         </Panel>
     );
 }
 
-function BatalModal({ s, alasan, onClose }: { s: Detail; alasan: { id: number; name: string }[]; onClose: () => void }) {
-    const { errors } = usePage<SharedProps>().props;
-    const [status, setStatus] = useState<'cancelled' | 'no_show'>('cancelled');
-    const [reason, setReason] = useState('');
+function BatalModal({ s, onClose }: { s: Detail; onClose: () => void }) {
     return (
-        <Modal title="Batalkan agenda" sub={`${s.customer.name} · ${s.number}`} onClose={onClose}>
-            {s.status === 'booked' && (
-                <div className="mb-3 flex w-fit rounded-xl bg-[#F4F4F4] p-1">
-                    {([['cancelled', 'Dibatalkan'], ['no_show', 'Tidak datang']] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setStatus(k)} className={`rounded-lg px-5 py-2 text-[13px] font-semibold ${status === k ? 'bg-white text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
+        <Modal title="Batalkan agenda?" sub={`${s.customer.name} · ${s.number}`} onClose={onClose}>
+            <div className="mt-2 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Tidak</Btn>
+                <Btn tone="danger" onClick={() => router.post(`/agenda/${s.id}/batal`, {}, { preserveScroll: true, onSuccess: onClose })}>Ya, batalkan</Btn>
+            </div>
+        </Modal>
+    );
+}
+
+// Ubah satu layanan. Belum dibayar: treatment, durasi, bahan. Sudah dibayar: hanya bahan (server menolak ganti treatment).
+function UbahLayanan({ s, item, form, onClose }: { s: Detail; item: Detail['items'][number]; form: FormData; onClose: () => void }) {
+    const { errors } = usePage<SharedProps>().props;
+    const [variant, setVariant] = useState(item.variant_id);
+    const [bahan, setBahan] = useState(item.bahan ? String(item.bahan) : '');
+    const [pilih, setPilih] = useState(false);
+    const v = form.variants.find((x) => x.id === variant);
+    // server menyusun ulang semua layanan agenda, jadi galat bisa datang dari baris mana pun (items.N.*)
+    const galat = Object.entries(errors).find(([k]) => k.startsWith('items.') || k === 'variant_id' || k === 'options')?.[1];
+    const simpan = () => router.post(`/agenda/${s.id}/layanan/${item.id}`, { variant_id: variant, options: bahan ? [{ product_id: Number(bahan) }] : [] }, { preserveScroll: true, onSuccess: onClose });
+    return (
+        <Modal title={s.dibayar ? 'Bahan layanan' : 'Ubah layanan'} sub={`${s.customer.name} · ${item.terapis}`} onClose={onClose}>
+            {s.dibayar ? (
+                <div className="text-[15px] font-semibold">{item.service} {item.durasi} menit</div>
+            ) : (
+                <Field label="Layanan">
+                    <button type="button" onClick={() => setPilih(true)} className={`${inputCls} flex items-center justify-between gap-2 text-left`}>
+                        <span className="truncate">{v ? `${v.service} · ${v.durasi} menit · ${rp(v.harga)}` : 'Pilih layanan'}</span>
+                        <Icon name="caret" className="size-5 shrink-0 text-[#5F5F5F]" />
+                    </button>
+                </Field>
+            )}
+            {pilih && <PilihLayanan variants={form.variants} onClose={() => setPilih(false)} onPilih={(id) => { setVariant(id); setBahan(''); setPilih(false); }} />}
+            {v && v.pilihan.length > 0 && (
+                <div className="mt-3">
+                    <Field label="Bahan">
+                        <select className={inputCls} value={bahan} onChange={(e) => setBahan(e.target.value)}>
+                            <option value="">Pilih nanti</option>
+                            {v.pilihan.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                    </Field>
                 </div>
             )}
-            <Field label="Alasan *" error={errors.reason_id}>
-                <select className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Pilih alasan</option>{alasan.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-            </Field>
+            {!s.dibayar && v && v.durasi !== item.durasi && <p className="mt-2 text-[12px] text-[#8C8C8C]">Durasi berubah, jam layanan sesudahnya ikut bergeser.</p>}
+            {galat && <p className="mt-2 text-[12px] text-[#E5483B]">{galat}</p>}
             <div className="mt-4 grid grid-cols-2 gap-3">
-                <Btn tone="line" onClick={onClose}>Kembali</Btn>
-                <Btn tone="danger" onClick={() => router.post(`/agenda/${s.id}/batal`, { status, reason_id: reason }, { preserveScroll: true, onSuccess: onClose })}>{status === 'no_show' ? 'Tandai tidak datang' : 'Batalkan agenda'}</Btn>
+                <Btn tone="line" onClick={onClose}>Batal</Btn>
+                <Btn disabled={!v} onClick={simpan}>Simpan</Btn>
             </div>
         </Modal>
     );
@@ -161,7 +201,7 @@ function LayananRow({ idx, it, variants, terapis, status, waktu, error, onChange
             {pilih && <PilihLayanan variants={variants} onClose={() => setPilih(false)} onPilih={(id) => { onChange({ ...it, variant_id: String(id), bahan: '' }); setPilih(false); }} />}
             {v && v.pilihan.length > 0 && (
                 <select className={`${inputCls} mt-2 h-10`} value={it.bahan} onChange={(e) => onChange({ ...it, bahan: e.target.value })}>
-                    <option value="">Bahan (pilih nanti di kasir)</option>
+                    <option value="">Bahan (pilih nanti)</option>
                     {v.pilihan.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
             )}

@@ -72,7 +72,7 @@ class KasirController extends Controller
     {
         $d = $this->bentuk($request);
 
-        return $this->hasil(Penjualan::hitung($this->cabang($request->user()), $d['customer_id'], $d['items'], $d['trx'], $d['payments']));
+        return $this->hasil(Penjualan::hitung($this->cabang($request->user()), $d['customer_id'], $d['items'], $d['trx'], $d['payments'], Penjualan::bahanNanti($d)));
     }
 
     public function bayar(Request $request)

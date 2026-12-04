@@ -149,6 +149,7 @@ Route::middleware('auth')->group(function () {
             Route::post('{id}/maju', [AgendaController::class, 'maju'])->whereNumber('id');
             Route::post('{id}/batal', [AgendaController::class, 'batal'])->whereNumber('id');
             Route::post('{id}/layanan', [AgendaController::class, 'layanan'])->whereNumber('id');
+            Route::post('{id}/layanan/{item}', [AgendaController::class, 'ubahLayanan'])->whereNumber(['id', 'item']);
             Route::post('{id}/wa', [AgendaController::class, 'wa'])->whereNumber('id');
         });
     });

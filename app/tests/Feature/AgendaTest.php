@@ -229,28 +229,53 @@ class AgendaTest extends TestCase
         $this->assertSame(['arrived', 'in_progress'], DB::table('appointment_logs')->where('appointment_id', $id)->orderBy('id')->pluck('status')->all());
     }
 
-    public function test_batal_wajib_alasan_dan_mengikuti_aturan_status(): void
+    public function test_batal_cukup_konfirmasi_tanpa_alasan_dan_mengikuti_aturan_status(): void
     {
         $cs = $this->as('cs');
-        $mati = DB::table('cancellation_reasons')->insertGetId(['name' => 'Lama', 'is_active' => false, 'created_at' => now(), 'updated_at' => now()]);
 
         $id = $this->agenda('10:00', 60, 'arrived');
-        $this->post("/agenda/$id/batal", ['status' => 'cancelled'])->assertSessionHasErrors('reason_id');
-        $this->post("/agenda/$id/batal", ['status' => 'cancelled', 'reason_id' => $mati])->assertSessionHasErrors('reason_id');
-        $this->post("/agenda/$id/batal", ['status' => 'no_show', 'reason_id' => $this->alasan])->assertStatus(422);   // no-show hanya dari booked
-
-        $this->post("/agenda/$id/batal", ['status' => 'cancelled', 'reason_id' => $this->alasan])->assertRedirect();
+        $this->post("/agenda/$id/batal")->assertRedirect();
         $a = DB::table('appointments')->find($id);
-        $this->assertSame(['cancelled', $this->alasan, $cs->id], [$a->status, (int) $a->cancel_reason_id, (int) $a->cancelled_by]);
+        $this->assertSame(['cancelled', null, $cs->id], [$a->status, $a->cancel_reason_id, (int) $a->cancelled_by]);
         $this->assertSame(1, DB::table('audit_logs')->where('action', 'agenda.cancelled')->count());
-        $this->post("/agenda/$id/batal", ['status' => 'cancelled', 'reason_id' => $this->alasan])->assertStatus(422);  // sudah batal
+        $this->post("/agenda/$id/batal")->assertStatus(422);                                                   // sudah batal
 
         $jalan = $this->agenda('12:00', 60, 'in_progress');
-        $this->post("/agenda/$jalan/batal", ['status' => 'cancelled', 'reason_id' => $this->alasan])->assertStatus(422);  // sedang dikerjakan
+        $this->post("/agenda/$jalan/batal")->assertStatus(422);                                                // sedang dikerjakan
 
         $booked = $this->agenda('14:00');
-        $this->post("/agenda/$booked/batal", ['status' => 'no_show', 'reason_id' => $this->alasan])->assertRedirect();
-        $this->assertSame('no_show', DB::table('appointments')->where('id', $booked)->value('status'));
+        $this->post("/agenda/$booked/batal", ['status' => 'no_show'])->assertRedirect();                        // kiriman status diabaikan, selalu Batal
+        $this->assertSame('cancelled', DB::table('appointments')->where('id', $booked)->value('status'));
+    }
+
+    public function test_ubah_layanan_belum_dibayar_menggeser_jam_dan_mengecek_bentrok(): void
+    {
+        $this->as('cs');
+        $id = $this->agenda('10:00', 60);
+        $this->post("/agenda/$id/layanan", ['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya]]])->assertSessionDoesntHaveErrors();   // 11.00-12.00
+        [$satu, $dua] = DB::table('appointment_items')->where('appointment_id', $id)->orderBy('start_at')->pluck('id')->all();
+
+        // layanan 1 jadi 90 menit: layanan 2 bergeser ke 11.30-12.30
+        $this->post("/agenda/$id/layanan/$satu", ['variant_id' => $this->v90])->assertSessionDoesntHaveErrors();
+        $rows = DB::table('appointment_items')->where('appointment_id', $id)->orderBy('start_at')->get();
+        $this->assertSame([$this->v90, $this->v60], $rows->pluck('variant_id')->map(fn ($v) => (int) $v)->all());
+        $this->assertSame(['2026-12-01 03:00:00', '2026-12-01 04:30:00', '2026-12-01 05:30:00'], [$rows[0]->start_at, $rows[1]->start_at, $rows[1]->end_at]);
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'agenda.ubah_layanan')->count());
+
+        // agenda lain Aya jam 13.00: layanan 2 yang bergeser ke 12.30-13.30 bentrok, perubahan ditolak utuh
+        $this->agenda('13:00', 60);
+        $baru = DB::table('appointment_items')->where('appointment_id', $id)->orderBy('start_at')->value('id');
+        $this->post("/agenda/$id/layanan/$baru", ['variant_id' => $this->v60])->assertSessionDoesntHaveErrors();   // balik 60 menit, aman
+        $baru = DB::table('appointment_items')->where('appointment_id', $id)->orderBy('start_at')->value('id');
+        DB::table('service_variants')->where('id', $this->v90)->update(['duration_min' => 150]);
+        $this->post("/agenda/$id/layanan/$baru", ['variant_id' => $this->v90])->assertSessionHasErrors('items.1.therapist_id');
+        $this->assertSame(['2026-12-01 04:00:00'], DB::table('appointment_items')->where('appointment_id', $id)->orderBy('start_at')->skip(1)->take(1)->pluck('start_at')->all());
+
+        // item agenda lain = 404, agenda selesai = 422
+        $lain = $this->agenda('16:00');
+        $this->post("/agenda/$lain/layanan/$baru", ['variant_id' => $this->v60])->assertNotFound();
+        DB::table('appointments')->where('id', $id)->update(['status' => 'done']);
+        $this->post("/agenda/$id/layanan/$baru", ['variant_id' => $this->v60])->assertStatus(422);
     }
 
     public function test_tambah_layanan_menyambung_dan_mengecek_bentrok(): void
@@ -295,7 +320,7 @@ class AgendaTest extends TestCase
             ->where('besok.rows.0.wa', fn ($u) => str_starts_with($u, 'https://wa.me/6281234567890?text=') && str_contains($u, 'Sari%20Test'))
             ->where('selected.id', $arrived)->where('selected.customer.kunjungan', 3 + 1 + 1)               // 3 Zenwel + 1 agenda selesai + ini
             ->where('selected.total', 200000)->where('selected.waJenis', 'konfirmasi')
-            ->has('form.variants', 2)->has('form.terapis', 2)->where('form.alasan.0.name', 'Customer sakit'));
+            ->has('form.variants', 2)->has('form.terapis', 2)->missing('form.alasan'));
 
         $this->get('/agenda?customer='.$this->cust)->assertInertia(fn (Assert $p) => $p->where('form.customer.name', 'Sari Test')->where('form.customer.zenwel_visits', 3));   // dari tombol Buat agenda di Customer
         $this->get('/agenda?tgl=ngawur')->assertInertia(fn (Assert $p) => $p->where('tgl', '2026-11-26'));   // tanggal rusak -> hari ini
@@ -321,7 +346,7 @@ class AgendaTest extends TestCase
         $lain = $this->agenda('10:00', 60, 'booked', $this->cici, null, $this->b);
         $this->as('cs', $this->a);
         $this->post("/agenda/$lain/maju")->assertNotFound();
-        $this->post("/agenda/$lain/batal", ['status' => 'cancelled', 'reason_id' => $this->alasan])->assertNotFound();
+        $this->post("/agenda/$lain/batal")->assertNotFound();
         $this->post("/agenda/$lain/layanan", ['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->cici]]])->assertNotFound();
         $this->post("/agenda/$lain/wa", ['jenis' => 'konfirmasi'])->assertNotFound();
         $this->get("/agenda?tgl=".self::HARI."&buka=$lain")->assertInertia(fn (Assert $p) => $p->where('selected', null));   // detail cabang lain tidak bocor

@@ -18,7 +18,8 @@ class Penjualan
 {
     // $items[]: type (service|product|membership), variant_id / product_id, qty, therapist_id, options[], discount{kind,type_id,mode,value,reason}
     // $trx: diskon transaksi {kind: preset|manual, ...} atau null. $bayar[]: method_id, amount, tendered, reference, points
-    public static function hitung(int $cabang, ?int $customerId, array $items, ?array $trx = null, array $bayar = []): array
+    // $bahanNanti = booking berjadwal di depan: bahan pilihan boleh kosong, dipilih nanti di Agenda (stok dipotong saat itu)
+    public static function hitung(int $cabang, ?int $customerId, array $items, ?array $trx = null, array $bayar = [], bool $bahanNanti = false): array
     {
         $b = DB::selectOne('SELECT * FROM branches WHERE id = ?', [$cabang]);
         $cust = $customerId ? DB::selectOne('SELECT id, name, phone, birth_date, member_id FROM customers WHERE id = ?', [$customerId]) : null;
@@ -32,7 +33,7 @@ class Penjualan
 
         $lines = [];
         foreach (array_values($items) as $i => $it) {
-            $lines[] = self::baris($i, $it, $cabang, $cust, $masalah);
+            $lines[] = self::baris($i, $it, $cabang, $cust, $masalah, $bahanNanti);
         }
         if (! $lines) {
             $masalah[] = 'Keranjang masih kosong.';
@@ -113,7 +114,7 @@ class Penjualan
                 $custId = (int) $agenda->customer_id;   // pelanggan agenda yang menentukan, bukan kiriman browser
             }
 
-            $r = self::hitung($cabang, $custId, $in['items'] ?? [], $in['trx'] ?? null, $in['payments'] ?? []);
+            $r = self::hitung($cabang, $custId, $in['items'] ?? [], $in['trx'] ?? null, $in['payments'] ?? [], self::bahanNanti($in));
             if ($r['problems']) {
                 throw ValidationException::withMessages(['problems' => $r['problems'][0]]);
             }
@@ -241,6 +242,15 @@ class Penjualan
         DB::update('UPDATE sales SET appointment_id = ? WHERE id = ?', [$id, $sale]);
     }
 
+    // Bahan boleh dipilih nanti hanya untuk transaksi baru yang jadwal layanannya di depan (jadi agenda Dipesan yang masih bisa diubah).
+    // Membayar agenda yang sudah ada menutupnya jadi Selesai, jadi bahan tetap wajib di sana.
+    public static function bahanNanti(array $in): bool
+    {
+        $j = $in['jadwal'] ?? null;
+
+        return ! ($in['appointment_id'] ?? null) && $j && Carbon::createFromFormat('Y-m-d\TH:i', $j, Jadwal::TZ)->isFuture();
+    }
+
     // ---------------------------------------------------------------- void
 
     // Daftar dampak void untuk ditampilkan ke yang memutuskan ("Bila disetujui, sistem otomatis: ...").
@@ -329,7 +339,7 @@ class Penjualan
 
     // ---------------------------------------------------------------- baris item
 
-    private static function baris(int $i, array $it, int $cabang, ?object $cust, array &$masalah): array
+    private static function baris(int $i, array $it, int $cabang, ?object $cust, array &$masalah, bool $bahanNanti = false): array
     {
         $qty = (int) ($it['qty'] ?? 1);
         if ($qty < 1 || $qty > 99) {
@@ -362,7 +372,7 @@ class Penjualan
             } else {
                 $masalah[] = "Pilih terapis untuk {$l['name']}.";
             }
-            $l['options'] = self::opsi($i, $l, $cabang, $it['options'] ?? [], $masalah);
+            $l['options'] = self::opsi($i, $l, $cabang, $it['options'] ?? [], $masalah, $bahanNanti);
         } elseif ($it['type'] === 'product') {
             $p = DB::selectOne('SELECT id, name, price FROM products WHERE id = ? AND is_active = 1 AND is_sellable = 1 AND price IS NOT NULL', [$it['product_id'] ?? 0]);
             if (! $p) {
@@ -404,7 +414,7 @@ class Penjualan
     }
 
     // Layanan dengan 2+ bahan pilihan: CS wajib memilih satu (harus salah satunya). Bahan tetap tidak dipilih. Hasil disnapshot dengan nama.
-    private static function opsi(int $i, array $l, int $cabang, array $pilihan, array &$masalah): ?array
+    private static function opsi(int $i, array $l, int $cabang, array $pilihan, array &$masalah, bool $bahanNanti = false): ?array
     {
         $ada = DB::select('SELECT p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ? AND m.is_choice = 1 ORDER BY p.name', [$l['service_id']]);
         if (count($ada) < 2) {
@@ -412,7 +422,9 @@ class Penjualan
         }
         $pid = (int) ($pilihan[0]['product_id'] ?? 0);
         if (! $pid) {
-            $masalah[] = "Pilih bahan untuk {$l['name']}.";
+            if (! $bahanNanti) {
+                $masalah[] = "Pilih bahan untuk {$l['name']}, atau isi jadwal layanan bila bahan dipilih saat tamu datang.";
+            }
 
             return null;
         }
