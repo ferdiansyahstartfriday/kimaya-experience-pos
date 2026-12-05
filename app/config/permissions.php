@@ -13,7 +13,7 @@ return [
         'toko'       => ['label' => 'Toko Online', 'path' => '/toko',      'roles' => ['cs', 'admin']],   // CS hanya cabangnya, Admin semua cabang
         'produk'     => ['label' => 'Produk',     'path' => '/produk',     'roles' => ['cs', 'admin']],
         'layanan'    => ['label' => 'Layanan',    'path' => '/layanan',    'roles' => ['admin']],
-        'terapis'    => ['label' => 'Terapis',    'path' => '/terapis',    'roles' => ['cs', 'admin']],   // CS: staf cabangnya sendiri (5 Des)
+        'terapis'    => ['label' => 'Staff',      'path' => '/terapis',    'roles' => ['cs', 'admin']],   // CS: staf cabangnya sendiri (5 Des)
         'customer'   => ['label' => 'Customer',   'path' => '/customer',   'roles' => ['cs', 'admin']],
         'analitik'   => ['label' => 'Analitik',   'path' => '/analitik',   'roles' => ['cs', 'admin', 'owner']],
         'komisi'     => ['label' => 'Komisi',     'path' => '/komisi',     'roles' => ['cs', 'admin']],   // CS: cabangnya sendiri, total komisi per orang saja
