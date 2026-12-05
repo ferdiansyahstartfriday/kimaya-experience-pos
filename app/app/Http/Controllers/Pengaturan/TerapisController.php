@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pengaturan;
 
 use App\Http\Controllers\Controller;
+use App\Support\Cabang;
 use App\Support\Page;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -10,9 +11,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
-// Staf (terapis dan CS) + jam kerja mingguan + libur/cuti per tanggal. Admin mengubah; Owner hanya melihat.
+// Staf (terapis dan CS) + jam kerja mingguan + libur/cuti per tanggal. Admin semua cabang; akun CS hanya staf cabangnya sendiri (5 Des).
 // CS = staf kategori cs: dipilih sebagai "CS bertugas" di kasir dan mendapat komisi penjualan voucher dan Magic Card (seperti Kimaya Reserve).
-// ponytail: CS mengatur jadwal cabangnya lewat menu Agenda (belum dibangun), bukan lewat Pengaturan.
 class TerapisController extends Controller
 {
     private const TZ = 'Asia/Jakarta';
@@ -22,8 +22,7 @@ class TerapisController extends Controller
         $today = CarbonImmutable::now(self::TZ)->startOfDay();
         $minggu = $this->senin((string) $request->query('minggu'), $today);
 
-        $branches = DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name');
-        $cabang = collect($branches)->firstWhere('id', (int) $request->query('cabang'))->id ?? ($branches[0]->id ?? 0);
+        [$branches, $cabang] = Cabang::pilih($request);   // CS: hanya cabangnya
 
         $kategori = $request->query('kategori') === 'cs' ? 'cs' : 'terapis';
         $data = Page::of('id, name, phone, is_active, branch_id, category', 'FROM therapists WHERE branch_id = ? AND category = ?', [$cabang, $kategori], 'is_active DESC, name', (int) $request->query('page', 1));
@@ -87,7 +86,9 @@ class TerapisController extends Controller
     public function update(Request $request, int $id)
     {
         $d = $this->validated($request);
-        abort_unless(DB::table('therapists')->where('id', $id)->exists(), 404);
+        $q = DB::table('therapists')->where('id', $id);
+        $request->user()->role === 'cs' && $q->where('branch_id', $request->user()->branch_id);   // CS tidak bisa mengubah staf cabang lain
+        abort_unless($q->exists(), 404);
         DB::transaction(function () use ($d, $id) {
             DB::update('UPDATE therapists SET branch_id=?, category=?, name=?, phone=?, is_active=?, updated_at=NOW() WHERE id=?', [$d['branch_id'], $d['category'], $d['name'], $d['phone'], $d['is_active'], $id]);
             $this->simpanJadwal($id, $d);
@@ -128,6 +129,11 @@ class TerapisController extends Controller
             'libur.*.kind' => 'required|in:libur,cuti',
             'libur.*.reason' => 'nullable|string|max:255',
         ]);
+
+        $u = $request->user();
+        if ($u->role === 'cs' && (int) $d['branch_id'] !== (int) $u->branch_id) {
+            throw ValidationException::withMessages(['branch_id' => 'CS hanya bisa mengatur staf cabangnya sendiri.']);
+        }
 
         $jadwal = [];
         foreach ($d['jadwal'] as $i => $j) {

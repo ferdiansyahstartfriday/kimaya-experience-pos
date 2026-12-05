@@ -68,6 +68,9 @@ class BerandaTest extends TestCase
         $this->actingAs($this->admin)->get('/')->assertInertia(fn (Assert $p) => $p->where('cabang', null)->has('branches', 2));
         $this->get("/?cabang={$this->b}&hari=30")->assertInertia(fn (Assert $p) => $p->where('cabang', $this->b)->where('hari', 30)->has('seri', 30));
         $this->get('/?hari=99')->assertInertia(fn (Assert $p) => $p->where('hari', 7)->has('seri', 7));   // nilai di luar 7/14/30 jadi 7
+        // rentang bebas: hari 0, seri sepanjang rentang, tanggal terbalik ditukar, agenda akan datang tetap mulai hari ini
+        $this->get('/?dari=2026-11-20&sampai=2026-10-01')->assertInertia(fn (Assert $p) => $p->where('hari', 0)->where('dari', '2026-10-01')->where('sampai', '2026-11-20')->has('seri', 51)->where('akan.0.tgl', '2026-11-26'));
+        $this->get('/?dari=2024-01-01&sampai=2026-11-26')->assertInertia(fn (Assert $p) => $p->where('dari', '2025-11-26')->has('seri', 366));   // maks 366 hari
     }
 
     public function test_kartu_dan_seri_penjualan_serta_nilai_agenda(): void

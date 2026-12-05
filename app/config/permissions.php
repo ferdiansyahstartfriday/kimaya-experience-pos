@@ -13,7 +13,7 @@ return [
         'toko'       => ['label' => 'Toko Online', 'path' => '/toko',      'roles' => ['cs', 'admin']],   // CS hanya cabangnya, Admin semua cabang
         'produk'     => ['label' => 'Produk',     'path' => '/produk',     'roles' => ['cs', 'admin']],
         'layanan'    => ['label' => 'Layanan',    'path' => '/layanan',    'roles' => ['admin']],
-        'terapis'    => ['label' => 'Terapis',    'path' => '/terapis',    'roles' => ['admin']],
+        'terapis'    => ['label' => 'Terapis',    'path' => '/terapis',    'roles' => ['cs', 'admin']],   // CS: staf cabangnya sendiri (5 Des)
         'customer'   => ['label' => 'Customer',   'path' => '/customer',   'roles' => ['cs', 'admin']],
         'analitik'   => ['label' => 'Analitik',   'path' => '/analitik',   'roles' => ['cs', 'admin', 'owner']],
         'komisi'     => ['label' => 'Komisi',     'path' => '/komisi',     'roles' => ['cs', 'admin']],   // CS: cabangnya sendiri, total komisi per orang saja
@@ -35,7 +35,8 @@ return [
     // Izin aksi di luar menu. Dipakai middleware `akses:<kunci>` dan dikirim ke UI sebagai `can`.
     'abilities' => [
         'pengaturan_ubah' => ['admin'],
-        'produk_ubah' => ['admin'],     // tambah/ubah/hapus produk; CS hanya lihat
+        'produk_ubah' => ['admin'],
+        'staf_ubah' => ['cs', 'admin'],  // tambah/ubah terapis & CS, jam kerja, libur; CS hanya cabangnya, tanpa pindah cabang (5 Des)     // tambah/ubah/hapus produk; CS hanya lihat
         'restock' => ['cs', 'admin'],   // CS hanya di cabangnya sendiri
         'opname' => ['cs', 'admin'],   // CS hanya di cabangnya sendiri
         'customer_ubah' => ['cs', 'admin'],  // tambah/ubah customer

@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
-// Beranda (PRD M11): ringkasan penjualan dan agenda satu cabang atau semua cabang, rentang 7/14/30 hari terakhir.
+// Beranda (PRD M11): ringkasan penjualan dan agenda satu cabang atau semua cabang, rentang 7/14/30 hari terakhir atau rentang tanggal bebas.
 // Penjualan = penjualan bersih faktur selesai. Nilai agenda = harga layanan (harga cabang, kalau tidak ada harga dasar)
 // semua agenda yang tidak batal/tidak datang. Hari = tanggal WIB.
 class BerandaController extends Controller
@@ -18,14 +18,23 @@ class BerandaController extends Controller
     public function index(Request $request)
     {
         $cabang = Cabang::filter($request);
-        $n = in_array((int) $request->query('hari'), [7, 14, 30], true) ? (int) $request->query('hari') : 7;
-        $hari = Jadwal::hariIni();
-        $dari = Carbon::parse($hari)->subDays($n - 1)->toDateString();
-        $pDari = Carbon::parse($dari)->subDays($n)->toDateString();
+        $hariIni = Jadwal::hariIni();
+        if ($request->filled('dari')) {
+            // rentang bebas (?dari=&sampai=); hari = 0 menandai mode ini di UI. Maks 366 hari supaya grafik harian tetap ringan.
+            [$dari, $hari] = Periode::baca($request);
+            $dari = max($dari, Carbon::parse($hari)->subDays(365)->toDateString());
+            $n = 0;
+        } else {
+            $n = in_array((int) $request->query('hari'), [7, 14, 30], true) ? (int) $request->query('hari') : 7;
+            $hari = $hariIni;
+            $dari = Carbon::parse($hari)->subDays($n - 1)->toDateString();
+        }
+        $panjang = (int) Carbon::parse($dari)->diffInDays(Carbon::parse($hari)) + 1;
+        $pDari = Carbon::parse($dari)->subDays($panjang)->toDateString();
         [$a, $b] = Periode::utc($dari, $hari);
         [$pa, $pb] = Periode::utc($pDari, Carbon::parse($dari)->subDay()->toDateString());
-        // 7 hari ke depan, mulai hari ini
-        [$fa, $fb] = Periode::utc($hari, Carbon::parse($hari)->addDays(6)->toDateString());
+        // 7 hari ke depan, mulai hari ini (tidak ikut rentang yang dipilih)
+        [$fa, $fb] = Periode::utc($hariIni, Carbon::parse($hariIni)->addDays(6)->toDateString());
 
         $cs = $cabang ? ' AND s.branch_id = ?' : '';
         $ca = $cabang ? ' AND a.branch_id = ?' : '';
@@ -42,7 +51,7 @@ class BerandaController extends Controller
             $seri[] = ['tgl' => $d, 'penjualan' => (int) ($jual[$d] ?? 0), 'agenda' => (int) ($nilai[$d] ?? 0)];
         }
         $akan = [];
-        for ($t = Carbon::parse($hari), $i = 0; $i < 7; $i++, $t->addDay()) {
+        for ($t = Carbon::parse($hariIni), $i = 0; $i < 7; $i++, $t->addDay()) {
             $d = $t->toDateString();
             $akan[] = ['tgl' => $d, 'ok' => (int) ($depan[$d]->ok ?? 0), 'batal' => (int) ($depan[$d]->batal ?? 0)];
         }

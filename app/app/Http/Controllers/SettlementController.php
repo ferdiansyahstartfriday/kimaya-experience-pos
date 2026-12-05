@@ -122,6 +122,27 @@ class SettlementController extends Controller
         }, "settlement-{$s->code}-{$s->business_date}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    // Semua riwayat settlement satu cabang dalam satu CSV, satu baris per metode (seperti Unduh CSV Kimaya Reserve). CS terkunci cabangnya lewat Cabang::pilih.
+    public function eksporSemua(Request $request)
+    {
+        [, $cabang] = Cabang::pilih($request);
+        $rows = DB::select("SELECT s.settled_at, u.name AS cs, b.name AS cabang, s.business_date, m.name AS metode, m.type, l.tx_count, l.system_total, l.actual_total, COALESCE(l.note, s.note) AS note
+            FROM settlement_lines l JOIN settlements s ON s.id = l.settlement_id JOIN payment_methods m ON m.id = l.payment_method_id JOIN branches b ON b.id = s.branch_id JOIN users u ON u.id = s.settled_by
+            WHERE s.branch_id = ? ORDER BY s.business_date DESC, l.id", [$cabang]);
+        $kode = DB::table('branches')->where('id', $cabang)->value('code');
+
+        return response()->streamDownload(function () use ($rows) {
+            $f = fopen('php://output', 'w');
+            fwrite($f, "\xEF\xBB\xBF");
+            fputcsv($f, ['Disimpan', 'CS', 'Cabang', 'Tanggal transaksi', 'Metode', 'Jumlah transaksi', 'Total sistem', 'Total aktual', 'Selisih', 'Catatan'], ';');
+            foreach ($rows as $r) {
+                fputcsv($f, [Jadwal::wib($r->settled_at)->format('Y-m-d H:i'), $r->cs, $r->cabang, $r->business_date, $r->type === 'voucher' ? 'Voucher Redemption' : $r->metode, $r->tx_count,
+                    $r->system_total, $r->actual_total ?? '', $r->actual_total === null ? '' : $r->actual_total - $r->system_total, $r->note ?? ''], ';');
+            }
+            fclose($f);
+        }, "settlement-$kode-".Jadwal::hariIni().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
     // CS hanya settlement cabangnya (404 selain itu)
     private function ambil(Request $request, int $id): object
     {

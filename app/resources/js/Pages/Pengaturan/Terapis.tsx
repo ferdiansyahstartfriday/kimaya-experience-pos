@@ -36,7 +36,7 @@ export default function TerapisPage({ therapists, branches, cabang, kategori, ju
         <KartuLayout
             title="Terapis & CS"
             sub="Jam kerja mingguan dan libur per tanggal. CS dipilih sebagai CS bertugas di kasir dan mendapat komisi penjualan voucher dan Magic Card."
-            action={can.pengaturanUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> {LABEL[kategori]} baru</Btn>}
+            action={can.stafUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> {LABEL[kategori]} baru</Btn>}
         >
             <Head title="Terapis & CS" />
             <div className="mb-4 inline-flex rounded-full bg-[#F4F4F4] p-1">
@@ -61,7 +61,7 @@ export default function TerapisPage({ therapists, branches, cabang, kategori, ju
                     <tr>
                         <Th className="!px-3">No</Th><Th className="!px-3">{LABEL[kategori]}</Th>
                         {days.map((d, i) => <Th key={d} className={`!px-1 text-center ${d === today ? '!bg-[#1D4ED8]' : ''}`}>{SINGKAT[i]} {tgl(d).getUTCDate()}</Th>)}
-                        {can.pengaturanUbah && <Th className="!px-3">Aksi</Th>}
+                        {can.stafUbah && <Th className="!px-3">Aksi</Th>}
                     </tr>
                 </thead>
                 <tbody>
@@ -76,7 +76,7 @@ export default function TerapisPage({ therapists, branches, cabang, kategori, ju
                             {t.is_active ? t.cells.map((c, d) => (
                                 <td key={d} className="px-[3px] py-2"><span className={`block rounded-[10px] py-2 text-center text-[11px] font-semibold ${CHIP[c.tipe]}`}>{c.jam?.replace(/:/g, '.') ??(c.tipe === 'cuti' ? 'Cuti' : 'Libur')}</span></td>
                             )) : <td colSpan={7} className="px-3 py-3 text-[12px] text-[#8C8C8C]">Tidak dijadwalkan, nonaktif</td>}
-                            {can.pengaturanUbah && <td className="px-3 py-3"><button onClick={() => setForm(t)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</button></td>}
+                            {can.stafUbah && <td className="px-3 py-3"><button onClick={() => setForm(t)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</button></td>}
                         </tr>
                     ))}
                 </tbody>

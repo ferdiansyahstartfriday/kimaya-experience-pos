@@ -148,7 +148,18 @@ export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, s
             action={
                 <>
                     <CabangPill branches={branches} cabang={cabang} />
-                    <SelectPill icon="agenda" value={hari} onChange={(v) => visit({ hari: v })}>{[7, 14, 30].map((n) => <option key={n} value={n}>{n} hari terakhir</option>)}</SelectPill>
+                    {/* hari 0 = rentang bebas: "Pilih tanggal" memulai dari rentang yang sedang tampil, lalu dua isian tanggal muncul */}
+                    <SelectPill icon="agenda" value={hari || 'pilih'} onChange={(v) => visit(v === 'pilih' ? { hari: null, dari, sampai } : { hari: v, dari: null, sampai: null })}>
+                        {[7, 14, 30].map((n) => <option key={n} value={n}>{n} hari terakhir</option>)}
+                        <option value="pilih">Pilih tanggal</option>
+                    </SelectPill>
+                    {!hari && (
+                        <div className="flex items-center gap-2">
+                            <input type="date" value={dari} max={sampai} onChange={(e) => e.target.value && visit({ dari: e.target.value })} className="h-10 rounded-xl border border-[#E4E4E4] bg-white px-3 text-[13px] outline-none" />
+                            <span className="text-[13px] text-[#8C8C8C]">s.d.</span>
+                            <input type="date" value={sampai} min={dari} onChange={(e) => e.target.value && visit({ sampai: e.target.value })} className="h-10 rounded-xl border border-[#E4E4E4] bg-white px-3 text-[13px] outline-none" />
+                        </div>
+                    )}
                 </>
             }
         >
@@ -173,7 +184,7 @@ export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, s
 
             <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-5">
                 <section className="rounded-3xl bg-white p-6">
-                    <div className="flex items-center justify-between"><div><h2 className="text-[18px] font-semibold">Aktivitas agenda</h2><p className="text-[12px] text-[#8C8C8C]">{hari} hari terakhir</p></div>{bisaAgenda && <Link href="/agenda" className="text-[13px] font-medium text-pri">Buka agenda &rarr;</Link>}</div>
+                    <div className="flex items-center justify-between"><div><h2 className="text-[18px] font-semibold">Aktivitas agenda</h2><p className="text-[12px] text-[#8C8C8C]">{hari ? `${hari} hari terakhir` : periode}</p></div>{bisaAgenda && <Link href="/agenda" className="text-[13px] font-medium text-pri">Buka agenda &rarr;</Link>}</div>
                     <div className="mt-3 space-y-2">
                         {aktivitas.length === 0 && <div className="py-8 text-center text-[13px] text-[#8C8C8C]">Belum ada agenda di periode ini.</div>}
                         {aktivitas.map((a) => {

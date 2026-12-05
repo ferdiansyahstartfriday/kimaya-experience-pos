@@ -39,7 +39,10 @@ export default function Settlement({ branches, cabang, tgl, rekap, belum, sudah,
                             </button>
                         ))}
                     </div>
-                    <h3 className="mb-2 mt-6 text-[13px] font-semibold text-[#8C8C8C]">Sudah di-settle</h3>
+                    <div className="mb-2 mt-6 flex items-center justify-between">
+                        <h3 className="text-[13px] font-semibold text-[#8C8C8C]">Sudah di-settle</h3>
+                        {sudah.length > 0 && <a href={`/analitik/settlement/ekspor?cabang=${cabang}`} className="text-[13px] font-semibold text-pri">Unduh CSV</a>}
+                    </div>
                     <div className="space-y-1">
                         {sudah.length === 0 && <div className="text-[12px] text-[#8C8C8C]">Belum ada.</div>}
                         {sudah.map((s) => (

@@ -113,6 +113,8 @@ Route::middleware('auth')->group(function () {
         Route::post('paket', [PaketController::class, 'store']);
         Route::put('paket/{id}', [PaketController::class, 'update'])->whereNumber('id');
         Route::delete('paket/{id}', [PaketController::class, 'destroy'])->whereNumber('id');
+    });
+    Route::middleware('akses:staf_ubah')->group(function () {
         Route::post('terapis', [TerapisController::class, 'store']);
         Route::put('terapis/{id}', [TerapisController::class, 'update'])->whereNumber('id');
     });
@@ -231,6 +233,7 @@ Route::middleware('auth')->group(function () {
     // ---- Analitik: katalog laporan dan settlement
     Route::middleware('akses:analitik')->prefix('analitik')->group(function () {
         Route::get('settlement', [SettlementController::class, 'index']);
+        Route::get('settlement/ekspor', [SettlementController::class, 'eksporSemua']);
         Route::get('settlement/{id}', [SettlementController::class, 'show'])->whereNumber('id');
         Route::get('settlement/{id}/ekspor', [SettlementController::class, 'ekspor'])->whereNumber('id');
         Route::post('settlement', [SettlementController::class, 'simpan'])->middleware('akses:settlement_simpan');

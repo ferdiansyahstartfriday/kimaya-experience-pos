@@ -186,4 +186,21 @@ class SettlementTest extends TestCase
         $this->assertStringContainsString("Tunai;1;200000;150000;-50000;Kurang 50 ribu", $csv);
         $this->assertStringContainsString("Voucher;0;0;;;", $csv);
     }
+
+    // Unduh CSV semua riwayat settlement cabang (seperti Kimaya Reserve): satu baris per metode, CS hanya cabangnya
+    public function test_unduh_semua_riwayat_settlement_cabang(): void
+    {
+        $this->jual();
+        $this->simpan([$this->cash => 150000, $this->qris => 0, $this->edc => 0], '2026-11-26', [$this->cash => 'Kurang 50 ribu'])->assertSessionDoesntHaveErrors();
+
+        $csv = str_replace('"', '', $this->get("/analitik/settlement/ekspor?cabang={$this->b}")->assertOk()->streamedContent());   // ?cabang= cabang lain diabaikan untuk CS
+        $this->assertStringContainsString('Disimpan;CS;Cabang;Tanggal transaksi;Metode;Jumlah transaksi;Total sistem;Total aktual;Selisih;Catatan', $csv);
+        $this->assertStringContainsString(";{$this->cs->name};Kimaya A;2026-11-26;Tunai;1;200000;150000;-50000;Kurang 50 ribu", $csv);
+        $this->assertStringContainsString(';Voucher Redemption;0;0;;;', $csv);
+        $this->assertSame(1 + 5, substr_count(trim($csv), "\n") + 1);   // judul + 5 metode
+
+        $lain = User::factory()->create(['role' => 'cs', 'branch_id' => $this->b]);
+        $this->assertSame(1, substr_count(trim($this->actingAs($lain)->get("/analitik/settlement/ekspor?cabang={$this->a}")->streamedContent()), "\n") + 1);   // cabang B: judul saja
+        $this->actingAs($this->admin)->get("/analitik/settlement/ekspor?cabang={$this->a}")->assertOk()->assertDownload('settlement-AAA-2026-11-26.csv');
+    }
 }

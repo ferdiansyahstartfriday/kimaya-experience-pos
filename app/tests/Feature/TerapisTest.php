@@ -125,12 +125,35 @@ class TerapisTest extends TestCase
         $this->get('/terapis?cabang='.$this->a.'&per=7')->assertInertia(fn ($p) => $p->where('therapists.per', 10));
     }
 
-    public function test_owner_dan_cs_ditolak(): void
+    public function test_owner_ditolak(): void
     {
         $this->as('owner')->get('/terapis')->assertForbidden();
         $this->post('/terapis', $this->body())->assertForbidden();
         $this->put('/terapis/1', $this->body())->assertForbidden();
-        $this->as('cs')->get('/terapis')->assertForbidden();
         $this->assertSame(0, DB::table('therapists')->count());
+    }
+
+    // 5 Des: CS mengelola staf cabangnya sendiri (tambah, ubah data, jadwal, libur), tidak bisa melihat/mengubah cabang lain atau memindah cabang
+    public function test_cs_kelola_staf_hanya_cabangnya(): void
+    {
+        $cs = User::factory()->create(['role' => 'cs', 'branch_id' => $this->a]);
+        $lain = DB::table('therapists')->insertGetId(['branch_id' => $this->b, 'name' => 'Di B', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($cs)->get("/terapis?cabang={$this->b}")->assertOk()
+            ->assertInertia(fn ($p) => $p->where('cabang', $this->a)->has('branches', 1)->where('can.stafUbah', true));
+
+        $this->post('/terapis', $this->body())->assertSessionHasNoErrors();
+        $id = DB::table('therapists')->where('name', 'Laila')->value('id');
+        $this->put("/terapis/$id", $this->body(['name' => 'Laila S', 'jadwal' => $this->jadwal([5 => ['aktif' => true]])]))->assertSessionHasNoErrors();
+        $this->assertSame('Laila S', DB::table('therapists')->where('id', $id)->value('name'));
+        $this->assertSame(6, DB::table('therapist_schedules')->where('therapist_id', $id)->count());
+
+        $this->post('/terapis', $this->body(['name' => 'Ke B', 'branch_id' => $this->b]))->assertSessionHasErrors('branch_id');
+        $this->put("/terapis/$id", $this->body(['branch_id' => $this->b]))->assertSessionHasErrors('branch_id');
+        $this->put("/terapis/$lain", $this->body(['branch_id' => $this->a]))->assertNotFound();
+        $this->assertSame($this->b, (int) DB::table('therapists')->where('id', $lain)->value('branch_id'));
+        $this->assertSame($this->a, (int) DB::table('therapists')->where('id', $id)->value('branch_id'));
+
+        $this->as('owner')->post('/terapis', $this->body(['name' => 'Owner']))->assertForbidden();
     }
 }
