@@ -29,7 +29,7 @@ export default function SettlementShow({ s, lines, ringkasan: r, susulan, cetak 
         <AppLayout title="Settlement" subtitle={`${s.branch} · ${tglHari(s.business_date)}`} back={{ href: '/analitik/settlement', label: 'Settlement' }}
             action={<><a href={`/analitik/settlement/${s.id}/ekspor`} className="grid h-12 place-items-center rounded-full border-[1.5px] border-pri bg-white px-7 text-[14px] font-semibold text-pri">Ekspor CSV</a><Btn onClick={() => window.print()}>Cetak</Btn></>}>
             <Head title="Settlement" />
-            <style>{`@media print { body * { visibility: hidden; } #struk, #struk * { visibility: visible; } #struk { display: block !important; position: absolute; left: 0; top: 0; width: 80mm; } @page { size: 80mm auto; margin: 4mm; } }`}</style>
+            <style>{`@media print { body * { visibility: hidden; } #struk, #struk * { visibility: visible; } #struk { display: block !important; position: absolute; left: 0; top: 0; width: 72mm; } @page { size: 80mm auto; margin: 4mm; } }`}</style>
             <section className="rounded-3xl bg-white p-6">
                 <h2 className="text-[20px] font-semibold">Settlement {s.branch}</h2>
                 <p className="text-[12px] text-[#8C8C8C]">Tanggal transaksi {tglHari(s.business_date)} &middot; disimpan {tgl(s.settled_at)} oleh {s.by_name}</p>
