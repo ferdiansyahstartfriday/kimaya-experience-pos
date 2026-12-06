@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import Struk from '@/Components/Struk';
 import { Btn, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp, tgl, tglHari, tglLokal } from '@/lib/format';
@@ -22,14 +23,13 @@ export default function SettlementShow({ s, lines, ringkasan: r, susulan, cetak 
     const penyimpan = 'CS';
     const dicetak = `${tglLokal(cetak.slice(0, 10), true)}, ${cetak.slice(11, 16).replace(':', '.')}`;
     const tglTrx = tglLokal(s.business_date, true);
-    const Baris = ({ l, v, tebal }: { l: string; v: string; tebal?: boolean }) => <div className={`flex justify-between ${tebal ? 'font-bold' : ''}`}><span>{l}</span><span>{v}</span></div>;
+    const Baris = ({ l, v, tebal }: { l: string; v: string; tebal?: boolean }) => <div className={`flex justify-between gap-2 ${tebal ? 'font-bold' : ''}`}><span>{l}</span><span className="whitespace-nowrap">{v}</span></div>;
     const Garis = () => <div className="my-2 border-t border-dashed border-black" />;
 
     return (
         <AppLayout title="Settlement" subtitle={`${s.branch} · ${tglHari(s.business_date)}`} back={{ href: '/analitik/settlement', label: 'Settlement' }}
             action={<><a href={`/analitik/settlement/${s.id}/ekspor`} className="grid h-12 place-items-center rounded-full border-[1.5px] border-pri bg-white px-7 text-[14px] font-semibold text-pri">Ekspor CSV</a><Btn onClick={() => window.print()}>Cetak</Btn></>}>
             <Head title="Settlement" />
-            <style>{`@media print { body * { visibility: hidden; } #struk, #struk * { visibility: visible; } #struk { display: block !important; position: absolute; left: 0; top: 0; width: 72mm; } @page { size: 80mm auto; margin: 4mm; } }`}</style>
             <section className="rounded-3xl bg-white p-6">
                 <h2 className="text-[20px] font-semibold">Settlement {s.branch}</h2>
                 <p className="text-[12px] text-[#8C8C8C]">Tanggal transaksi {tglHari(s.business_date)} &middot; disimpan {tgl(s.settled_at)} oleh {s.by_name}</p>
@@ -61,8 +61,8 @@ export default function SettlementShow({ s, lines, ringkasan: r, susulan, cetak 
                 {susulan.n > 0 && <div className="mt-3 rounded-xl bg-[#FFF4D6] px-4 py-2 text-[12px] text-[#B7791F]">Ada {num(susulan.n)} pembayaran senilai {rp(susulan.total)} yang masuk setelah settlement ini disimpan, jadi tidak ikut terkunci.</div>}
             </section>
 
-            {/* Struk thermal 80mm: tersembunyi di layar, satu-satunya yang tampil saat dicetak. Catatan selisih tidak ikut tercetak. */}
-            <div id="struk" className="hidden font-mono text-[11px] leading-snug text-black">
+            {/* Struk thermal (lihat Components/Struk): satu-satunya yang tampil saat dicetak. Catatan selisih tidak ikut tercetak. */}
+            <Struk>
                 <div className="text-center">
                     <img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="mx-auto mb-1 h-16 w-auto" />
                     <div>{s.branch}</div><b className="text-[13px]">Settlement</b>
@@ -88,7 +88,7 @@ export default function SettlementShow({ s, lines, ringkasan: r, susulan, cetak 
                     <div className="flex-1 border-t border-black pt-1">{penyimpan}</div>
                     <div className="flex-1 border-t border-black pt-1">Supervisor</div>
                 </div>
-            </div>
+            </Struk>
         </AppLayout>
     );
 }

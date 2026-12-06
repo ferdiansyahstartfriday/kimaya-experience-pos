@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import Qr from '@/Components/Qr';
+import Struk from '@/Components/Struk';
 import { InputRp, Badge, Btn, Field, inputCls, Modal, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { jamWib } from '@/Pages/Kasir/shared';
@@ -101,7 +102,6 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
             subtitle={<span className="flex items-center gap-2"><Badge tone={lunas ? 'green' : 'red'}>{lunas ? 'Lunas' : 'Void'}</Badge>{menunggu && <Badge tone="gold">Menunggu persetujuan {pengajuan!.type}</Badge>}{sale.refund_status === 'pending' && <Badge tone="gold">Refund menunggu uang kembali</Badge>}{sale.refund_status === 'refunded' && <Badge tone="green">Refund selesai</Badge>}{tgl(sale.sold_at)} &middot; {sale.branch} &middot; dibuat oleh {sale.cashier}{sale.cs ? ` · CS bertugas ${sale.cs}` : ''}</span>}
             action={<>{lunas && can.saleAjukan && !menunggu && <Btn tone="line" className="!border-0 !bg-[#FDE8E6] !text-[#E5483B]" onClick={() => setAjukan(true)}>Ajukan void</Btn>}<Btn onClick={() => window.print()}>Cetak struk</Btn></>}
         >
-            <style>{`@media print { body * { visibility: hidden; } #struk, #struk * { visibility: visible; } #struk { display: block !important; position: absolute; left: 0; top: 0; width: 80mm; } @page { size: 80mm auto; margin: 4mm; } #struk { width: 72mm; } }`}</style>
 
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
                 <section className="rounded-3xl bg-white p-6">
@@ -209,8 +209,8 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
             {ajukan && <Ajukan saleId={sale.id} onClose={() => setAjukan(false)} />}
             {koreksi && <KoreksiKomisi saleId={sale.id} item={koreksi} terapis={terapisCabang} onClose={() => setKoreksi(null)} />}
 
-            {/* Struk thermal 80mm (area cetak 72mm), susunan sama dengan Kimaya Reserve: kop, nomor faktur, layanan + jam + terapis, total, bayar, poin */}
-            <div id="struk" className="hidden font-mono text-[11px] leading-snug text-black">
+            {/* Struk thermal (lihat Components/Struk), susunan sama dengan Kimaya Reserve: kop, nomor faktur, layanan + jam + terapis, total, bayar, poin */}
+            <Struk>
                 <div className="text-center">
                     <img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="mx-auto mb-1 h-12 w-auto brightness-0" />
                     <b className="text-[12px]">{sale.branch}</b>
@@ -259,7 +259,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                     <div>Dilayani oleh {sale.cs ?? sale.cashier}</div>
                     <b>Terima kasih telah memilih Kimaya Experience</b>
                 </div>
-            </div>
+            </Struk>
         </AppLayout>
     );
 }
