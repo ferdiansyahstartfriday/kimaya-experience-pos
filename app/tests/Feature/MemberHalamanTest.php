@@ -66,6 +66,17 @@ class MemberHalamanTest extends TestCase
             ->where('voucher.3.state', 'kedaluwarsa'));
     }
 
+    public function test_gift_voucher_menampilkan_sisa_saldo(): void
+    {
+        $tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Gift', 'type' => 'gift', 'min_amount' => 100000, 'max_amount' => 1000000, 'validity_mode' => 'days', 'validity_days' => 365, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('voucher_codes')->insert(['template_id' => $tpl, 'code' => 'KEV-GIFT-0000', 'name' => 'Gift Voucher 60 menit', 'terms' => json_encode(['type' => 'gift', 'value' => 500000, 'branch_ids' => null]),
+            'price' => 500000, 'balance' => 150000, 'expires_on' => '2027-06-30', 'status' => 'active', 'source' => 'sold', 'issued_by' => User::factory()->create(['role' => 'admin'])->id, 'issued_at' => now(), 'customer_id' => $this->cust, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->masuk();
+        // nama berisi "60 menit" tidak membuatnya terbaca sebagai free treatment
+        $this->get('/etalase/member/voucher')->assertInertia(fn (Assert $p) => $p->where('voucher.0.saldo', 150000)->where('voucher.0.nilai', 500000)->where('voucher.0.jenis', 'gift')->where('voucher.0.durasi', null));
+    }
+
     public function test_riwayat_poin_dipaginasi_difilter_dan_bernomor_faktur(): void
     {
         $cab = $this->outlet();

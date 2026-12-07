@@ -104,7 +104,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                         <Kartu className="p-5 lg:p-6">
                             <div className="text-center text-[18px] font-semibold text-ok">Pembayaran berhasil</div>
                             {memberId && <div className="mt-3 rounded-2xl bg-pri-tint p-4 text-center"><div className="text-[12px] text-ink2">Member ID Magic Card Anda</div><div className="text-[22px] font-bold text-pri">{memberId}</div></div>}
-                            {kode.length > 0 && <div className="mt-3 text-[13px] text-ink2">Tunjukkan kode ini ke kasir di cabang Kimaya. Satu kode untuk satu kali pakai.</div>}
+                            {kode.length > 0 && <div className="mt-3 text-[13px] text-ink2">Tunjukkan kode ini ke kasir di cabang Kimaya. Satu kode untuk satu kali pakai, kecuali Gift Voucher yang dipakai bertahap sampai saldo habis.</div>}
                             <div className="mt-2 space-y-2">
                                 {kode.map((c) => (
                                     <div key={c.code} className="rounded-2xl border border-garis p-4">

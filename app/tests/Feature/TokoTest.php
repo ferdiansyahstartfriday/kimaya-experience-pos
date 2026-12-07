@@ -100,6 +100,18 @@ class TokoTest extends TestCase
         $this->assertSame(0, (int) DB::table('sale_items')->where('sale_id', $sale)->sum('commission_amount'));
     }
 
+    public function test_gift_voucher_online_terbit_dengan_saldo_sebesar_harga_varian(): void
+    {
+        $tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Gift Voucher', 'type' => 'gift', 'min_amount' => 100000, 'max_amount' => 1000000, 'validity_mode' => 'days', 'validity_days' => 365, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $p = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Gift Voucher', 'created_at' => now(), 'updated_at' => now()]);
+        $v = DB::table('shop_variants')->insertGetId(['product_id' => $p, 'kind' => 'voucher', 'voucher_template_id' => $tpl, 'price' => 500000, 'created_at' => now(), 'updated_at' => now()]);
+
+        $sale = Toko::lunas($this->pesan(['items' => [['variant_id' => $v, 'qty' => 2]]])->id, ['via' => 'moota', 'reference' => 'MT-G']);
+        $kode = DB::table('voucher_codes')->where('sale_id', $sale)->get();
+        $this->assertCount(2, $kode);
+        $this->assertSame([500000, 500000, 'gift', 500000], [(int) $kode[0]->balance, (int) $kode[0]->price, json_decode($kode[0]->terms, true)['type'], json_decode($kode[0]->terms, true)['value']]);
+    }
+
     public function test_kode_voucher_tidak_bisa_terbit_dobel_untuk_baris_yang_sama(): void
     {
         $o = $this->pesan();

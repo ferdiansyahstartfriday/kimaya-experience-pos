@@ -265,9 +265,13 @@ class TokoController extends Controller
                 throw ValidationException::withMessages(["variants.$i.voucher_template_id" => 'Pilih template voucher.']);
             }
             if ($v['kind'] === 'voucher') {
-                $t = DB::selectOne('SELECT all_branches FROM voucher_templates WHERE id = ? AND is_active = 1', [$v['voucher_template_id']]);
+                $t = DB::selectOne('SELECT type, all_branches, min_amount, max_amount FROM voucher_templates WHERE id = ? AND is_active = 1', [$v['voucher_template_id']]);
                 if (! $t) {
                     throw ValidationException::withMessages(["variants.$i.voucher_template_id" => 'Template voucher tidak aktif.']);
+                }
+                // gift: harga varian = nominal saldo yang terbit, jadi harus dalam batas template
+                if ($t->type === 'gift' && ($v['price'] < $t->min_amount || $v['price'] > $t->max_amount)) {
+                    throw ValidationException::withMessages(["variants.$i.price" => 'Harga Gift Voucher = nominal saldo, harus antara Rp '.number_format($t->min_amount, 0, ',', '.').' dan Rp '.number_format($t->max_amount, 0, ',', '.').'.']);
                 }
                 // voucher yang dijual di cabang ini harus bisa dipakai di cabang ini
                 if (! $t->all_branches && ! DB::selectOne('SELECT 1 AS x FROM voucher_template_branches WHERE template_id = ? AND branch_id = ?', [$v['voucher_template_id'], $cabang])) {

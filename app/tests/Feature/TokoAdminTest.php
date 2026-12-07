@@ -144,6 +144,15 @@ class TokoAdminTest extends TestCase
         $this->assertNotNull($o->id);
     }
 
+    public function test_varian_gift_voucher_harganya_harus_dalam_batas_nominal_template(): void
+    {
+        $gift = DB::table('voucher_templates')->insertGetId(['name' => 'Gift', 'type' => 'gift', 'min_amount' => 100000, 'max_amount' => 1000000, 'validity_mode' => 'days', 'validity_days' => 365, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $varian = fn (int $harga) => ['variants' => [['kind' => 'voucher', 'voucher_template_id' => $gift, 'price' => $harga, 'is_active' => true]]];
+        $this->simpanProduk($varian(50000))->assertSessionHasErrors('variants.0.price');
+        $this->simpanProduk($varian(2000000))->assertSessionHasErrors('variants.0.price');
+        $this->simpanProduk($varian(500000))->assertSessionDoesntHaveErrors();
+    }
+
     public function test_varian_tanpa_harga_atau_tanpa_template_ditolak(): void
     {
         $this->simpanProduk(['variants' => [['kind' => 'voucher', 'voucher_template_id' => $this->tpl, 'price' => '']]])->assertSessionHasErrors('variants.0.price');

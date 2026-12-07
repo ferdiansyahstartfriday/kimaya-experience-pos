@@ -2,11 +2,12 @@ import { Link, usePage } from '@inertiajs/react';
 import { CalendarBlank, CaretLeft, CaretRight, Check, Copy, MapPin, Ticket } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
 import { inisial } from '../Layout';
-import { tglLokal } from '@/lib/format';
+import { rp, tglLokal } from '@/lib/format';
 
 export type Voucher = {
     code: string; name: string; expires_on: string; status: string; state: 'aktif' | 'dipakai' | 'kedaluwarsa';
     segera: boolean; cabang: string[] | null; jenis: string | null; nilai: number | null; durasi: number | null;
+    saldo: number | null;   // Gift Voucher: sisa saldo (dipakai bertahap)
 };
 export type Halaman = { page: number; perPage: number; total: number; lastPage: number };
 
@@ -45,6 +46,7 @@ export const labelCabang = (c: string[] | null) => (!c ? 'Semua cabang' : c.leng
 
 // Angka besar di kartu voucher: durasi treatment gratis, atau nilai potongan
 function Besar({ v }: { v: Voucher }) {
+    if (v.saldo !== null) return <><span className="text-[40px] font-bold leading-none text-pri">{ringkasRp(v.saldo)}</span><span className="ml-1.5 text-[15px] font-semibold text-pri">saldo</span></>;
     if (v.durasi) return <><span className="text-[44px] font-bold leading-none text-pri">{v.durasi}</span><span className="ml-1.5 text-[15px] font-semibold text-pri">menit</span></>;
     if (v.nilai) return <><span className="text-[40px] font-bold leading-none text-pri">{v.jenis === 'percent' ? `${v.nilai}%` : ringkasRp(v.nilai)}</span><span className="ml-1.5 text-[15px] font-semibold text-pri">{v.jenis === 'percent' ? 'diskon' : 'potongan'}</span></>;
     return <Ticket size={44} className="text-pri" />;
@@ -58,7 +60,7 @@ export function KartuVoucher({ v, className = '' }: { v: Voucher; className?: st
                 <span className="absolute -right-10 -top-10 size-[140px] rounded-full bg-krem/50" />
                 <span className="absolute -bottom-12 right-0 size-[90px] rounded-full bg-pri/10" />
                 <div className="relative flex items-baseline pt-1"><Besar v={v} /></div>
-                <div className="relative mt-3 text-[13px] font-medium text-ink2">{v.durasi ? 'Free treatment' : 'Voucher'}</div>
+                <div className="relative mt-3 text-[13px] font-medium text-ink2">{v.saldo !== null ? 'Gift Voucher' : v.durasi ? 'Free treatment' : 'Voucher'}</div>
                 <Chip nada={v.segera ? 'warn' : 'krem'} className="absolute right-3.5 top-3.5">{v.segera ? 'SEGERA BERAKHIR' : 'AKTIF'}</Chip>
             </div>
             <div className="px-1.5 pb-1 pt-3.5">
@@ -83,6 +85,7 @@ export function Tiket({ v }: { v: Voucher }) {
             <div className="px-[18px] pb-4 pt-[18px]">
                 <Chip nada={nada}>{label}</Chip>
                 <div className="mt-3 text-[17px] font-semibold">{v.name}</div>
+                {v.saldo !== null && <div className="mt-1 text-[14px] font-semibold text-pri">Saldo {rp(v.saldo)}{v.nilai ? ` dari ${rp(v.nilai)}` : ''}</div>}
                 <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-ink2">
                     <span className="flex items-center gap-1.5"><CalendarBlank size={16} className="text-mute" />Berlaku s/d {tglLokal(v.expires_on, true)}</span>
                     <span className="flex items-center gap-1.5"><MapPin size={16} className="text-mute" />{labelCabang(v.cabang)}</span>
