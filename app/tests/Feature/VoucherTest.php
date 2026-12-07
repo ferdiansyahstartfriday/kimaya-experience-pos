@@ -286,6 +286,101 @@ class VoucherTest extends TestCase
         $this->get('/voucher/cek?kode='.$kode[0]->code)->assertInertia(fn ($p) => $p->where('detail.nilai', 'Gift  ·  saldo Rp 300.000 dari Rp 300.000')->where('detail.sekali', 'bisa dipakai bertahap sampai saldo habis')->etc());
     }
 
+    protected function gift(int $saldo = 300000): string
+    {
+        $t = $this->tpl(['type' => 'gift', 'value' => null, 'sell_price' => null, 'min_amount' => 100000, 'max_amount' => 1000000]);
+
+        return Voucher::terbit($t, 1, ['source' => 'free', 'user_id' => $this->admin->id, 'amount' => $saldo])[0];
+    }
+
+    public function test_gift_dijual_di_kasir_dengan_nominal_diketik_tanpa_pajak(): void
+    {
+        $t = $this->tpl(['type' => 'gift', 'value' => null, 'sell_price' => null, 'min_amount' => 100000, 'max_amount' => 1000000, 'cs_commission' => true]);
+        $this->get('/kasir')->assertInertia(fn ($p) => $p->where('voucher.0.type', 'gift')->where('voucher.0.min', 100000)->where('voucher.0.max', 1000000)->etc());
+
+        $item = ['type' => 'voucher', 'voucher_id' => $t, 'qty' => 1, 'amount' => 50000];
+        $this->assertStringContainsString('Nominal', implode(' ', $this->hitung(['customer_id' => $this->cust, 'items' => [$item]])['problems']));   // di bawah minimal: masalah, pratinjau tetap jalan
+
+        $item['amount'] = 500000;
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$item]]);
+        $this->assertSame([500000, 0, 0, 500000], [$r['subtotal'], $r['service_total'], $r['tax_total'], $r['grand_total']]);
+        $this->bayar(['customer_id' => $this->cust, 'items' => [$item], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 500000, 'tendered' => 500000]]]);
+
+        $c = DB::table('voucher_codes')->first();
+        $this->assertSame(['sold', 500000, 500000, 500000], [$c->source, (int) $c->price, (int) $c->balance, json_decode($c->terms, true)['value']]);
+        $sale = (int) DB::table('sales')->value('id');
+        $this->get("/customer/faktur/$sale")->assertInertia(fn ($p) => $p->where('vouchers.0.nominal', 500000)->etc());
+    }
+
+    public function test_gift_dipakai_bertahap_sampai_habis_dan_jumlah_bisa_dikurangi(): void
+    {
+        $kode = $this->gift(300000);
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
+        $this->assertSame([231000, 231000, 0, 0, 300000], [$r['grand_total'], $r['voucher']['amount'], $r['remaining'], $r['voucher']['hangus'], $r['voucher']['balance']]);   // pajak ikut dibayar saldo, sisa tidak hangus
+
+        $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
+        $c = DB::table('voucher_codes')->where('code', $kode)->first();
+        $this->assertSame([69000, 'active', null], [(int) $c->balance, $c->status, $c->used_sale_id]);
+
+        // kasir mengurangi jumlah yang dipakai
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [[...$this->vc($kode), 'amount' => 20000]]]);
+        $this->assertSame([20000, 211000], [$r['voucher']['amount'], $r['remaining']]);
+
+        // sisa 69.000 habis dipakai: status terpakai dengan faktur terakhir, sale_payments jadi riwayat
+        $this->travel(2)->hours();   // transaksi layanan berikutnya, terapis sudah selesai
+        $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode), ['method_id' => $this->metode('cash'), 'amount' => 162000, 'tendered' => 162000]]]);
+        $c = DB::table('voucher_codes')->where('code', $kode)->first();
+        $akhir = (int) DB::table('sales')->max('id');
+        $this->assertSame([0, 'used', $akhir], [(int) $c->balance, $c->status, (int) $c->used_sale_id]);
+        $this->assertSame([231000, 69000], DB::table('sale_payments')->where('voucher_code_id', $c->id)->orderBy('id')->pluck('amount')->map(fn ($a) => (int) $a)->all());
+        $this->get("/customer/faktur/$akhir")->assertInertia(fn ($p) => $p->where('payments.0.voucher_balance', 0)->etc());
+
+        $this->assertStringContainsString('Saldo sudah habis', $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]])['voucher']['error']);
+    }
+
+    public function test_gift_tanpa_poin_dan_tidak_membayar_magic_card(): void
+    {
+        $tanpaGift = $this->hitung(['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 500000]]]);
+        $this->assertGreaterThan(0, $tanpaGift['points_earned']);
+        $kode = $this->gift(1000000);
+        // member: voucher tidak bisa digabung diskon member, jadi layanan tanpa diskon member
+        $r = $this->hitung(['customer_id' => $this->member, 'items' => [[...$this->layanan(), 'discount' => ['kind' => 'none']]], 'payments' => [$this->vc($kode)]]);
+        $this->assertNull($r['voucher']['error']);
+        $this->assertSame(0, $r['points_earned']);
+
+        // Magic Card (berikut service & pajaknya) tidak bisa dibayar saldo gift
+        $kartu = $this->hitung(['customer_id' => $this->cust, 'items' => [['type' => 'membership']], 'payments' => [$this->vc($kode)]]);
+        $this->assertSame('Voucher ini tidak memberi potongan untuk keranjang saat ini.', $kartu['voucher']['error']);
+        $campur = $this->hitung(['customer_id' => $this->cust, 'items' => [['type' => 'membership'], $this->layanan()], 'payments' => [$this->vc($kode)]]);
+        $this->assertSame($campur['grand_total'] - $kartu['grand_total'], $campur['voucher']['amount']);
+    }
+
+    public function test_void_mengembalikan_saldo_gift_dan_gift_dijual_terpakai_sebagian_tidak_dibatalkan(): void
+    {
+        $kode = $this->gift(300000);
+        $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);   // 231.000
+        $satu = (int) DB::table('sales')->max('id');
+        $this->travel(2)->hours();
+        $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode), ['method_id' => $this->metode('cash'), 'amount' => 162000, 'tendered' => 162000]]]);   // sisa 69.000 habis
+        $this->assertSame('used', DB::table('voucher_codes')->where('code', $kode)->value('status'));
+
+        $this->assertStringContainsString("Saldo voucher $kode dikembalikan Rp 231.000", implode(' | ', Penjualan::dampakVoid($satu)));
+        Penjualan::batalkan($satu, $this->admin->id);
+        $c = DB::table('voucher_codes')->where('code', $kode)->first();
+        $this->assertSame([231000, 'active', null], [(int) $c->balance, $c->status, $c->used_sale_id]);
+
+        // gift dijual lalu terpakai sebagian: void penjualannya tidak membatalkan kode
+        $t = $this->tpl(['type' => 'gift', 'value' => null, 'sell_price' => null, 'min_amount' => 100000, 'max_amount' => 1000000]);
+        $this->bayar(['customer_id' => $this->cust, 'items' => [['type' => 'voucher', 'voucher_id' => $t, 'qty' => 1, 'amount' => 400000]], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 400000, 'tendered' => 400000]]]);
+        $jual = (int) DB::table('sales')->max('id');
+        $baru = DB::table('voucher_codes')->where('sale_id', $jual)->value('code');
+        $this->travel(2)->hours();
+        $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($baru)]]);
+        $this->assertStringContainsString("Voucher $baru yang dijual sudah terpakai sebagian, tidak ikut dibatalkan", implode(' | ', Penjualan::dampakVoid($jual)));
+        Penjualan::batalkan($jual, $this->admin->id);
+        $this->assertSame(['active', 169000], array_values((array) DB::table('voucher_codes')->where('code', $baru)->first(['status', 'balance'])));
+    }
+
     public function test_template_kedaluwarsa_atau_nonaktif_tidak_bisa_diterbitkan(): void
     {
         $this->actingAs($this->admin);

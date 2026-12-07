@@ -13,11 +13,11 @@ type Item = { id: number; item_type: string; item_name: string; options: { group
 type Props = {
     sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; branch_address: string | null; cashier: string; cs: string | null; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number };
     items: Item[]; customer: { id: number; name: string; member_id: string | null } | null;
-    payments: { name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null; voucher_name: string | null }[];
+    payments: { name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null; voucher_name: string | null; voucher_balance: number | null }[];
     poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
     pengajuan: { type: 'void' | 'refund'; status: 'pending' | 'approved' | 'rejected' } | null;
     terapisCabang: { id: number; name: string }[];
-    vouchers: { code: string; name: string; syarat: string | null; berlaku: string; cabang: string; state: State; wa: string | null }[];
+    vouchers: { code: string; name: string; nominal: number | null; syarat: string | null; berlaku: string; cabang: string; state: State; wa: string | null }[];
 };
 
 const JENIS: Record<string, string> = { service: 'Layanan', product: 'Produk', voucher: 'Voucher', membership: 'Magic Card' };
@@ -156,7 +156,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                                 {i === potong.length && potong.length > 0 && <div className="mb-2 flex justify-between px-1 text-[13px]"><span>Sisa dibayar</span><b>{rp(sisa)}</b></div>}
                                 <div className="flex items-center justify-between rounded-2xl border border-[#E4E4E4] px-4 py-3">
                                     {p.type === 'voucher'
-                                        ? <div><div className="text-[14px] font-semibold">Dikurangi voucher</div><div className="text-[11px] text-[#8C8C8C]">{p.voucher_name} &middot; {p.reference}</div></div>
+                                        ? <div><div className="text-[14px] font-semibold">Dikurangi voucher</div><div className="text-[11px] text-[#8C8C8C]">{p.voucher_name} &middot; {p.reference}{p.voucher_balance !== null && <> &middot; sisa saldo {rp(p.voucher_balance)}</>}</div></div>
                                         : <div><div className="text-[14px] font-semibold">{p.name}</div>
                                         <div className="text-[11px] text-[#8C8C8C]">{p.type === 'point' ? `${num(p.points_used)} poin` : p.type === 'cash' && p.tendered && p.tendered > p.amount ? `diterima ${rp(p.tendered)} · kembali ${rp(p.tendered - p.amount)}` : p.reference ?? ''}</div></div>}
                                     <b className="text-[15px]">{p.type === 'voucher' ? '-' : ''}{rp(p.amount)}</b>
@@ -173,7 +173,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                                 {vouchers.map((v) => (
                                     <div key={v.code} className="flex items-center gap-3 rounded-2xl border border-[#E4E4E4] px-4 py-3">
                                         <Qr value={v.code} size={56} />
-                                        <div className="min-w-0 flex-1"><div className="font-mono text-[14px] font-semibold">{v.code}</div><div className="text-[11px] text-[#8C8C8C]">{v.name} &middot; s/d {v.berlaku}</div></div>
+                                        <div className="min-w-0 flex-1"><div className="font-mono text-[14px] font-semibold">{v.code}</div><div className="text-[11px] text-[#8C8C8C]">{v.name}{v.nominal !== null && ` ${rp(v.nominal)}`} &middot; s/d {v.berlaku}</div></div>
                                         <div className="flex flex-col items-end gap-1"><StateBadge state={v.state} />{v.wa && <a href={v.wa} target="_blank" rel="noreferrer" className="text-[12px] font-semibold text-[#2EAE74]">Kirim WA</a>}</div>
                                     </div>
                                 ))}
@@ -236,14 +236,14 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                     <div className="flex justify-between text-[13px] font-bold"><span>Total</span><span>{num(sale.grand_total)}</span></div>
                 </div>
                 <div className="mt-2 space-y-1 border-t border-dashed border-black pt-2">
-                    {potong.map((p, i) => <div key={`v${i}`}><div className="flex justify-between"><span>Dikurangi voucher</span><span>-{num(p.amount)}</span></div><div>{p.voucher_name} ({p.reference})</div></div>)}
+                    {potong.map((p, i) => <div key={`v${i}`}><div className="flex justify-between"><span>Dikurangi voucher</span><span>-{num(p.amount)}</span></div><div>{p.voucher_name} ({p.reference})</div>{p.voucher_balance !== null && <div>Sisa saldo {num(p.voucher_balance)}</div>}</div>)}
                     {potong.length > 0 && <div className="flex justify-between font-bold"><span>Sisa dibayar</span><span>{num(sisa)}</span></div>}
                     {payments.filter((p) => p.type !== 'voucher').map((p, i) => <div key={i}><div className="flex justify-between"><span>{p.name}{p.type === 'point' && ` (${num(p.points_used)} poin)`}</span><span>{num(p.amount)}</span></div>{p.type === 'cash' && p.tendered && p.tendered > p.amount && <div className="flex justify-between"><span>Kembali</span><span>{num(p.tendered - p.amount)}</span></div>}</div>)}
                 </div>
                 {vouchers.map((v) => (
                     <div key={v.code} className="mt-3 text-center">
                         <div className="my-2 border-t border-dashed border-black" />
-                        <b>KODE VOUCHER</b><div>{v.name}</div>
+                        <b>KODE VOUCHER</b><div>{v.name}</div>{v.nominal !== null && <div>Saldo {num(v.nominal)}</div>}
                         <div className="my-1 flex justify-center"><Qr value={v.code} size={110} /></div>
                         <b className="text-[13px]">{v.code}</b><div>Berlaku s/d {v.berlaku} di {v.cabang}</div>{v.syarat && <div className="whitespace-pre-line">{v.syarat}</div>}<div>Sekali pakai. Tunjukkan kode atau QR ke kasir.</div>
                     </div>

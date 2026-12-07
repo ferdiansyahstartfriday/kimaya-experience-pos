@@ -14,9 +14,9 @@ class Voucher
     private const HURUF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     private const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-    // Template yang boleh dijual di kasir pada cabang ?: aktif, berharga, masa berlaku & periode jual belum lewat, berlaku di cabang itu.
+    // Template yang boleh dijual di kasir pada cabang ?: aktif, berharga (gift: harga = nominal yang diketik), masa berlaku & periode jual belum lewat, berlaku di cabang itu.
     // Bind: [hariIni, hariIni, hariIni, cabang]. Kuota dicek terpisah (TERJUAL) karena butuh jumlah yang dibeli.
-    public const SYARAT_JUAL = "is_active = 1 AND sell_price IS NOT NULL AND (validity_mode = 'days' OR valid_until >= ?)
+    public const SYARAT_JUAL = "is_active = 1 AND (sell_price IS NOT NULL OR type = 'gift') AND (validity_mode = 'days' OR valid_until >= ?)
         AND (sale_start_date IS NULL OR sale_start_date <= ?) AND (sale_end_date IS NULL OR sale_end_date >= ?)
         AND (all_branches = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches b WHERE b.template_id = voucher_templates.id AND b.branch_id = ?))";
 
@@ -207,22 +207,24 @@ class Voucher
 
     // Memeriksa $kode untuk transaksi di $cabang dengan baris $lines (hasil Penjualan::baris, sudah berdiskon).
     // $batas = sisa tagihan yang boleh dibayar voucher; $nilaiBarang = total baris selain penjualan voucher (untuk minimal transaksi).
-    // Mengembalikan info untuk layar; 'error' terisi bila ditolak, 'amount' = potongan, 'id' = voucher_codes.id.
-    public static function cek(string $kode, int $cabang, array $lines, int $batas, int $nilaiBarang): array
+    // $minta = jumlah yang ingin dipakai dari saldo gift (kosong = sebanyak mungkin); $kartu = bagian $batas untuk Magic Card (termasuk service & pajak),
+    // tidak boleh dibayar gift. Keduanya diabaikan tipe lain.
+    // Mengembalikan info untuk layar; 'error' terisi bila ditolak, 'amount' = potongan, 'id' = voucher_codes.id, 'balance' = saldo gift sebelum dipakai.
+    public static function cek(string $kode, int $cabang, array $lines, int $batas, int $nilaiBarang, ?int $minta = null, int $kartu = 0): array
     {
         $c = DB::selectOne('SELECT * FROM voucher_codes WHERE code = ?', [$kode]);
-        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'error' => null];
+        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'error' => null];
         if (! $c) {
             return [...$info, 'error' => 'Kode voucher tidak ditemukan.'];
         }
         $t = json_decode($c->terms, true);
-        $info = [...$info, 'id' => (int) $c->id, 'name' => $c->name, 'type' => $t['type'], 'value' => $t['value'], 'expires_on' => $c->expires_on];
+        $info = [...$info, 'id' => (int) $c->id, 'name' => $c->name, 'type' => $t['type'], 'value' => $t['value'], 'expires_on' => $c->expires_on, 'balance' => $c->balance === null ? null : (int) $c->balance];
         $tolak = fn (string $e) => [...$info, 'error' => $e];
 
         if ($c->status === 'used') {
             $s = DB::selectOne('SELECT s.invoice_no, b.name AS branch FROM sales s JOIN branches b ON b.id = s.branch_id WHERE s.id = ?', [$c->used_sale_id]);
 
-            return $tolak('Sudah dipakai '.self::tgl($c->used_at, true).($s ? " di {$s->branch}\nInvoice {$s->invoice_no}" : '').'.');
+            return $tolak(($c->balance !== null ? 'Saldo sudah habis, terakhir dipakai ' : 'Sudah dipakai ').self::tgl($c->used_at, true).($s ? " di {$s->branch}\nInvoice {$s->invoice_no}" : '').'.');
         }
         if ($c->status === 'cancelled') {
             return $tolak('Kode ini sudah dibatalkan'.($c->cancel_reason ? ": {$c->cancel_reason}" : '').'.');
@@ -244,7 +246,13 @@ class Voucher
         }
         $net = fn (array $ls) => array_sum(array_column($ls, 'net'));
 
-        if ($t['type'] === 'nominal') {
+        if ($t['type'] === 'gift') {
+            // saldo bertahap, tanpa hangus; tidak membayar Magic Card (penjualan voucher sudah di luar $batas)
+            $potong = min((int) $c->balance, $batas - $kartu);
+            if ($minta) {
+                $potong = min($potong, $minta);
+            }
+        } elseif ($t['type'] === 'nominal') {
             // dibatasi total layanan berlaku bila voucher dibatasi treatment
             $potong = min($t['value'], $t['services'] === null ? $batas : min($batas, $net($berlaku)));
             $info['hangus'] = max(0, $t['value'] - $potong);
@@ -286,19 +294,25 @@ class Voucher
     // Void faktur: kode yang dipakai kembali aktif, kode yang dijual (belum dipakai) dibatalkan.
     public static function balikkan(int $saleId, int $userId, string $invoice): void
     {
+        foreach (DB::select('SELECT p.voucher_code_id, p.amount FROM sale_payments p JOIN voucher_codes c ON c.id = p.voucher_code_id WHERE p.sale_id = ? AND c.balance IS NOT NULL', [$saleId]) as $p) {
+            DB::update("UPDATE voucher_codes SET balance = balance + ?, status = IF(status = 'cancelled', status, 'active'), used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE id = ?", [$p->amount, $p->voucher_code_id]);
+        }
         DB::update("UPDATE voucher_codes SET status = 'active', used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE used_sale_id = ? AND status = 'used'", [$saleId]);
-        DB::update("UPDATE voucher_codes SET status = 'cancelled', cancelled_by = ?, cancelled_at = NOW(), cancel_reason = ?, updated_at = NOW() WHERE sale_id = ? AND status = 'active'", [$userId, "Void $invoice", $saleId]);
+        DB::update("UPDATE voucher_codes SET status = 'cancelled', cancelled_by = ?, cancelled_at = NOW(), cancel_reason = ?, updated_at = NOW() WHERE sale_id = ? AND status = 'active' AND (balance IS NULL OR balance = price)", [$userId, "Void $invoice", $saleId]);
     }
 
     // Kalimat dampak void untuk layar persetujuan
     public static function dampak(int $saleId): array
     {
         $out = [];
-        foreach (DB::select("SELECT code, expires_on FROM voucher_codes WHERE used_sale_id = ? AND status = 'used'", [$saleId]) as $c) {
+        foreach (DB::select('SELECT c.code, c.expires_on, p.amount FROM sale_payments p JOIN voucher_codes c ON c.id = p.voucher_code_id WHERE p.sale_id = ? AND c.balance IS NOT NULL', [$saleId]) as $c) {
+            $out[] = "Saldo voucher {$c->code} dikembalikan ".self::rp((int) $c->amount).($c->expires_on < self::hariIni() ? ', tapi sudah kedaluwarsa sehingga tidak bisa dipakai lagi' : '');
+        }
+        foreach (DB::select("SELECT code, expires_on FROM voucher_codes WHERE used_sale_id = ? AND status = 'used' AND balance IS NULL", [$saleId]) as $c) {
             $out[] = $c->expires_on < self::hariIni() ? "Voucher {$c->code} dikembalikan, tapi sudah kedaluwarsa sehingga tidak bisa dipakai lagi" : "Voucher {$c->code} yang dipakai kembali aktif";
         }
-        foreach (DB::select('SELECT code, status FROM voucher_codes WHERE sale_id = ? ORDER BY id', [$saleId]) as $c) {
-            $out[] = $c->status === 'active' ? "Voucher {$c->code} yang dijual dibatalkan" : "Voucher {$c->code} yang dijual sudah ".($c->status === 'used' ? 'dipakai' : 'dibatalkan').', tidak ikut berubah';
+        foreach (DB::select('SELECT code, status, balance, price FROM voucher_codes WHERE sale_id = ? ORDER BY id', [$saleId]) as $c) {
+            $out[] = $c->status === 'active' && $c->balance !== null && (int) $c->balance !== (int) $c->price ? "Voucher {$c->code} yang dijual sudah terpakai sebagian, tidak ikut dibatalkan" : ($c->status === 'active' ? "Voucher {$c->code} yang dijual dibatalkan" : "Voucher {$c->code} yang dijual sudah ".($c->status === 'used' ? 'dipakai' : 'dibatalkan').', tidak ikut berubah');
         }
 
         return $out;

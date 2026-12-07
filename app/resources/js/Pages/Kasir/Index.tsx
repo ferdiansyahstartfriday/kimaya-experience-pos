@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import ScanKode from '@/Components/ScanKode';
-import { JamInput, Badge, Btn, Icon, inputCls } from '@/Components/ui';
+import { JamInput, Badge, Btn, Icon, InputRp, inputCls } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { hpTampil, num, rp, tglLokal } from '@/lib/format';
 import { CustomerForm } from '../Customer/Modals';
@@ -24,7 +24,7 @@ export default function Kasir(props: Props) {
     const { cabang, branches, layanan, paket, produk, terapis, cs, metode, diskon, member, poin, voucher, metodeVoucher, prefill } = props;
 
     const [tab, setTab] = useState<'layanan' | 'paket' | 'produk' | 'voucher' | 'magic'>('layanan');
-    const [vch, setVch] = useState<{ code: string } | null>(null);   // baris kode voucher di pembayaran (maks satu)
+    const [vch, setVch] = useState<{ code: string; jumlah?: string } | null>(null);   // baris kode voucher di pembayaran (maks satu); jumlah = bagian saldo gift yang dipakai
     const [scan, setScan] = useState(false);
     const kotakVoucher = useRef<HTMLDivElement>(null);
     const [kat, setKat] = useState('');
@@ -95,7 +95,8 @@ export default function Kasir(props: Props) {
     };
     const tambahVoucher = (id: number) => {
         const v = voucher.find((x) => x.id === id)!;
-        setLines((ls) => (ls.some((l) => l.voucher_id === id) ? ls.map((l) => (l.voucher_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'voucher', voucher_id: id, name: v.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' } }]));
+        // gift: tiap baris punya nominal sendiri, jadi selalu baris baru
+        setLines((ls) => (v.type !== 'gift' && ls.some((l) => l.voucher_id === id) ? ls.map((l) => (l.voucher_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'voucher', voucher_id: id, name: v.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' }, ...(v.type === 'gift' ? { amount: '' } : {}) }]));
         info(`${v.name} ditambahkan ke keranjang.`);
     };
     const ubah = (k: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? nilai({ ...l, ...patch }, cust) : l)));
@@ -126,10 +127,10 @@ export default function Kasir(props: Props) {
     }, [cari]);
 
     // ---- kiriman ke server (pratinjau dan simpan memakai bentuk yang sama)
-    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, package_item_id: l.package_item_id, product_id: l.product_id, voucher_id: l.voucher_id, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ product_id: o.product_id })), discount: l.discount }));
+    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, package_item_id: l.package_item_id, product_id: l.product_id, voucher_id: l.voucher_id, amount: l.amount ? Number(l.amount) : undefined, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ product_id: o.product_id })), discount: l.discount }));
     const body = () => ({
         customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, cs_id: csId ? Number(csId) : null, note, jadwal: jadwal || null, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
-        payments: [...(vch?.code.trim() && metodeVoucher ? [{ method_id: metodeVoucher, code: vch.code }] : []), ...bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
+        payments: [...(vch?.code.trim() && metodeVoucher ? [{ method_id: metodeVoucher, code: vch.code, amount: vch.jumlah ? Number(vch.jumlah) : undefined }] : []), ...bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
             method_id: b.method_id, amount: Number(b.amount), tendered: b.type === 'cash' && b.tendered ? Number(b.tendered) : undefined,
             points: b.type === 'point' ? Math.round((Number(b.amount) / poin.redeem_value) * poin.redeem_step) : undefined,
         }))],
@@ -248,9 +249,9 @@ export default function Kasir(props: Props) {
                         {tab === 'voucher' && voucher.map((v) => (
                             <button key={v.id} onClick={() => tambahVoucher(v.id)} className={card}>
                                 <div className="text-[17px] font-semibold">{v.name}</div>
-                                <span className={`mt-1 inline-block rounded-full px-3 py-0.5 text-[12px] font-medium ${v.type === 'nominal' ? 'bg-pri-tint text-pri' : v.type === 'percent' ? 'bg-[#FFF4D6] text-[#B7791F]' : 'bg-[#E3F6EC] text-[#2EAE74]'}`}>{TIPE[v.type][0]}{v.type !== 'free_treatment' && ` ${nilaiTeks(v.type, v.value, v.max_discount)}`}</span>
+                                <span className={`mt-1 inline-block rounded-full px-3 py-0.5 text-[12px] font-medium ${v.type === 'nominal' ? 'bg-pri-tint text-pri' : v.type === 'percent' ? 'bg-[#FFF4D6] text-[#B7791F]' : v.type === 'gift' ? 'bg-[#EFEAFB] text-[#7C5CDB]' : 'bg-[#E3F6EC] text-[#2EAE74]'}`}>{TIPE[v.type][0]}{v.type !== 'free_treatment' && v.type !== 'gift' && ` ${nilaiTeks(v.type, v.value, v.max_discount)}`}</span>
                                 <div className="mt-3 text-[13px] text-[#5F5F5F]">{v.layanan} &middot; berlaku {v.masa}</div>
-                                <div className="mt-2 flex items-baseline gap-2"><b className="text-[15px]">{rp(v.price)}</b>{v.normal && <s className="text-[13px] text-[#ABABAB]">{rp(v.normal)}</s>}{v.sisa !== null && <span className="ms-auto text-[12px] text-[#8C8C8C]">sisa {num(v.sisa)}</span>}</div>
+                                <div className="mt-2 flex items-baseline gap-2"><b className="text-[15px]">{v.type === 'gift' ? `${rp(v.min ?? 0)} - ${rp(v.max ?? 0)}` : rp(v.price)}</b>{v.normal && <s className="text-[13px] text-[#ABABAB]">{rp(v.normal)}</s>}{v.sisa !== null && <span className="ms-auto text-[12px] text-[#8C8C8C]">sisa {num(v.sisa)}</span>}</div>
                             </button>
                         ))}
                         {tab === 'voucher' && !voucher.length && <div className="col-span-full grid h-40 place-items-center text-[13px] text-[#8C8C8C]">Belum ada voucher yang dijual di cabang ini.</div>}
@@ -324,6 +325,7 @@ export default function Kasir(props: Props) {
                                             <b className="text-[15px]">{hr ? rp(hr.gross) : ''}</b>
                                         </div>
                                     ))}
+                                    {l.amount !== undefined && row('Nominal', <InputRp className={sel} value={l.amount} onChange={(v) => ubah(l.key, { amount: v })} placeholder={(() => { const g = voucher.find((x) => x.id === l.voucher_id); return g ? `${num(g.min ?? 0)} - ${num(g.max ?? 0)}` : ''; })()} />)}
                                     {l.type === 'membership' && row('Harga', <b className="text-right text-[15px]">{rp(member.price)}</b>)}
                                     {(l.type === 'service' || l.type === 'product') && !l.paket && row('Diskon', (
                                         <div>
@@ -383,6 +385,12 @@ export default function Kasir(props: Props) {
                                             <div><b className="block text-[13px]">{hasil.voucher.name} &middot; {hasil.voucher.type && TIPE[hasil.voucher.type][0]}</b><span className="text-[11px]">Berlaku s/d {hasil.voucher.expires_on && tglLokal(hasil.voucher.expires_on, true)}</span></div>
                                             <b className="text-[15px]">-{rp(hasil.voucher.amount)}</b>
                                         </div>
+                                        {hasil.voucher.balance !== null && (
+                                            <div className="mt-2 rounded-xl bg-[#EFEAFB] px-3 py-2 text-[12px] text-[#7C5CDB]">
+                                                <div className="flex items-center gap-2"><span className="shrink-0">Pakai</span><div className="flex-1"><InputRp className={sel} value={vch.jumlah ?? ''} onChange={(v) => setVch({ ...vch, jumlah: v })} placeholder={num(hasil.voucher.amount)} /></div></div>
+                                                <div className="mt-1">Saldo {rp(hasil.voucher.balance)}, sisa sesudah transaksi {rp(hasil.voucher.balance - hasil.voucher.amount)}. Kosongkan untuk memakai sebanyak mungkin. Transaksi ini tidak mendapat poin.</div>
+                                            </div>
+                                        )}
                                         {hasil.voucher.hangus > 0 && <div className="mt-2 rounded-xl bg-[#FFF4D6] px-3 py-2 text-[12px] text-[#B7791F]">Nilai voucher {rp(hasil.voucher.value ?? 0)}, terpakai {rp(hasil.voucher.amount)}. Sisa {rp(hasil.voucher.hangus)} hangus karena voucher sekali pakai. Informasikan ke customer sebelum simpan.</div>}
                                     </>
                                 )}
