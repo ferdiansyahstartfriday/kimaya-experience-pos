@@ -28,7 +28,7 @@ class VoucherController extends Controller
 
     public function template(Request $request)
     {
-        $tipe = in_array($request->query('tipe'), ['nominal', 'percent', 'free_treatment'], true) ? $request->query('tipe') : null;
+        $tipe = in_array($request->query('tipe'), ['nominal', 'percent', 'free_treatment', 'gift'], true) ? $request->query('tipe') : null;
         $q = trim((string) $request->query('q', ''));
         $where = ['1=1'];
         $bind = [];
@@ -40,6 +40,7 @@ class VoucherController extends Controller
             $s = Voucher::syarat($t);
 
             return ['id' => (int) $t->id, 'name' => $t->name, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'sell_price' => $t->sell_price,
+                'min_amount' => $t->min_amount, 'max_amount' => $t->max_amount,
                 'masa' => Voucher::masaTeks($t), 'layanan' => Voucher::layananTeks($s['services']), 'cabang' => ucfirst(Voucher::cabangTeks($s)), 'is_active' => (bool) $t->is_active];
         }, $data['rows']);
 
@@ -54,7 +55,7 @@ class VoucherController extends Controller
                 'aktif' => (int) $n->aktif, 'semua' => (int) $n->semua,
                 'kodeAktif' => (int) DB::selectOne("SELECT COUNT(*) AS n FROM voucher_codes WHERE status = 'active' AND expires_on >= ?", [$hari])->n,
                 'pakaiBulan' => (int) $pakai->n, 'potonganBulan' => (int) $pakai->potongan,
-                'belumTerpakai' => (int) DB::selectOne("SELECT COALESCE(SUM(price), 0) AS s FROM voucher_codes WHERE source = 'sold' AND status = 'active' AND expires_on >= ?", [$hari])->s,
+                'belumTerpakai' => (int) DB::selectOne("SELECT COALESCE(SUM(COALESCE(balance, price)), 0) AS s FROM voucher_codes WHERE source = 'sold' AND status = 'active' AND expires_on >= ?", [$hari])->s,
             ],
             'aktif' => $this->templateAktif(),
         ]);
@@ -62,7 +63,7 @@ class VoucherController extends Controller
 
     private function templateAktif(): array
     {
-        return DB::select('SELECT id, name FROM voucher_templates WHERE is_active = 1 ORDER BY name');
+        return DB::select('SELECT id, name, type, min_amount, max_amount FROM voucher_templates WHERE is_active = 1 ORDER BY name');
     }
 
     public function form(Request $request, ?int $id = null)
@@ -75,7 +76,7 @@ class VoucherController extends Controller
             $t = [
                 'id' => (int) $t->id, 'name' => $t->name, 'description' => $t->description, 'normal_price' => $t->normal_price, 'quota' => $t->quota,
                 'sale_start_date' => $t->sale_start_date, 'sale_end_date' => $t->sale_end_date, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'min_transaction' => $t->min_transaction, 'sell_price' => $t->sell_price,
-                'cs_commission' => (bool) $t->cs_commission,
+                'min_amount' => $t->min_amount, 'max_amount' => $t->max_amount, 'cs_commission' => (bool) $t->cs_commission,
                 'validity_mode' => $t->validity_mode, 'validity_days' => $t->validity_days, 'valid_until' => $t->valid_until, 'is_active' => (bool) $t->is_active,
                 'branch_ids' => $s['branch_ids'], 'services' => $s['services'],
             ];
@@ -99,8 +100,8 @@ class VoucherController extends Controller
     {
         $d = $this->validated($request);
         DB::transaction(function () use ($d) {
-            DB::insert('INSERT INTO voucher_templates (name, description, normal_price, quota, sale_start_date, sale_end_date, type, value, max_discount, min_transaction, sell_price, cs_commission, validity_mode, validity_days, valid_until, all_branches, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
-                [$d['name'], $d['description'], $d['normal_price'], $d['quota'], $d['sale_start_date'], $d['sale_end_date'], $d['type'], $d['value'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active']]);
+            DB::insert('INSERT INTO voucher_templates (name, description, normal_price, quota, sale_start_date, sale_end_date, type, value, min_amount, max_amount, max_discount, min_transaction, sell_price, cs_commission, validity_mode, validity_days, valid_until, all_branches, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
+                [$d['name'], $d['description'], $d['normal_price'], $d['quota'], $d['sale_start_date'], $d['sale_end_date'], $d['type'], $d['value'], $d['min_amount'], $d['max_amount'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active']]);
             $this->simpanRelasi((int) DB::getPdo()->lastInsertId(), $d);
         });
 
@@ -112,8 +113,8 @@ class VoucherController extends Controller
         abort_unless(DB::table('voucher_templates')->where('id', $id)->exists(), 404);
         $d = $this->validated($request, $id);
         DB::transaction(function () use ($d, $id) {
-            DB::update('UPDATE voucher_templates SET name=?, description=?, normal_price=?, quota=?, sale_start_date=?, sale_end_date=?, type=?, value=?, max_discount=?, min_transaction=?, sell_price=?, cs_commission=?, validity_mode=?, validity_days=?, valid_until=?, all_branches=?, is_active=?, updated_at=NOW() WHERE id=?',
-                [$d['name'], $d['description'], $d['normal_price'], $d['quota'], $d['sale_start_date'], $d['sale_end_date'], $d['type'], $d['value'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active'], $id]);
+            DB::update('UPDATE voucher_templates SET name=?, description=?, normal_price=?, quota=?, sale_start_date=?, sale_end_date=?, type=?, value=?, min_amount=?, max_amount=?, max_discount=?, min_transaction=?, sell_price=?, cs_commission=?, validity_mode=?, validity_days=?, valid_until=?, all_branches=?, is_active=?, updated_at=NOW() WHERE id=?',
+                [$d['name'], $d['description'], $d['normal_price'], $d['quota'], $d['sale_start_date'], $d['sale_end_date'], $d['type'], $d['value'], $d['min_amount'], $d['max_amount'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active'], $id]);
             $this->simpanRelasi($id, $d);
         });
 
@@ -148,10 +149,14 @@ class VoucherController extends Controller
     private function validated(Request $request, ?int $id = null): array
     {
         $free = $request->input('type') === 'free_treatment';
+        // gift: nominal diketik saat jual/terbit dalam batas min-max, selalu bisa dijual (harga = nominal), berlaku untuk semua layanan & produk
+        $gift = $request->input('type') === 'gift';
         $d = $request->validate([
+            'min_amount' => [$gift ? 'required' : 'nullable', 'integer', 'min:1', 'max:1000000000'],
+            'max_amount' => [$gift ? 'required' : 'nullable', 'integer', 'max:1000000000', $gift ? 'gte:min_amount' : 'min:1'],
             'name' => ['required', 'string', 'max:255', Rule::unique('voucher_templates', 'name')->ignore($id)],
-            'type' => 'required|in:nominal,percent,free_treatment',
-            'value' => [$free ? 'nullable' : 'required', 'integer', 'min:1', $request->input('type') === 'percent' ? 'max:100' : 'max:1000000000'],
+            'type' => 'required|in:nominal,percent,free_treatment,gift',
+            'value' => [$free || $gift ? 'nullable' : 'required', 'integer', 'min:1', $request->input('type') === 'percent' ? 'max:100' : 'max:1000000000'],
             'max_discount' => 'nullable|integer|min:1|max:1000000000',
             'min_transaction' => 'nullable|integer|min:1|max:1000000000',
             'sell_price' => 'nullable|integer|min:1|max:1000000000',
@@ -173,7 +178,7 @@ class VoucherController extends Controller
 
         // layanan berlaku -> baris (service, variant|NULL): semua varian aktif terpilih = satu baris NULL
         $rows = [];
-        if ($d['service_scope'] === 'some') {
+        if ($d['service_scope'] === 'some' && ! $gift) {
             foreach ($d['services'] as $i => $s) {
                 $pilih = array_values(array_unique($s['variants'] ?? []));
                 if (! $pilih) {
@@ -206,14 +211,20 @@ class VoucherController extends Controller
             throw ValidationException::withMessages(['services' => 'Voucher gratis treatment wajib memilih layanan yang berlaku.']);
         }
 
+        if ($gift) {
+            $d['sell_price'] = $d['normal_price'] = $d['min_transaction'] = null;
+        }
+        $dijual = $gift || ($d['sell_price'] ?? null);
+
         return [
             'name' => trim($d['name']), 'description' => trim($d['description'] ?? '') ?: null, 'type' => $d['type'],
-            'normal_price' => ($d['sell_price'] ?? null) ? ($d['normal_price'] ?? null) : null, 'quota' => ($d['sell_price'] ?? null) ? ($d['quota'] ?? null) : null,
-            'sale_start_date' => ($d['sell_price'] ?? null) ? ($d['sale_start_date'] ?? null) : null, 'sale_end_date' => ($d['sell_price'] ?? null) ? ($d['sale_end_date'] ?? null) : null, 'value' => $free ? null : (int) $d['value'],
+            'min_amount' => $gift ? (int) $d['min_amount'] : null, 'max_amount' => $gift ? (int) $d['max_amount'] : null,
+            'normal_price' => ($d['sell_price'] ?? null) ? ($d['normal_price'] ?? null) : null, 'quota' => $dijual ? ($d['quota'] ?? null) : null,
+            'sale_start_date' => $dijual ? ($d['sale_start_date'] ?? null) : null, 'sale_end_date' => $dijual ? ($d['sale_end_date'] ?? null) : null, 'value' => $free || $gift ? null : (int) $d['value'],
             'max_discount' => $d['type'] === 'percent' ? ($d['max_discount'] ?? null) : null,
             'min_transaction' => $d['min_transaction'] ?? null, 'sell_price' => $d['sell_price'] ?? null,
             // voucher yang tidak dijual tidak punya komisi penjualan
-            'cs_commission' => (int) (($d['sell_price'] ?? null) && ($d['cs_commission'] ?? false)),
+            'cs_commission' => (int) ($dijual && ($d['cs_commission'] ?? false)),
             'validity_mode' => $d['validity_mode'], 'validity_days' => $d['validity_mode'] === 'days' ? (int) $d['validity_days'] : null,
             'valid_until' => $d['validity_mode'] === 'date' ? $d['valid_until'] : null,
             'all_branches' => (int) ($d['branch_scope'] === 'all'), 'branch_ids' => $d['branch_scope'] === 'some' ? array_values(array_unique($d['branch_ids'])) : [],
@@ -227,16 +238,20 @@ class VoucherController extends Controller
     {
         $d = $request->validate([
             'template_id' => 'required|integer|exists:voucher_templates,id', 'qty' => 'required|integer|min:1|max:100',
-            'recipient_name' => 'nullable|string|max:255', 'recipient_phone' => 'nullable|string|max:30', 'reason' => 'required|string|min:3|max:255',
+            'recipient_name' => 'nullable|string|max:255', 'recipient_phone' => 'nullable|string|max:30',
         ]);
+        // gift: nominal wajib, alasan tidak perlu (keputusan pemilik); tipe lain: alasan wajib
+        $gift = DB::table('voucher_templates')->where('id', $d['template_id'])->value('type') === 'gift';
+        $d += $request->validate($gift ? ['amount' => 'required|integer|min:1|max:1000000000', 'reason' => 'nullable|string|max:255'] : ['reason' => 'required|string|min:3|max:255']);
+        $alasan = trim((string) ($d['reason'] ?? '')) ?: null;
         $hp = Phone::normalize($d['recipient_phone'] ?? null);
         if (($d['recipient_phone'] ?? '') !== '' && ! $hp) {
             throw ValidationException::withMessages(['recipient_phone' => 'Nomor HP tidak valid.']);
         }
 
-        $kode = DB::transaction(function () use ($d, $hp, $request) {
-            $kode = Voucher::terbit((int) $d['template_id'], (int) $d['qty'], ['source' => 'free', 'user_id' => $request->user()->id, 'recipient_name' => trim((string) ($d['recipient_name'] ?? '')) ?: null, 'recipient_phone' => $hp, 'reason' => trim($d['reason'])]);
-            Audit::catat($request->user()->id, 'voucher.terbit_gratis', 'voucher_templates', (int) $d['template_id'], null, ['jumlah' => count($kode), 'alasan' => trim($d['reason']), 'kode' => $kode]);
+        $kode = DB::transaction(function () use ($d, $hp, $alasan, $request) {
+            $kode = Voucher::terbit((int) $d['template_id'], (int) $d['qty'], ['source' => 'free', 'user_id' => $request->user()->id, 'recipient_name' => trim((string) ($d['recipient_name'] ?? '')) ?: null, 'recipient_phone' => $hp, 'reason' => $alasan, 'amount' => $d['amount'] ?? null]);
+            Audit::catat($request->user()->id, 'voucher.terbit_gratis', 'voucher_templates', (int) $d['template_id'], null, ['jumlah' => count($kode), 'alasan' => $alasan, 'nominal' => $d['amount'] ?? null, 'kode' => $kode]);
 
             return $kode;
         });
@@ -260,7 +275,7 @@ class VoucherController extends Controller
         if ($asal) { $where[] = 'c.source = ?'; $bind[] = $asal; }
         if ($q !== '') { $where[] = '(c.code LIKE ? OR cu.name LIKE ? OR c.recipient_name LIKE ? OR cu.phone LIKE ? OR c.recipient_phone LIKE ?)'; array_push($bind, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%"); }
 
-        $data = Page::of("c.id, c.code, c.name, c.source, c.terms, c.expires_on, c.issued_at, c.reason, $turunan AS state, COALESCE(cu.name, c.recipient_name) AS who, COALESCE(cu.phone, c.recipient_phone) AS phone, c.sale_id, s.invoice_no, u.name AS issuer",
+        $data = Page::of("c.id, c.code, c.name, c.source, c.balance, c.terms, c.expires_on, c.issued_at, c.reason, $turunan AS state, COALESCE(cu.name, c.recipient_name) AS who, COALESCE(cu.phone, c.recipient_phone) AS phone, c.sale_id, s.invoice_no, u.name AS issuer",
             'FROM voucher_codes c LEFT JOIN customers cu ON cu.id = c.customer_id LEFT JOIN sales s ON s.id = c.sale_id JOIN users u ON u.id = c.issued_by WHERE '.implode(' AND ', $where), $bind, 'c.id DESC', (int) $request->query('page', 1));
         $data['rows'] = array_map(function ($c) {
             $t = json_decode($c->terms, true);
@@ -314,12 +329,13 @@ class VoucherController extends Controller
         $nilai = match ($t['type']) {
             'nominal' => 'Nominal  ·  Rp '.number_format($t['value'], 0, ',', '.'),
             'percent' => "Persen  ·  {$t['value']}%".($t['max_discount'] ? ', maks Rp '.number_format($t['max_discount'], 0, ',', '.') : ''),
+            'gift' => 'Gift  ·  saldo Rp '.number_format((int) $c->balance, 0, ',', '.').' dari Rp '.number_format($t['value'], 0, ',', '.'),
             default => 'Gratis treatment',
         };
 
         return [
             'id' => (int) $c->id, 'code' => $c->code, 'name' => $c->name, 'state' => $state, 'nilai' => $nilai,
-            'sekali' => $t['type'] === 'nominal' ? 'sekali pakai, sisa nilai hangus' : 'sekali pakai',
+            'sekali' => match ($t['type']) { 'nominal' => 'sekali pakai, sisa nilai hangus', 'gift' => 'bisa dipakai bertahap sampai saldo habis', default => 'sekali pakai' },
             'layanan' => Voucher::layananTeks($t['services']), 'cabang' => ucfirst(Voucher::cabangTeks($t)),
             'min' => $t['min_transaction'] ? (int) $t['min_transaction'] : null, 'syarat' => $t['description'] ?? null,
             'asal' => $c->source === 'sold' ? ['jenis' => 'Dijual', 'invoice' => $c->sale_invoice, 'sale_id' => $c->sale_id] : ['jenis' => 'Gratis', 'oleh' => $c->issuer, 'alasan' => $c->reason],

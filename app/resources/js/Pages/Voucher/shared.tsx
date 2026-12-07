@@ -1,15 +1,15 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
-import { Badge, Btn, Field, inputCls, Modal } from '@/Components/ui';
+import { Badge, Btn, Field, InputRp, inputCls, Modal } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { rp } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
 export type State = 'active' | 'used' | 'expired' | 'cancelled';
 export const STATE: Record<State, [string, 'green' | 'blue' | 'grey' | 'red']> = { active: ['Aktif', 'green'], used: ['Terpakai', 'blue'], expired: ['Kedaluwarsa', 'grey'], cancelled: ['Dibatalkan', 'red'] };
-export const TIPE = { nominal: ['Nominal', 'blue'], percent: ['Persen', 'gold'], free_treatment: ['Gratis treatment', 'green'] } as const;
+export const TIPE = { nominal: ['Nominal', 'blue'], percent: ['Persen', 'gold'], free_treatment: ['Gratis treatment', 'green'], gift: ['Gift', 'purple'] } as const;
 export type Tipe = keyof typeof TIPE;
-export type Aktif = { id: number; name: string };
+export type Aktif = { id: number; name: string; type: Tipe; min_amount: number | null; max_amount: number | null };
 
 // "Rp 200.000", "20%, maks Rp 100.000" atau "-" untuk gratis treatment
 export const nilaiTeks = (type: Tipe, value: number | null, maks: number | null) => (type === 'nominal' ? rp(Number(value)) : type === 'percent' ? `${value}%${maks ? `, maks ${rp(Number(maks))}` : ''}` : '-');
@@ -34,7 +34,8 @@ export function VoucherLayout({ sub, action, children }: { sub: string; action?:
 export function TerbitGratis({ aktif }: { aktif: Aktif[] }) {
     const { errors } = usePage<SharedProps>().props;
     const [buka, setBuka] = useState(false);
-    const [f, setF] = useState({ template_id: '', qty: '1', recipient_name: '', recipient_phone: '', reason: '' });
+    const [f, setF] = useState({ template_id: '', qty: '1', recipient_name: '', recipient_phone: '', reason: '', amount: '' });
+    const gift = aktif.find((t) => String(t.id) === f.template_id && t.type === 'gift');   // gift: isi nominal, tanpa alasan
     const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
 
     return (
@@ -48,7 +49,9 @@ export function TerbitGratis({ aktif }: { aktif: Aktif[] }) {
                         </Field>
                         <div className="grid grid-cols-[120px_1fr] gap-3">
                             <Field label="Jumlah kode" error={errors.qty}><input type="number" min={1} max={100} value={f.qty} onChange={set('qty')} className={inputCls} /></Field>
-                            <Field label="Alasan (wajib)" error={errors.reason}><input value={f.reason} onChange={set('reason')} placeholder="mis. Kompensasi keterlambatan" className={inputCls} /></Field>
+                            {gift
+                                ? <Field label="Nominal per kode" error={errors.amount} hint={`${rp(Number(gift.min_amount))} - ${rp(Number(gift.max_amount))}`}><InputRp value={f.amount} onChange={(v) => setF({ ...f, amount: v })} /></Field>
+                                : <Field label="Alasan (wajib)" error={errors.reason}><input value={f.reason} onChange={set('reason')} placeholder="mis. Kompensasi keterlambatan" className={inputCls} /></Field>}
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <Field label="Nama penerima (opsional)" error={errors.recipient_name}><input value={f.recipient_name} onChange={set('recipient_name')} className={inputCls} /></Field>
@@ -57,7 +60,7 @@ export function TerbitGratis({ aktif }: { aktif: Aktif[] }) {
                     </div>
                     <div className="mt-5 grid grid-cols-2 gap-3">
                         <Btn tone="line" onClick={() => setBuka(false)}>Batal</Btn>
-                        <Btn disabled={!f.template_id || !f.reason.trim()} onClick={() => router.post('/voucher/terbitkan', f)}>Terbitkan</Btn>
+                        <Btn disabled={!f.template_id || (gift ? !f.amount : !f.reason.trim())} onClick={() => router.post('/voucher/terbitkan', gift ? { ...f, reason: '' } : { ...f, amount: '' })}>Terbitkan</Btn>
                     </div>
                 </Modal>
             )}

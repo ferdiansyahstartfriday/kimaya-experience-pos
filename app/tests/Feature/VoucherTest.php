@@ -244,6 +244,48 @@ class VoucherTest extends TestCase
         $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 101, 'reason' => 'ok promo'])->assertSessionHasErrors('qty');
     }
 
+    // ---------- gift voucher (saldo bertahap)
+
+    public function test_gift_template_berbatas_nominal_tanpa_harga_jual_layanan_dan_minimal_transaksi(): void
+    {
+        $this->actingAs($this->admin);
+        $body = ['name' => 'Gift Voucher', 'type' => 'gift', 'min_amount' => 100000, 'max_amount' => 5000000, 'value' => 999, 'sell_price' => 123, 'normal_price' => 456, 'min_transaction' => 50000,
+            'quota' => 10, 'cs_commission' => true, 'validity_mode' => 'days', 'validity_days' => 365, 'branch_scope' => 'some', 'branch_ids' => [$this->a],
+            'service_scope' => 'some', 'services' => [['service_id' => $this->scrub, 'variants' => [$this->vScrub]]], 'is_active' => true];
+        $this->post('/voucher/template', $body)->assertRedirect('/voucher/template')->assertSessionDoesntHaveErrors();
+
+        $t = DB::table('voucher_templates')->first();
+        // nilai, harga jual, harga coret, minimal transaksi, dan layanan diabaikan; kuota & komisi tetap (gift selalu bisa dijual)
+        $this->assertSame(['gift', 100000, 5000000, null, null, null, null, 10, 1], [$t->type, (int) $t->min_amount, (int) $t->max_amount, $t->value, $t->sell_price, $t->normal_price, $t->min_transaction, (int) $t->quota, (int) $t->cs_commission]);
+        $this->assertSame(0, DB::table('voucher_template_services')->count());
+
+        $this->post('/voucher/template', [...$body, 'name' => 'Gift 2', 'max_amount' => 50000])->assertSessionHasErrors('max_amount');
+        $this->post('/voucher/template', [...$body, 'name' => 'Gift 3', 'min_amount' => null])->assertSessionHasErrors('min_amount');
+    }
+
+    public function test_gift_terbit_gratis_tanpa_alasan_nominal_dalam_batas_jadi_saldo(): void
+    {
+        $this->actingAs($this->admin);
+        $t = $this->tpl(['type' => 'gift', 'value' => null, 'sell_price' => null, 'min_amount' => 100000, 'max_amount' => 1000000]);
+        $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 2, 'amount' => 300000])->assertRedirect('/voucher/kode?asal=free')->assertSessionDoesntHaveErrors();
+
+        $kode = DB::table('voucher_codes')->get();
+        $this->assertCount(2, $kode);
+        $this->assertSame([300000, 0, null, 300000], [(int) $kode[0]->balance, (int) $kode[0]->price, $kode[0]->reason, json_decode($kode[0]->terms, true)['value']]);
+
+        $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 1, 'amount' => 50000])->assertSessionHasErrors('amount');
+        $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 1, 'amount' => 1000001])->assertSessionHasErrors('amount');
+        $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 1])->assertSessionHasErrors('amount');
+        $this->assertSame(2, DB::table('voucher_codes')->count());
+
+        // kode tipe lain tidak punya saldo; yang dijual di kasir harga = nominal
+        $this->assertNull(DB::table('voucher_codes')->where('code', $this->kode($this->tpl()))->value('balance'));
+        $jual = Voucher::terbit($t, 1, ['source' => 'sold', 'user_id' => $this->admin->id, 'amount' => 750000])[0];
+        $this->assertSame([750000, 750000], array_map('intval', array_values((array) DB::table('voucher_codes')->where('code', $jual)->first(['price', 'balance']))));
+
+        $this->get('/voucher/cek?kode='.$kode[0]->code)->assertInertia(fn ($p) => $p->where('detail.nilai', 'Gift  ·  saldo Rp 300.000 dari Rp 300.000')->where('detail.sekali', 'bisa dipakai bertahap sampai saldo habis')->etc());
+    }
+
     public function test_template_kedaluwarsa_atau_nonaktif_tidak_bisa_diterbitkan(): void
     {
         $this->actingAs($this->admin);

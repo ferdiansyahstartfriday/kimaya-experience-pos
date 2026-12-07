@@ -89,8 +89,8 @@ class Voucher
         ];
     }
 
-    // Terbitkan $qty kode dari template. $o: source (sold|free), user_id, sale_id, customer_id, recipient_name, recipient_phone, reason.
-    // Dipanggil di dalam transaksi pemanggil. Mengembalikan daftar kode.
+    // Terbitkan $qty kode dari template. $o: source (sold|free), user_id, sale_id, customer_id, recipient_name, recipient_phone, reason,
+    // amount (wajib untuk gift: nominal per kode, dalam batas min/max template). Dipanggil di dalam transaksi pemanggil. Mengembalikan daftar kode.
     public static function terbit(int $templateId, int $qty, array $o): array
     {
         $t = DB::selectOne('SELECT * FROM voucher_templates WHERE id = ? AND is_active = 1', [$templateId]);
@@ -102,15 +102,26 @@ class Voucher
         if ($berlaku < $hari) {
             throw ValidationException::withMessages(['template_id' => 'Masa berlaku template ini sudah lewat.']);
         }
-        $terms = json_encode(self::syarat($t));
+        $syarat = self::syarat($t);
+        $harga = $o['source'] === 'sold' ? (int) $t->sell_price : 0;
+        $saldo = null;
+        if ($t->type === 'gift') {
+            $saldo = (int) ($o['amount'] ?? 0);
+            if ($saldo < (int) $t->min_amount || $saldo > (int) $t->max_amount) {
+                throw ValidationException::withMessages(['amount' => 'Nominal harus antara '.self::rp((int) $t->min_amount).' dan '.self::rp((int) $t->max_amount).'.']);
+            }
+            $syarat['value'] = $saldo;   // nominal awal kode ini; sisa saldo di kolom balance
+            $harga = $o['source'] === 'sold' ? $saldo : 0;
+        }
+        $terms = json_encode($syarat);
         $out = [];
         for ($i = 0; $i < $qty; $i++) {
             do {
                 $kode = 'KEV-'.self::acak(4).'-'.self::acak(4);
             } while (DB::selectOne('SELECT 1 AS x FROM voucher_codes WHERE code = ?', [$kode]));
-            DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, expires_on, status, source, sale_id, customer_id, recipient_name, recipient_phone, reason, issued_by, issued_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, \'active\', ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
-                $t->id, $kode, $t->name, $terms, $o['source'] === 'sold' ? (int) $t->sell_price : 0, $berlaku, $o['source'], $o['sale_id'] ?? null, $o['customer_id'] ?? null,
+            DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, balance, expires_on, status, source, sale_id, customer_id, recipient_name, recipient_phone, reason, issued_by, issued_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, \'active\', ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
+                $t->id, $kode, $t->name, $terms, $harga, $saldo, $berlaku, $o['source'], $o['sale_id'] ?? null, $o['customer_id'] ?? null,
                 $o['recipient_name'] ?? null, $o['recipient_phone'] ?? null, $o['reason'] ?? null, $o['user_id'], now()->toDateTimeString(),
             ]);
             $out[] = $kode;
@@ -125,16 +136,26 @@ class Voucher
     public static function terbitOnline(object $item, array $terms, string $berlaku, array $o): void
     {
         $nama = $terms['name'];
-        $syarat = json_encode(array_intersect_key($terms, array_flip(['type', 'value', 'max_discount', 'min_transaction', 'branch_ids', 'services', 'description'])));
+        $syarat = array_intersect_key($terms, array_flip(['type', 'value', 'max_discount', 'min_transaction', 'branch_ids', 'services', 'description']));
+        $gift = $syarat['type'] === 'gift';
+        if ($gift) {
+            $syarat['value'] = (int) $item->price;   // nominal gift = harga varian toko
+        }
+        $syarat = json_encode($syarat);
         for ($n = 1; $n <= $item->qty; $n++) {
             do {
                 $kode = 'KEV-'.self::acak(4).'-'.self::acak(4);
             } while (DB::selectOne('SELECT 1 AS x FROM voucher_codes WHERE code = ?', [$kode]));
-            DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, expires_on, status, source, sale_id, shop_order_item_id, unit_no, recipient_name, recipient_phone, issued_by, issued_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, \'active\', \'sold\', ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
-                $item->voucher_template_id, $kode, $nama, $syarat, (int) $item->price, $berlaku, $o['sale_id'], $item->id, $n, $o['name'], $o['phone'], $o['user_id'], now()->toDateTimeString(),
+            DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, balance, expires_on, status, source, sale_id, shop_order_item_id, unit_no, recipient_name, recipient_phone, issued_by, issued_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, \'active\', \'sold\', ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
+                $item->voucher_template_id, $kode, $nama, $syarat, (int) $item->price, $gift ? (int) $item->price : null, $berlaku, $o['sale_id'], $item->id, $n, $o['name'], $o['phone'], $o['user_id'], now()->toDateTimeString(),
             ]);
         }
+    }
+
+    private static function rp(int $n): string
+    {
+        return 'Rp '.number_format($n, 0, ',', '.');
     }
 
     private static function acak(int $n): string

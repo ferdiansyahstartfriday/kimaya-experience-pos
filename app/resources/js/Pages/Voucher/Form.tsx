@@ -10,7 +10,7 @@ type Varian = { id: number; name: string; duration_min: number };
 type Props = {
     template: {
         id: number; name: string; description: string | null; type: Tipe; value: number | null; max_discount: number | null; min_transaction: number | null;
-        sell_price: number | null; normal_price: number | null; quota: number | null; sale_start_date: string | null; sale_end_date: string | null;
+        sell_price: number | null; normal_price: number | null; min_amount: number | null; max_amount: number | null; quota: number | null; sale_start_date: string | null; sale_end_date: string | null;
         cs_commission: boolean;
         validity_mode: 'days' | 'date'; validity_days: number | null; valid_until: string | null; is_active: boolean;
         branch_ids: number[] | null; services: { service_id: number; variant_ids: number[] | null }[] | null;
@@ -61,7 +61,7 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
 
     const { data, setData, post, put, transform, processing, errors } = useForm({
         name: t?.name ?? '', description: t?.description ?? '', type: (t?.type ?? 'nominal') as Tipe, value: str(t?.value), max_discount: str(t?.max_discount), min_transaction: str(t?.min_transaction),
-        sell_price: str(t?.sell_price), normal_price: str(t?.normal_price), quota: str(t?.quota), sale_start_date: t?.sale_start_date ?? '', sale_end_date: t?.sale_end_date ?? '',
+        sell_price: str(t?.sell_price), normal_price: str(t?.normal_price), min_amount: str(t?.min_amount), max_amount: str(t?.max_amount), quota: str(t?.quota), sale_start_date: t?.sale_start_date ?? '', sale_end_date: t?.sale_end_date ?? '',
         validity_mode: t?.validity_mode ?? 'days', validity_days: String(t?.validity_days ?? 90), valid_until: t?.valid_until ?? '',
         branch_ids: t?.branch_ids ?? ([] as number[]),   // kosong = semua cabang
         selected: awalLayanan, is_active: t?.is_active ?? true,   // tanpa layanan terpilih = semua layanan
@@ -69,7 +69,8 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
     });
     const err = (k: string) => (errors as Record<string, string>)[k];
     const free = data.type === 'free_treatment';
-    const dijual = data.sell_price !== '';
+    const gift = data.type === 'gift';   // saldo bertahap: nominal diketik saat jual/terbit, selalu bisa dijual, semua layanan & produk
+    const dijual = gift || data.sell_price !== '';
     const ke = (v: string) => (v === '' ? null : Number(v));
 
     // hanya cabang tempat voucher berlaku yang daftar layanannya ditampilkan dan dikirim
@@ -78,15 +79,16 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
     const adaPilihan = (d: typeof data) => Object.values(d.selected).some((v) => v.length);
 
     transform((d) => ({
-        name: d.name, description: d.description, type: d.type, value: free ? null : ke(d.value), max_discount: d.type === 'percent' ? ke(d.max_discount) : null, min_transaction: ke(d.min_transaction),
-        sell_price: ke(d.sell_price), normal_price: dijual ? ke(d.normal_price) : null, quota: dijual ? ke(d.quota) : null,
+        name: d.name, description: d.description, type: d.type, value: free || gift ? null : ke(d.value), max_discount: d.type === 'percent' ? ke(d.max_discount) : null, min_transaction: gift ? null : ke(d.min_transaction),
+        min_amount: gift ? ke(d.min_amount) : null, max_amount: gift ? ke(d.max_amount) : null,
+        sell_price: gift ? null : ke(d.sell_price), normal_price: dijual && !gift ? ke(d.normal_price) : null, quota: dijual ? ke(d.quota) : null,
         sale_start_date: dijual ? d.sale_start_date || null : null, sale_end_date: dijual ? d.sale_end_date || null : null,
         cs_commission: dijual && d.cs_commission,
         validity_mode: d.validity_mode, validity_days: d.validity_mode === 'days' ? ke(d.validity_days) : null, valid_until: d.validity_mode === 'date' ? d.valid_until || null : null,
         branch_scope: d.branch_ids.length ? 'some' : 'all', branch_ids: d.branch_ids,
         // ada centang (walau di cabang yang kini tidak berlaku) tetap "pilih layanan": server menolak bila kosong, tidak diam-diam jadi semua layanan
-        service_scope: free || adaPilihan(d) ? 'some' : 'all',
-        services: Object.entries(d.selected).filter(([id, v]) => v.length && berlakuDi(d).includes(milik(Number(id)))).map(([id, variants]) => ({ service_id: Number(id), variants })), is_active: d.is_active,
+        service_scope: !gift && (free || adaPilihan(d)) ? 'some' : 'all',
+        services: gift ? [] : Object.entries(d.selected).filter(([id, v]) => v.length && berlakuDi(d).includes(milik(Number(id)))).map(([id, variants]) => ({ service_id: Number(id), variants })), is_active: d.is_active,
     }));
 
     const setLayanan = (id: number, ids: number[]) => setData('selected', { ...data.selected, [id]: ids });
@@ -107,18 +109,18 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
     const jual = Number(data.sell_price) || 0;
     const coret = Number(data.normal_price) || 0;
     const hemat = jual && coret > jual ? Math.round((1 - jual / coret) * 100) : 0;
-    const potongan = free ? 'Gratis 1 treatment' : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
-    const untuk = !free && !terpilih.length ? 'Semua layanan' : chip.map((c) => c.nama).join(', ') || 'Pilih layanan';
+    const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)} - ${rp(Number(data.max_amount) || 0)}, dipakai bertahap` : free ? 'Gratis 1 treatment' : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
+    const untuk = gift ? 'Semua layanan & produk' : !free && !terpilih.length ? 'Semua layanan' : chip.map((c) => c.nama).join(', ') || 'Pilih layanan';
     const cabangTeks = data.branch_ids.length ? branches.filter((b) => data.branch_ids.includes(b.id)).map((b) => pendek(b.name)).join(', ') : 'Semua cabang';
     const berlaku = data.validity_mode === 'days' ? `${data.validity_days || 0} hari sejak terbit` : data.valid_until ? `s/d ${tglLokal(data.valid_until, true)}` : '-';
     const periode = data.sale_start_date || data.sale_end_date
         ? `${data.sale_start_date ? tglLokal(data.sale_start_date, true) : 'Sekarang'} - ${data.sale_end_date ? tglLokal(data.sale_end_date, true) : 'tanpa batas'}` : 'Selama aktif';
     const kvTeks = kv ? (kv.type === 'percent' ? `${kv.value}% dari harga jual` : rp(kv.value)) : '';
     const baris: [string, string][] = [
-        ['Cara dapat', dijual ? 'Dibeli di kasir' : 'Diterbitkan gratis oleh Admin'],
+        ['Cara dapat', gift ? 'Dibeli (harga = nominal) atau gratis dari Admin' : dijual ? 'Dibeli di kasir' : 'Diterbitkan gratis oleh Admin'],
         ...(dijual ? [['Periode jual', periode] as [string, string]] : []),
         ['Customer dapat', potongan],
-        ...(data.min_transaction ? [['Min. transaksi', rp(Number(data.min_transaction))] as [string, string]] : []),
+        ...(data.min_transaction && !gift ? [['Min. transaksi', rp(Number(data.min_transaction))] as [string, string]] : []),
         ['Untuk', untuk],
         ['Berlaku', berlaku],
         ['Cabang', cabangTeks],
@@ -147,6 +149,14 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
 
                     <Bagian n={++n} title="Isi voucher" hint="Apa yang didapat customer saat voucher dipakai.">
                         <Judul label="Tipe"><Seg options={(Object.keys(TIPE) as Tipe[]).map((k) => [k, TIPE[k][0]] as const)} value={data.type} onChange={(v) => setData('type', v)} /></Judul>
+                        {gift && (
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <Field label="Nominal minimal" error={err('min_amount')}><Rupiah value={data.min_amount} onChange={(v) => setData('min_amount', v)} /></Field>
+                                <Field label="Nominal maksimal" error={err('max_amount')}><Rupiah value={data.max_amount} onChange={(v) => setData('max_amount', v)} /></Field>
+                                <p className="text-[12px] text-[#8C8C8C] sm:col-span-2">Nominal diketik kasir atau Admin saat menjual/menerbitkan, dalam batas ini. Saldo bisa dipakai bertahap untuk layanan dan produk sampai habis atau kedaluwarsa.</p>
+                            </div>
+                        )}
+                        {!gift && (<>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                             {!free && (
                                 <Field label="Nilai potongan" error={err('value')}>
@@ -213,13 +223,16 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
                                 {free ? 'Voucher gratis treatment wajib memilih layanan yang berlaku.' : 'Kosong = berlaku untuk semua layanan.'} Varian yang tidak dicentang tidak bisa dipakai (tidak ada upgrade durasi).
                             </p>
                         </div>
+                        </>)}
                     </Bagian>
 
                     <Bagian n={++n} title="Penjualan" hint="Harga, komisi CS, dan periode penjualan di kasir.">
+                        {gift ? <p className="text-[13px] text-[#5F5F5F]">Harga jual sama dengan nominal yang dipilih pembeli.</p> : (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <Field label="Harga jual" error={err('sell_price')} hint="Kosongkan bila hanya diterbitkan gratis oleh Admin"><Rupiah value={data.sell_price} onChange={(v) => setData('sell_price', v)} /></Field>
                             {dijual && <Field label="Harga coret (normal)" error={err('normal_price')} hint={hemat ? `Tampil dicoret di kasir. Hemat ${hemat}%.` : 'Opsional, tampil dicoret di kasir.'}><Rupiah value={data.normal_price} onChange={(v) => setData('normal_price', v)} /></Field>}
                         </div>
+                        )}
                         {dijual && (
                             <>
                                 <div>

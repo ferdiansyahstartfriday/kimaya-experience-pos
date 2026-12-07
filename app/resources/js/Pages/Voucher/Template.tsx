@@ -6,7 +6,7 @@ import { num, rp, rpRingkas } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 import { Kpi, nilaiTeks, TerbitGratis, TIPE, VoucherLayout, type Aktif, type Tipe } from './shared';
 
-type Row = { id: number; name: string; type: Tipe; value: number | null; max_discount: number | null; sell_price: number | null; masa: string; layanan: string; cabang: string; is_active: boolean };
+type Row = { id: number; name: string; type: Tipe; value: number | null; max_discount: number | null; sell_price: number | null; min_amount: number | null; max_amount: number | null; masa: string; layanan: string; cabang: string; is_active: boolean };
 type Props = {
     templates: Paged<Row>;
     filter: { q: string; tipe: Tipe | null };
@@ -20,7 +20,7 @@ export default function Template({ templates, filter, stats, aktif }: Props) {
     const sel = 'h-10 rounded-full bg-[#F4F4F4] px-4 text-[13px] font-medium outline-none';
 
     return (
-        <VoucherLayout sub="Template voucher, kode terbit, dan cek kode" action={can.voucherKelola && <><TerbitGratis aktif={aktif} /><Link href="/voucher/template/baru" className="grid h-12 place-items-center rounded-full bg-pri px-7 text-[14px] font-semibold text-white">+ Template baru</Link></>}>
+        <VoucherLayout sub="Template voucher, kode terbit, dan cek kode" action={can.voucherKelola && <><TerbitGratis aktif={aktif} /><Link href="/voucher/template/baru" className="grid h-12 place-items-center rounded-full bg-pri px-7 text-[14px] font-semibold text-white">+ Tambah voucher</Link></>}>
             <Head title="Voucher" />
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                 <Kpi label="Template aktif" value={num(stats.aktif)} sub={`dari ${stats.semua} template`} tint="bg-pri">T</Kpi>
@@ -47,9 +47,9 @@ export default function Template({ templates, filter, stats, aktif }: Props) {
                                     <td className="px-3 py-3 text-[#8C8C8C]">{(templates.page - 1) * templates.per + i + 1}</td>
                                     <td className="px-3 py-3 text-[14px] font-semibold">{t.name}</td>
                                     <td className="px-3 py-3"><Badge tone={TIPE[t.type][1]}>{TIPE[t.type][0]}</Badge></td>
-                                    <td className="whitespace-nowrap px-3 py-3">{nilaiTeks(t.type, t.value, t.max_discount)}</td>
+                                    <td className="whitespace-nowrap px-3 py-3">{t.type === 'gift' ? `${rp(Number(t.min_amount))} - ${rp(Number(t.max_amount))}` : nilaiTeks(t.type, t.value, t.max_discount)}</td>
                                     <td className="max-w-[200px] px-3 py-3 text-[#5F5F5F]">{t.layanan}</td>
-                                    <td className="whitespace-nowrap px-3 py-3">{t.sell_price ? rp(t.sell_price) : <span className="text-[#8C8C8C]">Gratis (Admin)</span>}</td>
+                                    <td className="whitespace-nowrap px-3 py-3">{t.type === 'gift' ? 'Sesuai nominal' : t.sell_price ? rp(t.sell_price) : <span className="text-[#8C8C8C]">Gratis (Admin)</span>}</td>
                                     <td className="whitespace-nowrap px-3 py-3 text-[#5F5F5F]">{t.masa}</td>
                                     <td className="max-w-[160px] px-3 py-3 text-[#5F5F5F]">{t.cabang}</td>
                                     <td className="px-3 py-3"><Badge tone={t.is_active ? 'green' : 'grey'}>{t.is_active ? 'Aktif' : 'Nonaktif'}</Badge></td>
