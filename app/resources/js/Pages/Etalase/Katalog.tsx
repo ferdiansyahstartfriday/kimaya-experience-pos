@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { rp } from '@/lib/format';
 import EtalaseLayout, { useBase } from './Layout';
 
@@ -14,14 +14,16 @@ const LANGKAH = [
 // Persen hemat dibulatkan ke bawah, hanya bila ada harga coret
 const hemat = (normal: number | null, jual: number) => (normal && normal > jual ? Math.floor(((normal - jual) / normal) * 100) : 0);
 
-// Tampilan meniru order.kimayaexperience.com: hero teks + foto berbingkai lengkung, lalu daftar voucher per cabang.
+// Tamu: hero (alur beli + foto berbingkai lengkung) lalu daftar voucher per cabang. Member yang masuk: langsung daftar voucher, seperti desain d07/m07.
 export default function Katalog({ products, cabangs, cabang }: { products: P[]; cabangs: C[]; cabang: C | null }) {
     const base = useBase();
+    const member = !!usePage<{ memberNama: string | null }>().props.memberNama;
+
     return (
         <EtalaseLayout penuh tab="toko">
             <Head title="Voucher Treatment Kimaya" />
 
-            <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 pt-10 sm:px-6 md:grid-cols-[1.1fr_0.9fr] md:gap-14 md:pb-24 md:pt-16">
+            {!member && <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 pt-10 sm:px-6 md:grid-cols-[1.1fr_0.9fr] md:gap-14 md:pb-24 md:pt-16">
                 <div>
                     <h1 className="font-display text-[2.6rem] font-medium leading-[1.05] tracking-[-0.01em] text-balance sm:text-6xl">Voucher treatment Kimaya</h1>
                     <p className="mt-5 max-w-md text-[16px] leading-relaxed text-ink2">Untuk diri sendiri atau sebagai hadiah. Bayar lewat transfer bank, kode voucher langsung muncul di halaman pesanan.</p>
@@ -45,19 +47,21 @@ export default function Katalog({ products, cabangs, cabang }: { products: P[]; 
                         <img src="/images/Hero_Image_Kimaya.webp" alt="Interior Kimaya Experience" fetchPriority="high" className="size-full object-cover object-[50%_60%]" />
                     </div>
                 </div>
-            </section>
+            </section>}
 
-            <section id="voucher" className="scroll-mt-20 border-t border-garis bg-lembut/60">
-                <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-20">
+            <section id="voucher" className={`scroll-mt-20 ${member ? '' : 'border-t border-garis'}`}>
+                <div className={`mx-auto max-w-[1200px] px-5 ${member ? 'py-6 lg:py-10' : 'py-14 md:py-20'}`}>
                     <div className="flex flex-wrap items-end justify-between gap-3">
-                        <h2 className="font-display text-[30px] font-medium sm:text-[36px]">Pilih voucher</h2>
-                        {products.length > 0 && <p className="text-[14px] text-mute">{products.length} voucher tersedia{cabang && cabangs.length === 1 ? ` di ${cabang.name}` : ''}</p>}
+                        <div>
+                            <h2 className="text-[26px] font-semibold leading-tight lg:text-[32px]">Pilih voucher</h2>
+                            {products.length > 0 && <p className="mt-1 text-[14px] text-mute">{products.length} voucher tersedia{cabang ? ` di ${cabang.name}` : ''}</p>}
+                        </div>
                     </div>
 
                     {cabangs.length > 1 && (
                         <div className="mt-6 flex flex-wrap gap-2">
                             {cabangs.map((c) => (
-                                <Link key={c.id} href={`${base || '/'}?c=${c.code}#voucher`} preserveScroll className={`rounded-full px-4 py-2 text-[14px] font-medium ${cabang?.id === c.id ? 'bg-pri text-white' : 'border border-garis bg-white'}`}>{c.name}</Link>
+                                <Link key={c.id} href={`${base || '/'}?c=${c.code}#voucher`} preserveScroll className={`inline-flex h-[42px] items-center rounded-full px-5 text-[14px] ${cabang?.id === c.id ? 'bg-pri font-semibold text-white' : 'bg-white font-medium'}`}>{c.name}</Link>
                             ))}
                         </div>
                     )}
@@ -67,31 +71,25 @@ export default function Katalog({ products, cabangs, cabang }: { products: P[]; 
                         : !cabang
                           ? <p className="mt-8 rounded-2xl bg-white px-4 py-16 text-center text-[14px] text-mute">Pilih cabang di atas untuk melihat vouchernya.</p>
                           : (
-                              <div className="mt-10 grid grid-cols-1 gap-x-6 gap-y-12 min-[480px]:grid-cols-2 lg:grid-cols-3">
+                              <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-9 lg:grid-cols-3 lg:gap-x-6 lg:gap-y-12">
                                   {products.map((p) => {
                                       const cover = p.images ? (JSON.parse(p.images) as string[])[0] : null;
                                       const off = hemat(p.normal, p.dari);
                                       return (
-                                          <div key={p.id} className="flex flex-col">
-                                              <Link href={`${base}/produk/${p.id}`} className="group block">
-                                                  <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-pri-tint">
-                                                      {cover
-                                                          ? <img src={cover} alt={p.name} loading="lazy" className="size-full object-cover transition duration-700 ease-out group-hover:scale-[1.04]" />
-                                                          : <div className="grid size-full place-items-center font-display text-[22px] text-pri">Kimaya</div>}
-                                                      {off > 0 && <span className="absolute left-3 top-3 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold shadow-sm">Hemat {off}%</span>}
-                                                  </div>
-                                                  <h3 className="mt-4 font-display text-[20px] leading-snug group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4">{p.name}</h3>
-                                                  {p.category && <p className="mt-0.5 text-[14px] text-mute">{p.category}</p>}
-                                              </Link>
-                                              <div className="mt-auto flex items-center justify-between gap-3 pt-3">
-                                                  <p className="min-w-0 text-[14px]">
-                                                      {p.varian > 1 && <span className="text-mute">Mulai </span>}
-                                                      <span className="font-semibold">{rp(p.dari)}</span>
-                                                      {off > 0 && <span className="ms-2 text-mute line-through">{rp(p.normal!)}</span>}
-                                                  </p>
-                                                  <Link href={`${base}/produk/${p.id}`} className="shrink-0 rounded-full border border-pri px-4 py-2 text-[14px] font-medium transition hover:bg-pri hover:text-white">Pilih</Link>
+                                          <Link key={p.id} href={`${base}/produk/${p.id}`} className="group block">
+                                              <div className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-pri-tint">
+                                                  {cover
+                                                      ? <img src={cover} alt={p.name} loading="lazy" className="size-full object-cover transition duration-700 ease-out group-hover:scale-[1.04]" />
+                                                      : <div className="grid size-full place-items-center font-display text-[22px] text-pri">Kimaya</div>}
+                                                  {off > 0 && <span className="absolute left-3 top-3 rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold lg:left-4 lg:top-4 lg:text-[13px]">Hemat {off}%</span>}
                                               </div>
-                                          </div>
+                                              <h3 className="mt-3 text-[17px] font-semibold leading-snug lg:mt-4 lg:text-[22px]">{p.name}</h3>
+                                              {p.category && <p className="mt-0.5 text-[13px] text-mute lg:text-[15px]">{p.category}</p>}
+                                              <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 text-[15px] font-semibold lg:text-[18px]">
+                                                  <span>{p.varian > 1 && <span className="font-medium">Mulai </span>}{rp(p.dari).replace('Rp ', 'Rp')}</span>
+                                                  {off > 0 && <span className="text-[13px] font-normal text-mute line-through lg:text-[15px]">{rp(p.normal!).replace('Rp ', 'Rp')}</span>}
+                                              </p>
+                                          </Link>
                                       );
                                   })}
                               </div>
