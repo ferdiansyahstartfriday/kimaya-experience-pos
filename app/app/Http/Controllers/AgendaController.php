@@ -12,6 +12,7 @@ use App\Support\Wa;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 // Agenda (reservasi) per cabang. Waktu di DB UTC; layar dan input WIB (lihat App\Support\Jadwal).
@@ -82,12 +83,17 @@ class AgendaController extends Controller
     {
         [, $cabang] = Cabang::pilih($request);
         $d = $request->validate([
-            'tgl' => 'required|date_format:Y-m-d', 'jam' => 'required|date_format:H:i', 'kecuali' => 'nullable|integer',
+            'tgl' => 'required|date_format:Y-m-d', 'jam' => 'required|date_format:H:i', 'selesai' => 'nullable|date_format:H:i', 'kecuali' => 'nullable|integer',
             'items' => 'required|array|max:8', 'items.*.variant_id' => 'required|integer', 'items.*.therapist_id' => 'required|integer',
         ]);
+        $rows = Agenda::susun($cabang, Jadwal::utc($d['tgl'], $d['jam']), $d['items'], $d['kecuali'] ?? null);
+        try {
+            $rows = Agenda::selesai($rows, $d['selesai'] ?? null, $d['kecuali'] ?? null);
+        } catch (ValidationException) {
+            // jam selesai belum masuk akal (masih diisi): pratinjau tetap dari durasi, pesannya muncul saat simpan
+        }
 
-        return array_map(fn ($r) => ['status' => $r['status'], 'start' => $this->jam($r['start']), 'end' => $this->jam($r['end'])],
-            Agenda::susun($cabang, Jadwal::utc($d['tgl'], $d['jam']), $d['items'], $d['kecuali'] ?? null));
+        return array_map(fn ($r) => ['status' => $r['status'], 'start' => $this->jam($r['start']), 'end' => $this->jam($r['end'])], $rows);
     }
 
     public function store(Request $request)
@@ -96,7 +102,7 @@ class AgendaController extends Controller
         $d = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'branch_id' => $cs ? 'nullable' : 'required|exists:branches,id',
-            'tgl' => 'required|date_format:Y-m-d', 'jam' => 'required|date_format:H:i',
+            'tgl' => 'required|date_format:Y-m-d', 'jam' => 'required|date_format:H:i', 'selesai' => 'nullable|date_format:H:i',   // selesai kosong = dari durasi
             'source' => 'required|in:walk_in,phone,wa,other', 'notes' => 'nullable|string|max:500',
             ...$this->aturanItems(),
         ]);
@@ -104,7 +110,7 @@ class AgendaController extends Controller
 
         $id = DB::transaction(function () use ($d, $cabang, $request) {
             Jadwal::kunci(array_column($d['items'], 'therapist_id'));
-            $rows = Agenda::susun($cabang, Jadwal::utc($d['tgl'], $d['jam']), $d['items']);
+            $rows = Agenda::selesai(Agenda::susun($cabang, Jadwal::utc($d['tgl'], $d['jam']), $d['items']), $d['selesai'] ?? null);
             Agenda::tolakSibuk($rows);
 
             $kode = DB::selectOne('SELECT code FROM branches WHERE id = ?', [$cabang])->code;

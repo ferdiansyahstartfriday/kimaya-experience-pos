@@ -154,6 +154,24 @@ class AgendaTest extends TestCase
         $this->post('/agenda', $this->payload(['jam' => '10:00']))->assertSessionDoesntHaveErrors();   // 10.00-11.00 kosong lagi setelah yang lama batal
     }
 
+    public function test_agenda_baru_dengan_jam_selesai_memanjangkan_layanan_terakhir(): void
+    {
+        $this->as('cs');
+        $this->agenda('11:15', 30);   // Aya sudah ada agenda 11.15
+        $dua = ['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya], ['variant_id' => $this->v60, 'therapist_id' => $this->bela]]];
+        // pratinjau ikut jam selesai; jam selesai yang belum masuk akal diabaikan (pesannya saat simpan)
+        $cek = fn ($selesai) => $this->getJson('/agenda/cek?'.http_build_query(['tgl' => self::HARI, 'jam' => '10:00', 'selesai' => $selesai, ...$dua]))->assertOk()->json();
+        $this->assertSame(['11.00', '12.20'], [$cek('12:20')[1]['start'], $cek('12:20')[1]['end']]);
+        $this->assertSame('12.00', $cek('10:30')[1]['end']);
+
+        $this->post('/agenda', $this->payload([...$dua, 'selesai' => '10:30']))->assertSessionHasErrors('selesai');
+        $this->post('/agenda', $this->payload([...$dua, 'selesai' => '12:20']))->assertSessionDoesntHaveErrors();
+        $this->assertSame(['2026-12-01 04:00:00', '2026-12-01 05:20:00'], array_values((array) DB::table('appointment_items')->orderByDesc('id')->first(['start_at', 'end_at'])));
+
+        // layanan terakhir dipanjangkan sampai menabrak agenda lain terapis yang sama: diblokir
+        $this->post('/agenda', $this->payload(['jam' => '10:00', 'items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya]], 'selesai' => '11:30']))->assertSessionHasErrors('items.0.therapist_id');
+    }
+
     public function test_libur_dan_luar_jam_hanya_peringatan(): void
     {
         $this->as('cs');

@@ -232,19 +232,7 @@ class Penjualan
 
         $mulai = ($j = $in['jadwal'] ?? null) ? Carbon::createFromFormat('Y-m-d\TH:i', $j, Jadwal::TZ)->utc() : now()->startOfMinute();
         Jadwal::kunci(array_column($items, 'therapist_id'));
-        $rows = Agenda::susun($cabang, $mulai->toDateTimeString(), $items);
-        // jam selesai sebenarnya (treatment molor / lebih cepat): hanya layanan terakhir yang berubah, bentrok terapis dicek ulang.
-        // ponytail: jam selesai di tanggal yang sama dengan mulainya layanan terakhir; treatment lewat tengah malam belum didukung.
-        if ($s = $in['selesai'] ?? null) {
-            $n = count($rows) - 1;
-            $awal = Jadwal::wib($rows[$n]['start']);
-            $akhir = Jadwal::utc($awal->toDateString(), $s);
-            if ($akhir <= $rows[$n]['start']) {
-                throw ValidationException::withMessages(['selesai' => 'Jam selesai harus setelah layanan terakhir mulai ('.$awal->format('H.i').').']);
-            }
-            $rows[$n]['end'] = $akhir;
-            $rows[$n]['status'] = Jadwal::status($rows[$n]['therapist_id'], $rows[$n]['start'], $akhir);
-        }
+        $rows = Agenda::selesai(Agenda::susun($cabang, $mulai->toDateTimeString(), $items), $in['selesai'] ?? null);
         Agenda::tolakSibuk($rows);
 
         $selesai = $mulai->lte(now());

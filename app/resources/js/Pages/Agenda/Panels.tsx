@@ -261,6 +261,7 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
         const m = Math.ceil((Number(d.slice(0, 2)) * 60 + Number(d.slice(3, 5))) / 30) * 30;
         return jamStr(m % 1440).replace('.', ':');
     });
+    const [selesai, setSelesai] = useState('');   // jam selesai sebenarnya 'HH:mm'; kosong = dari durasi
     const [sumber, setSumber] = useState<(typeof SUMBER)[number][0]>('walk_in');
     const [items, setItems] = useState<Item[]>([kosong()]);
     const [notes, setNotes] = useState('');
@@ -279,10 +280,12 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
     // status terapis + jam tiap layanan dihitung server (jadwal, libur, bentrok); hanya untuk layanan yang sudah lengkap berurutan dari atas
     const lengkap = items.findIndex((i) => !i.variant_id || !i.therapist_id);
     const siap = lengkap === -1 ? items : items.slice(0, lengkap);
-    const kunci = JSON.stringify([tanggal, jam, cabang, siap.map((i) => [i.variant_id, i.therapist_id])]);
+    const akhir = lengkap === -1 ? selesai : '';   // jam selesai hanya untuk layanan terakhir, jadi dipakai setelah semua baris lengkap
+    const kunci = JSON.stringify([tanggal, jam, akhir, cabang, siap.map((i) => [i.variant_id, i.therapist_id])]);
     useEffect(() => {
         if (!siap.length || !tanggal || !jam) { setCek([]); return; }
         const p = new URLSearchParams({ cabang: String(cabang), tgl: tanggal, jam });
+        if (akhir) p.set('selesai', akhir);
         siap.forEach((i, n) => { p.set(`items[${n}][variant_id]`, i.variant_id); p.set(`items[${n}][therapist_id]`, i.therapist_id); });
         const t = setTimeout(() => fetch(`/agenda/cek?${p}`, { headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : [])).then(setCek).catch(() => setCek([])), 300);
         return () => clearTimeout(t);
@@ -295,7 +298,7 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
 
     const simpan = () => {
         setProses(true);
-        router.post('/agenda', { customer_id: cust!.id, branch_id: cabang, tgl: tanggal, jam, source: sumber, notes, items: items.map(payloadItem) }, { preserveScroll: true, onSuccess: onSaved, onFinish: () => setProses(false) });
+        router.post('/agenda', { customer_id: cust!.id, branch_id: cabang, tgl: tanggal, jam, selesai: selesai || null, source: sumber, notes, items: items.map(payloadItem) }, { preserveScroll: true, onSuccess: onSaved, onFinish: () => setProses(false) });
     };
     const set = (n: number, i: Item) => setItems(items.map((x, k) => (k === n ? i : x)));
 
@@ -324,11 +327,13 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
                 </div>
             )}
 
-            <div className="mt-4 grid grid-cols-2 gap-3">
-                <Field label="Tanggal" error={errors.tgl}><input type="date" className={inputCls} value={tanggal} onChange={(e) => setTanggal(e.target.value)} /></Field>
-                <Field label="Jam mulai" error={errors.jam}><JamInput className={`${inputCls} min-w-0 flex-1`} value={jam} onChange={setJam} /></Field>
-            </div>
+            <div className="mt-4"><Field label="Tanggal" error={errors.tgl}><input type="date" className={inputCls} value={tanggal} onChange={(e) => setTanggal(e.target.value)} /></Field></div>
             <div className="mt-1 text-[11px] text-[#8C8C8C]">{tglPanjang(tanggal)}</div>
+            <div className="mt-3 grid gap-3">
+                <Field label="Jam mulai" error={errors.jam}><JamInput className={`${inputCls} min-w-0 flex-1`} value={jam} onChange={setJam} /></Field>
+                <Field label="Jam selesai" error={errors.selesai}><JamInput kosong="Otomatis" className={`${inputCls} min-w-0 flex-1`} value={selesai} onChange={setSelesai} /></Field>
+            </div>
+            {menit > 0 && jam && <div className="mt-1 text-[11px] text-[#8C8C8C]">Otomatis selesai {jamStr((Number(jam.slice(0, 2)) * 60 + Number(jam.slice(3, 5)) + menit) % 1440)} dari durasi.</div>}
 
             <div className="mt-3 text-[13px] font-medium">Sumber</div>
             <div className="mt-1 flex rounded-xl bg-[#F4F4F4] p-1">

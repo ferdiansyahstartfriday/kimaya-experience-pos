@@ -42,6 +42,25 @@ class Agenda
         return $out;
     }
 
+    // Jam selesai sebenarnya (WIB H:i) bila treatment molor / lebih cepat: hanya layanan terakhir yang berubah, statusnya (bentrok) dihitung ulang.
+    // ponytail: tanggalnya = tanggal mulai layanan terakhir; treatment lewat tengah malam belum didukung.
+    public static function selesai(array $rows, ?string $hm, ?int $kecuali = null): array
+    {
+        if (! $hm || ! $rows) {
+            return $rows;
+        }
+        $n = count($rows) - 1;
+        $awal = Jadwal::wib($rows[$n]['start']);
+        $akhir = Jadwal::utc($awal->toDateString(), $hm);
+        if ($akhir <= $rows[$n]['start']) {
+            throw ValidationException::withMessages(['selesai' => 'Jam selesai harus setelah layanan terakhir mulai ('.$awal->format('H.i').').']);
+        }
+        $rows[$n]['end'] = $akhir;
+        $rows[$n]['status'] = Jadwal::status($rows[$n]['therapist_id'], $rows[$n]['start'], $akhir, $kecuali);
+
+        return $rows;
+    }
+
     // Pilihan bahan (opsional di agenda, wajib di kasir) hanya untuk layanan dengan 2+ bahan pilihan, dan harus salah satunya
     public static function opsi(int $service, array $pilihan, int $i): array
     {
