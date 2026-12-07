@@ -149,6 +149,13 @@ class MemberAkunTest extends TestCase
         $this->get('/etalase/checkout')->assertInertia(fn (Assert $p) => $p->where('isi.name', 'Sari')->where('isi.phone', '6281200000001')->where('isi.birth_date', '1995-03-10'));
     }
 
+    // Tanpa mock Socialite: kunci 'redirect' di config/services.php wajib ada, kalau tidak jalur Google 500 begitu kredensial diisi di produksi
+    public function test_tombol_google_mengarahkan_ke_google_dengan_alamat_callback_etalase(): void
+    {
+        config(['services.google.client_id' => 'x.apps.googleusercontent.com', 'services.google.client_secret' => 'GOCSPX-y']);
+        $this->get('/etalase/member/google')->assertRedirectContains('accounts.google.com')->assertRedirectContains(urlencode('/etalase/member/google/callback'));
+    }
+
     public function test_google_akun_baru_diminta_hp_dan_tanggal_lahir_lalu_terhubung(): void
     {
         config(['services.google.client_id' => 'x', 'services.google.client_secret' => 'y']);
