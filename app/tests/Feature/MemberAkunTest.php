@@ -82,12 +82,15 @@ class MemberAkunTest extends TestCase
         $this->assertSame(0, DB::table('member_accounts')->count());
     }
 
-    public function test_customer_tanpa_tanggal_lahir_atau_sudah_punya_akun_tidak_bisa_diambil_alih(): void
+    // Keputusan pemilik: data lama tanpa tanggal lahir diterima dari isian pendaftar dan disimpan; yang sudah punya akun tetap tidak bisa diambil alih
+    public function test_customer_tanpa_tanggal_lahir_dilengkapi_dari_isian_dan_yang_sudah_punya_akun_tidak_bisa_diambil_alih(): void
     {
         $id = $this->cust(['birth_date' => null]);
-        $this->daftar()->assertSessionHasErrors('birth_date');
+        $this->daftar()->assertSessionHasNoErrors()->assertRedirect('/etalase/member');
+        $this->assertSame('1995-03-10', DB::table('customers')->where('id', $id)->value('birth_date'));
+        $this->assertSame($id, (int) DB::table('member_accounts')->value('customer_id'));
 
-        DB::table('customers')->where('id', $id)->update(['birth_date' => '1995-03-10']);
+        DB::table('member_accounts')->delete();
         $this->akun($id, 'asli@mail.com');
         $this->daftar(['email' => 'penyusup@mail.com'])->assertSessionHasErrors('phone');
         $this->assertSame(1, DB::table('member_accounts')->count());

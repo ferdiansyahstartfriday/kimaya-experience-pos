@@ -313,10 +313,9 @@ class MemberController extends Controller
             if (DB::table('member_accounts')->where('customer_id', $c->id)->exists()) {
                 throw ValidationException::withMessages(['phone' => 'Nomor HP ini sudah punya akun. Silakan masuk, atau hubungi CS bila lupa sandi.']);
             }
-            if (! $c->birth_date) {
-                throw ValidationException::withMessages(['birth_date' => 'Data Anda di Kimaya belum memuat tanggal lahir, jadi belum bisa dicocokkan. Hubungi CS untuk melengkapinya.']);
-            }
-            if ($c->birth_date !== $lahir) {
+            // Tanggal lahir di data kami kosong (mis. impor lama): tidak ada yang bisa dicocokkan, jadi isian pendaftar dipakai dan disimpan.
+            // Keputusan pemilik: diterima untuk semua; risikonya siapa pun yang tahu nomor HP-nya bisa mengklaim akun itu.
+            if ($c->birth_date && $c->birth_date !== $lahir) {
                 RateLimiter::hit($kunci, 900);   // di luar transaksi: cache bisa berupa tabel database
                 throw ValidationException::withMessages(['birth_date' => 'Nomor HP dan tanggal lahir tidak cocok dengan data kami.']);
             }
@@ -325,6 +324,10 @@ class MemberController extends Controller
         try {
             return DB::transaction(function () use ($c, $nama, $hp, $lahir, $email, $sandi, $googleId) {
                 $id = $c->id ?? DB::table('customers')->insertGetId(['name' => $nama, 'phone' => $hp, 'birth_date' => $lahir, 'created_at' => now(), 'updated_at' => now()]);
+                // bersyarat IS NULL: kalau CS sempat mengisinya lebih dulu, nilai CS tidak tertimpa dan pendaftar harus cocok dengannya
+                if ($c && ! $c->birth_date && ! DB::update('UPDATE customers SET birth_date = ? WHERE id = ? AND birth_date IS NULL', [$lahir, $id])) {
+                    throw ValidationException::withMessages(['birth_date' => 'Nomor HP dan tanggal lahir tidak cocok dengan data kami.']);
+                }
                 DB::update('UPDATE customers SET email = COALESCE(email, ?) WHERE id = ?', [$email, $id]);   // melengkapi data CS, tidak menimpa
                 DB::insert('INSERT INTO member_accounts (customer_id, email, password, google_id, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())', [$id, $email, $sandi, $googleId]);
 
