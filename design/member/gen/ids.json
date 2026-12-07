@@ -1,0 +1,22 @@
+{
+  "m03-beranda": 15902,
+  "m01-masuk": 15793,
+  "m02-daftar": 15840,
+  "m04-poin": 16069,
+  "m05-voucher": 16186,
+  "m06-pesanan": 16301,
+  "d01-masuk": 16726,
+  "d02-daftar": 16792,
+  "d03-beranda": 16866,
+  "d04-poin": 17238,
+  "d05-voucher": 17392,
+  "d06-pesanan": 17521,
+  "m07-toko": 16395,
+  "d07-toko": 17652,
+  "m08-checkout": 16474,
+  "m09-bayar": 16546,
+  "d08-checkout": 17726,
+  "d09-bayar": 17806,
+  "m10-profil": 18008,
+  "d10-profil": 18112
+}
