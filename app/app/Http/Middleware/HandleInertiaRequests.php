@@ -41,6 +41,8 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             // awalan alamat etalase: '' di domain order, '/etalase' selain itu (lihat Support\Etalase)
             'etalaseBase' => Etalase::base($request),
+            // nama member yang sedang masuk di etalase (untuk header); null = belum masuk
+            'memberNama' => $request->session()->get('member_nama'),
             'auth' => ['user' => $request->user() ? [
                 'name' => $request->user()->name,
                 'role' => $request->user()->role,

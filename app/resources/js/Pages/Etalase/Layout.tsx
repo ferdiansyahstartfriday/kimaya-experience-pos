@@ -23,6 +23,7 @@ export const IkonKeranjang = ({ className = 'size-6' }: { className?: string }) 
 // penuh = halaman mengatur lebar sendiri (katalog dengan hero); selain itu isi dibungkus wadah standar.
 export default function EtalaseLayout({ children, back, penuh }: { children: ReactNode; back?: { href: string; label: string }; penuh?: boolean }) {
     const base = useBase();
+    const memberNama = usePage<{ memberNama: string | null }>().props.memberNama;
     const [isi, setIsi] = useState(0);
     useEffect(() => {
         const hitung = () => setIsi(Object.values(keranjang.baca()).reduce((a, b) => a + b, 0));
@@ -39,6 +40,7 @@ export default function EtalaseLayout({ children, back, penuh }: { children: Rea
                     <Link href={base || '/'}><img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="h-12 w-auto" /></Link>
                     <div className="flex items-center gap-3">
                         {back && <Link href={back.href} className="hidden text-[14px] text-[#6B6B6B] hover:text-pri sm:block">&larr; {back.label}</Link>}
+                        <Link href={`${base}/member${memberNama ? '' : '/masuk'}`} className="max-w-[9rem] truncate rounded-full px-3 py-2 text-[14px] font-medium hover:bg-[#F6F6F6]">{memberNama ? memberNama.split(' ')[0] : 'Masuk'}</Link>
                         <Link href={`${base}/checkout?i=${keranjang.query(keranjang.baca())}`} aria-label={`Keranjang, ${isi} voucher`} className="relative grid size-11 place-items-center rounded-full hover:bg-[#F6F6F6]">
                             <IkonKeranjang />
                             {isi > 0 && <span className="absolute right-0.5 top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-pri px-1 text-[11px] font-semibold text-white">{isi}</span>}

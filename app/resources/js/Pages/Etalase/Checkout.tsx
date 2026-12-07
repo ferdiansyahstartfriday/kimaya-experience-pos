@@ -5,10 +5,10 @@ import EtalaseLayout, { keranjang, useBase } from './Layout';
 
 type Item = { variant_id: number; name: string; price: number; qty: number; kind: string };
 
-// Pembeli tanpa akun: cukup nama dan HP. Tanggal lahir hanya diminta bila ada Magic Card.
-export default function Checkout({ items, adaMember, cabang, dibuang }: { items: Item[]; adaMember: boolean; cabang: { id: number; code: string; name: string } | null; dibuang: boolean }) {
+// Pembeli tanpa akun: cukup nama dan HP (member yang masuk: terisi otomatis dari datanya). Tanggal lahir hanya diminta bila ada Magic Card.
+export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { items: Item[]; adaMember: boolean; cabang: { id: number; code: string; name: string } | null; dibuang: boolean; isi: { name: string; phone: string | null; birth_date: string | null } | null }) {
     const base = useBase();
-    const f = useForm({ name: '', phone: '', birth_date: '', coupon: '' });
+    const f = useForm({ name: isi?.name ?? '', phone: isi?.phone?.startsWith('62') ? '0' + isi.phone.slice(2) : (isi?.phone ?? ''), birth_date: isi?.birth_date ?? '', coupon: '' });
     // isi pesanan selalu diambil dari daftar terbaru (bukan disimpan di form), karena jumlah bisa diubah di halaman ini
     f.transform((d) => ({ ...d, items: items.map((i) => ({ variant_id: i.variant_id, qty: i.qty })) }));
     // ubah jumlah atau hapus (q = 0): simpan ke keranjang browser lalu muat ulang rincian dari server; isian pembeli tetap

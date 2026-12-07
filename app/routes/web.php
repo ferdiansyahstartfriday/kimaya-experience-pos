@@ -21,6 +21,7 @@ use App\Http\Controllers\EtalaseController;
 use App\Http\Controllers\FakturController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\KomisiController;
+use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MootaController;
 use App\Http\Controllers\ProdukController;
 use App\Http\Controllers\SettlementController;
@@ -44,6 +45,20 @@ $etalase = function () {
     Route::get('pesanan/{token}', [EtalaseController::class, 'pesanan'])->where('token', '[A-Za-z0-9]{40}');
     Route::get('pesanan/{token}/faktur', [EtalaseController::class, 'faktur'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,1');
     Route::post('pesanan/{token}/batal', [EtalaseController::class, 'batal'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1');
+
+    // Akun member (sesi terpisah dari login staf): masuk email/HP + sandi atau Google, lalu Beranda member
+    Route::prefix('member')->group(function () {
+        Route::get('masuk', [MemberController::class, 'masuk']);
+        Route::post('masuk', [MemberController::class, 'login'])->middleware('throttle:10,1');
+        Route::get('daftar', [MemberController::class, 'daftarForm']);
+        Route::post('daftar', [MemberController::class, 'daftar'])->middleware('throttle:10,1');
+        Route::get('google', [MemberController::class, 'google']);
+        Route::get('google/callback', [MemberController::class, 'googleCallback']);
+        Route::get('lengkapi', [MemberController::class, 'lengkapiForm']);
+        Route::post('lengkapi', [MemberController::class, 'lengkapi'])->middleware('throttle:10,1');
+        Route::post('keluar', [MemberController::class, 'keluar']);
+        Route::get('/', [MemberController::class, 'beranda'])->middleware('member');
+    });
 };
 if ($host = App\Support\Etalase::host()) {
     Route::domain($host)->group($etalase);

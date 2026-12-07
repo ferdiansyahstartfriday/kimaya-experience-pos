@@ -17,7 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // harus jalan sebelum 'auth': di domain order halaman staf dijawab 404, bukan dialihkan ke /masuk
         $middleware->prependToPriorityList(before: \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class, prepend: \App\Http\Middleware\EtalaseHost::class);
         $middleware->preventRequestForgery(except: ['moota/webhook']);   // dipanggil server Moota, disahkan lewat tanda tangan HMAC
-        $middleware->alias(['akses' => \App\Http\Middleware\Akses::class]);
+        $middleware->alias(['akses' => \App\Http\Middleware\Akses::class, 'member' => \App\Http\Middleware\MemberLogin::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

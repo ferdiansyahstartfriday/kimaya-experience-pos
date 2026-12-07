@@ -77,7 +77,11 @@ class EtalaseController extends Controller
             $baris[] = ['variant_id' => (int) $v->id, 'name' => $v->name.($v->duration_min ? " {$v->duration_min} menit" : ''), 'price' => (int) $v->price, 'qty' => min((int) $qty, 20), 'kind' => $v->kind];
         }
 
-        return Inertia::render('Etalase/Checkout', ['items' => $baris, 'cabang' => $cabang, 'dibuang' => $dibuang, 'adaMember' => (bool) array_filter($baris, fn ($b) => $b['kind'] === 'membership')]);
+        // member yang sedang masuk: nama, HP, tanggal lahir terisi otomatis (tetap bisa diubah)
+        $id = $request->session()->get('member_customer_id');
+
+        return Inertia::render('Etalase/Checkout', ['items' => $baris, 'cabang' => $cabang, 'dibuang' => $dibuang, 'adaMember' => (bool) array_filter($baris, fn ($b) => $b['kind'] === 'membership'),
+            'isi' => $id ? DB::selectOne('SELECT name, phone, birth_date FROM customers WHERE id = ?', [$id]) : null]);
     }
 
     // Dipanggil dari halaman checkout saat nama dan HP sudah terisi: keranjang tertinggal untuk tab "Belum selesai"
