@@ -28,6 +28,7 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
     const { can, auth } = usePage<SharedProps>().props;
     const [modal, setModal] = useState<'batal' | 'layanan' | null>(null);
     const [ubah, setUbah] = useState<Detail['items'][number] | null>(null);
+    const [ubahJam, setUbahJam] = useState<Detail['items'][number] | null>(null);
     const buka = s.status === 'booked' || s.status === 'arrived' || s.status === 'in_progress';
     const tutup = s.status === 'cancelled' || s.status === 'no_show';
     const maju = s.status === 'booked' ? 'Tandai hadir' : s.status === 'arrived' ? 'Mulai dikerjakan' : s.status === 'in_progress' && s.dibayar ? 'Tandai selesai' : null;
@@ -50,7 +51,8 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                     <div key={i.id} className="flex items-center justify-between rounded-2xl border border-[#E4E4E4] px-4 py-3">
                         <div className="min-w-0">
                             <div className="truncate text-[15px] font-semibold">{i.service} {i.durasi} menit{i.opsi.length > 0 && ` · ${i.opsi.join(', ')}`}</div>
-                            <div className="text-[12px] text-[#8C8C8C]">{i.terapis} · {i.jam}</div>
+                            <div className="text-[12px] text-[#8C8C8C]">{i.terapis} · {i.jam}{can.agendaUbah && !tutup && <button onClick={() => setUbahJam(i)} className="ml-2 font-semibold text-pri">Ubah jam</button>}</div>
+                            {i.bentrok.length > 0 && <div className="mt-1 text-[12px] text-[#B7791F]">Bentrok dengan {i.bentrok.join(', ')}</div>}
                         </div>
                         <div className="flex shrink-0 items-center gap-3 pl-3">
                             <span className="text-[15px] font-semibold">{rp(i.price)}</span>
@@ -99,8 +101,30 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
 
             {modal === 'batal' && <BatalModal s={s} onClose={() => setModal(null)} />}
             {ubah && form && <UbahLayanan s={s} item={ubah} form={form} onClose={() => setUbah(null)} />}
+            {ubahJam && <UbahJam s={s} item={ubahJam} onClose={() => setUbahJam(null)} />}
             {modal === 'layanan' && form && <TambahLayanan s={s} form={form} onClose={() => setModal(null)} />}
         </Panel>
+    );
+}
+
+// Koreksi jam treatment yang molor. Layanan sesudahnya ikut bergeser (server), bentrok hanya jadi peringatan di detail.
+function UbahJam({ s, item, onClose }: { s: Detail; item: Detail['items'][number]; onClose: () => void }) {
+    const { errors } = usePage<SharedProps>().props;
+    const [mulai, setMulai] = useState(item.mulai);
+    const [selesai, setSelesai] = useState(item.selesai);
+    const lanjut = s.items.length - 1 - s.items.findIndex((x) => x.id === item.id);
+    return (
+        <Modal title="Ubah jam treatment" sub={`${item.service} ${item.durasi} menit · ${item.terapis}`} onClose={onClose}>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Jam mulai" error={errors.mulai}><JamInput className={`${inputCls} min-w-0 flex-1`} value={mulai} onChange={setMulai} /></Field>
+                <Field label="Jam selesai" error={errors.selesai}><JamInput className={`${inputCls} min-w-0 flex-1`} value={selesai} onChange={setSelesai} /></Field>
+            </div>
+            {lanjut > 0 && <p className="mt-2 text-[12px] text-[#8C8C8C]">{lanjut} layanan sesudahnya ikut bergeser, durasinya tetap.</p>}
+            <div className="mt-5 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Batal</Btn>
+                <Btn onClick={() => router.post(`/agenda/${s.id}/jam/${item.id}`, { mulai, selesai }, { preserveScroll: true, onSuccess: onClose })}>Simpan</Btn>
+            </div>
+        </Modal>
     );
 }
 

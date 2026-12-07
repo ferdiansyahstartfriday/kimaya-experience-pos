@@ -294,6 +294,38 @@ class AgendaTest extends TestCase
         $this->post("/agenda/$id/layanan", ['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->bela]]])->assertStatus(422);
     }
 
+    public function test_ubah_jam_treatment_molor_menggeser_layanan_sesudahnya_dan_bentrok_hanya_peringatan(): void
+    {
+        $this->as('cs');
+        $id = $this->agenda('10:00', 60, 'done');                                                                 // sudah selesai pun boleh dikoreksi
+        DB::table('appointment_items')->insert(['appointment_id' => $id, 'variant_id' => $this->v90, 'therapist_id' => $this->bela, 'start_at' => '2026-12-01 04:00:00', 'end_at' => '2026-12-01 05:30:00']);   // 11.00-12.30
+        $lain = $this->agenda('11:30', 60);                                                                       // agenda berikutnya Aya 11.30-12.30
+        [$satu, $dua] = DB::table('appointment_items')->where('appointment_id', $id)->orderBy('start_at')->pluck('id')->all();
+
+        // layanan 1 molor: 10.15-11.45, layanan 2 (90 menit) ikut bergeser ke 11.45-13.15; tetap tersimpan walau bentrok dengan agenda Aya 11.30
+        $this->post("/agenda/$id/jam/$satu", ['mulai' => '10:15', 'selesai' => '11:45'])->assertSessionDoesntHaveErrors();
+        $rows = DB::table('appointment_items')->where('appointment_id', $id)->orderBy('start_at')->get(['start_at', 'end_at']);
+        $this->assertSame([['2026-12-01 03:15:00', '2026-12-01 04:45:00'], ['2026-12-01 04:45:00', '2026-12-01 06:15:00']], $rows->map(fn ($r) => [$r->start_at, $r->end_at])->all());
+        $this->assertSame('2026-12-01 03:15:00', DB::table('appointments')->where('id', $id)->value('start_at'));
+        $this->assertDatabaseHas('audit_logs', ['action' => 'agenda.ubah_jam', 'record_id' => $satu]);
+
+        $nomor = DB::table('appointments')->where('id', $lain)->value('number');
+        $this->get("/agenda?tgl=".self::HARI."&buka=$id")->assertInertia(fn (Assert $p) => $p
+            ->where('selected.items.0.mulai', '10:15')->where('selected.items.0.selesai', '11:45')->where('selected.items.0.bentrok', ["$nomor 11.30 - 12.30"])
+            ->where('selected.items.1.bentrok', []));   // Bela tidak bentrok
+
+        // layanan terakhir: hanya dirinya yang berubah
+        $this->post("/agenda/$id/jam/$dua", ['mulai' => '12:00', 'selesai' => '13:00'])->assertSessionDoesntHaveErrors();
+        $this->assertSame('2026-12-01 04:45:00', DB::table('appointment_items')->where('id', $satu)->value('end_at'));
+
+        // validasi, item agenda lain, agenda batal
+        $this->post("/agenda/$id/jam/$dua", ['mulai' => '13:00', 'selesai' => '12:00'])->assertSessionHasErrors('selesai');
+        $this->post("/agenda/$id/jam/$dua", ['mulai' => '25:00', 'selesai' => '12:00'])->assertSessionHasErrors('mulai');
+        $this->post("/agenda/$lain/jam/$dua", ['mulai' => '10:00', 'selesai' => '11:00'])->assertNotFound();
+        DB::table('appointments')->where('id', $id)->update(['status' => 'cancelled']);
+        $this->post("/agenda/$id/jam/$dua", ['mulai' => '10:00', 'selesai' => '11:00'])->assertStatus(422);
+    }
+
     // ---------- tampilan, WA, libur, hak akses
 
     public function test_index_menyajikan_kalender_panel_dan_detail(): void
