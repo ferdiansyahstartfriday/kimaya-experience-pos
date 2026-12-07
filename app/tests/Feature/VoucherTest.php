@@ -381,6 +381,19 @@ class VoucherTest extends TestCase
         $this->assertSame(['active', 169000], array_values((array) DB::table('voucher_codes')->where('code', $baru)->first(['status', 'balance'])));
     }
 
+    public function test_laporan_penukaran_mencatat_tiap_pemakaian_gift_dan_saldo_beredar(): void
+    {
+        $kode = $this->gift(300000);
+        $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [[...$this->vc($kode), 'amount' => 100000], ['method_id' => $this->metode('cash'), 'amount' => 131000, 'tendered' => 131000]]]);
+        $this->travel(2)->hours();
+        $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [[...$this->vc($kode), 'amount' => 50000], ['method_id' => $this->metode('cash'), 'amount' => 181000, 'tendered' => 181000]]]);
+
+        $this->actingAs($this->admin);
+        // dua pemakaian sebagian (kode masih aktif) tetap tercatat, satu baris per faktur
+        $this->get('/analitik/vtukar')->assertInertia(fn ($p) => $p->where('kpi.0.1', 1)->where('kpi.1.1', 150000)->has('bagian.0.data.rows', 2)->where('bagian.0.data.rows.0.amount', 50000));
+        $this->get('/analitik/vsaldo')->assertInertia(fn ($p) => $p->where('kpi.1.1', 150000)->where('kpi.2.1', 150000)->where('bagian.0.data.rows.0.price', 150000));
+    }
+
     public function test_template_kedaluwarsa_atau_nonaktif_tidak_bisa_diterbitkan(): void
     {
         $this->actingAs($this->admin);

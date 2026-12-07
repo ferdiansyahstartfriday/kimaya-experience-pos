@@ -25,7 +25,7 @@ class Laporan
         'performa' => 'omzet = setelah diskon, sebelum pajak & service charge', 'produk' => 'hanya produk yang dijual lewat kasir', 'percs' => 'akun yang membuat faktur',
         'perjam' => 'jam dalam waktu lokal (WIB)', 'void' => 'faktur yang dibatalkan beserta alasan dan status refund', 'faktur' => 'termasuk faktur void',
         'stok' => 'posisi stok sekarang per cabang', 'gerak' => 'semua mutasi stok, termasuk bahan treatment yang terpotong otomatis', 'konsumsi' => 'pemakaian bersih bahan dan produk',
-        'vjual' => 'voucher yang dijual lewat kasir', 'vtukar' => 'voucher yang dipakai sebagai pembayaran', 'vsaldo' => 'kode yang masih aktif dan belum kedaluwarsa',
+        'vjual' => 'voucher yang dijual lewat kasir', 'vtukar' => 'voucher yang dipakai sebagai pembayaran', 'vsaldo' => 'kode yang masih aktif dan belum kedaluwarsa; Gift Voucher bernilai sisa saldonya',
         'batal' => 'agenda dibatalkan atau tidak datang', 'agenda' => 'semua agenda di periode ini', 'topbelanja' => 'berdasarkan faktur selesai atas nama customer',
         'retensi' => 'pelanggan baru dan pelanggan kembali', 'member' => 'customer yang menjadi member di periode ini', 'saldopoin' => 'saldo = jumlah semua mutasi di ledger, poin tidak kedaluwarsa',
         'ulangtahun' => 'treatment gratis ulang tahun yang diklaim', 'koreksi' => 'perubahan terapis atau komisi dari detail faktur',
@@ -404,15 +404,17 @@ class Laporan
     private static function r_vtukar(LaporanCtx $c): array
     {
         [$cs, $cb] = $c->cab('s.branch_id');
-        $w = "WHERE s.status = 'completed' AND vc.used_at >= ? AND vc.used_at < ?$cs";
+        // satu baris per pembayaran voucher: Gift Voucher bisa dipakai di beberapa faktur (used_sale_id hanya faktur terakhir)
+        $w = "WHERE s.status = 'completed' AND s.sold_at >= ? AND s.sold_at < ?$cs";
         $b = [$c->a, $c->b, ...$cb];
-        $k = self::satu("SELECT COUNT(*) AS n, CAST(COALESCE(SUM(p.amount), 0) AS SIGNED) AS total FROM voucher_codes vc JOIN sales s ON s.id = vc.used_sale_id JOIN sale_payments p ON p.voucher_code_id = vc.id AND p.sale_id = s.id $w", $b);
+        $from = 'FROM sale_payments p JOIN voucher_codes vc ON vc.id = p.voucher_code_id JOIN sales s ON s.id = p.sale_id JOIN branches b ON b.id = s.branch_id';
+        $k = self::satu("SELECT COUNT(DISTINCT vc.id) AS n, CAST(COALESCE(SUM(p.amount), 0) AS SIGNED) AS total $from $w", $b);
 
         return [
             'kpi' => [['Kode dipakai', $k->n, 'num', 'faktur selesai'], ['Nilai potongan', $k->total, 'rp', 'yang menjadi pembayaran']],
-            'bagian' => [['judul' => 'Penukaran voucher', 'kolom' => [['code', 'Kode', 'txt', 'voucher'], ['used_at', 'Tanggal pakai', 'tgl'], ['cabang', 'Cabang'], ['invoice_no', 'Faktur', 'faktur'], ['amount', 'Nilai potongan', 'rp']], 'cari' => ['vc.code', 'vc.name', 's.invoice_no'],
-                'select' => 'vc.code, vc.name AS voucher, vc.used_at, b.name AS cabang, s.id AS sale_id, s.invoice_no, p.amount',
-                'from' => 'FROM voucher_codes vc JOIN sales s ON s.id = vc.used_sale_id JOIN branches b ON b.id = s.branch_id JOIN sale_payments p ON p.voucher_code_id = vc.id AND p.sale_id = s.id', 'where' => $w, 'bind' => $b, 'order' => 'vc.used_at DESC']],
+            'bagian' => [['judul' => 'Penukaran voucher', 'kolom' => [['code', 'Kode', 'txt', 'voucher'], ['sold_at', 'Tanggal pakai', 'tgl'], ['cabang', 'Cabang'], ['invoice_no', 'Faktur', 'faktur'], ['amount', 'Nilai potongan', 'rp']], 'cari' => ['vc.code', 'vc.name', 's.invoice_no'],
+                'select' => 'vc.code, vc.name AS voucher, s.sold_at, b.name AS cabang, s.id AS sale_id, s.invoice_no, p.amount',
+                'from' => $from, 'where' => $w, 'bind' => $b, 'order' => 's.sold_at DESC, p.id DESC']],
         ];
     }
 
@@ -422,12 +424,12 @@ class Laporan
         $w = "WHERE vc.status = 'active' AND vc.expires_on >= ?$cabang";
         $b = [Jadwal::hariIni(), ...($c->cabang ? [$c->cabang] : [])];
         $from = 'FROM voucher_codes vc LEFT JOIN sales s ON s.id = vc.sale_id LEFT JOIN customers cu ON cu.id = vc.customer_id';
-        $k = self::satu("SELECT COUNT(*) AS n, CAST(COALESCE(SUM(vc.price), 0) AS SIGNED) AS total $from $w", $b);
+        $k = self::satu("SELECT COUNT(*) AS n, CAST(COALESCE(SUM(COALESCE(vc.balance, vc.price)), 0) AS SIGNED) AS total, CAST(COALESCE(SUM(vc.balance), 0) AS SIGNED) AS gift $from $w", $b);
 
         return [
-            'kpi' => [['Kode aktif', $k->n, 'num', 'belum dipakai, belum kedaluwarsa'], ['Nilai belum terpakai', $k->total, 'rp', 'harga jual kode yang dijual']],
+            'kpi' => [['Kode aktif', $k->n, 'num', 'belum dipakai, belum kedaluwarsa'], ['Nilai belum terpakai', $k->total, 'rp', 'harga jual kode yang dijual + sisa saldo Gift'], ['Saldo Gift beredar', $k->gift, 'rp', 'sisa saldo Gift Voucher, dijual dan gratis']],
             'bagian' => [['judul' => 'Kode aktif', 'kolom' => [['code', 'Kode'], ['voucher', 'Voucher'], ['expires_on', 'Berlaku sampai', 'tgld'], ['asal', 'Asal'], ['pemilik', 'Pemilik'], ['price', 'Nilai', 'rp']], 'cari' => ['vc.code', 'vc.name', 'vc.recipient_name', 'cu.name'],
-                'select' => "vc.code, vc.name AS voucher, vc.expires_on, IF(vc.source = 'sold', 'Dijual', 'Gratis') AS asal, COALESCE(vc.recipient_name, cu.name, '-') AS pemilik, vc.price",
+                'select' => "vc.code, vc.name AS voucher, vc.expires_on, IF(vc.source = 'sold', 'Dijual', 'Gratis') AS asal, COALESCE(vc.recipient_name, cu.name, '-') AS pemilik, COALESCE(vc.balance, vc.price) AS price",
                 'from' => $from, 'where' => $w, 'bind' => $b, 'order' => 'vc.expires_on, vc.id']],
         ];
     }
