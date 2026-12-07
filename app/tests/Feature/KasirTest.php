@@ -694,6 +694,23 @@ class KasirTest extends TestCase
         $this->assertSame(['2026-11-26 03:00:00', '2026-11-26 04:00:00'], DB::table('appointment_items')->orderBy('id')->pluck('start_at')->all());
     }
 
+    public function test_jam_selesai_molor_memanjangkan_layanan_terakhir_dan_ikut_cek_bentrok(): void
+    {
+        $dua = ['items' => [$this->layanan(['qty' => 2])], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 462000, 'tendered' => 462000]], 'jadwal' => '2026-11-26T09:00'];
+        // jam selesai sebelum layanan terakhir mulai (10.00 WIB) ditolak, tanpa faktur
+        $this->bayarLayananTunai([...$dua, 'selesai' => '10:00'])->assertSessionHasErrors('selesai');
+        $this->assertSame(0, DB::table('sales')->count());
+
+        // molor 20 menit: hanya layanan terakhir yang memanjang
+        $this->bayarLayananTunai([...$dua, 'selesai' => '11:20'])->assertSessionDoesntHaveErrors();
+        $this->assertSame([['2026-11-26 02:00:00', '2026-11-26 03:00:00'], ['2026-11-26 03:00:00', '2026-11-26 04:20:00']],
+            DB::table('appointment_items')->orderBy('id')->get()->map(fn ($i) => [$i->start_at, $i->end_at])->all());
+
+        // Aya masih sibuk sampai 11.20 WIB: agenda 11.00 bentrok, padahal menurut durasi saja sudah kosong
+        $this->bayarLayananTunai(['jadwal' => '2026-11-26T11:00'])->assertSessionHasErrors();
+        $this->bayarLayananTunai(['jadwal' => '2026-11-26T11:20'])->assertSessionDoesntHaveErrors();
+    }
+
     public function test_void_faktur_membatalkan_agenda_dari_kasir_dan_melepas_terapis(): void
     {
         $this->bayarLayananTunai()->assertSessionDoesntHaveErrors();

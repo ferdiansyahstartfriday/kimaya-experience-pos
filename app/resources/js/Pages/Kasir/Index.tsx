@@ -37,6 +37,7 @@ export default function Kasir(props: Props) {
     // CS bertugas (komisi penjualan voucher dan Magic Card): awalnya CS yang sedang jam kerja; satu-satunya CS langsung terpilih
     const [csId, setCsId] = useState(() => String((cs.find((c) => c.bertugas) ?? (cs.length === 1 ? cs[0] : null))?.id ?? ''));
     const [jadwal, setJadwal] = useState('');   // jam mulai layanan (WIB, 'YYYY-MM-DDTHH:mm'); kosong = sekarang
+    const [selesai, setSelesai] = useState('');   // jam selesai sebenarnya (WIB, 'HH:mm'); kosong = dari durasi
     const [hasil, setHasil] = useState<Hasil | null>(null);
     // hasil cek kode muncul di bawah area gulir: gulirkan supaya kasir langsung melihatnya
     useEffect(() => { kotakVoucher.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [hasil?.voucher?.code, hasil?.voucher?.error, hasil?.voucher?.amount]);
@@ -129,7 +130,7 @@ export default function Kasir(props: Props) {
     // ---- kiriman ke server (pratinjau dan simpan memakai bentuk yang sama)
     const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, package_item_id: l.package_item_id, product_id: l.product_id, voucher_id: l.voucher_id, amount: l.amount ? Number(l.amount) : undefined, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ product_id: o.product_id })), discount: l.discount }));
     const body = () => ({
-        customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, cs_id: csId ? Number(csId) : null, note, jadwal: jadwal || null, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
+        customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, cs_id: csId ? Number(csId) : null, note, jadwal: jadwal || null, selesai: selesai || null, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
         payments: [...(vch?.code.trim() && metodeVoucher ? [{ method_id: metodeVoucher, code: vch.code, amount: vch.jumlah ? Number(vch.jumlah) : undefined }] : []), ...bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
             method_id: b.method_id, amount: Number(b.amount), tendered: b.type === 'cash' && b.tendered ? Number(b.tendered) : undefined,
             points: b.type === 'point' ? Math.round((Number(b.amount) / poin.redeem_value) * poin.redeem_step) : undefined,
@@ -193,6 +194,10 @@ export default function Kasir(props: Props) {
     const cocok = (n: string) => n.toLowerCase().includes(q.toLowerCase());
     const jmlTerapisLengkap = lines.every((l) => l.type !== 'service' || l.therapist_id);
     const adaLayanan = lines.some((l) => l.type === 'service');
+    // jam selesai otomatis = mulai + total durasi layanan yang masuk Agenda (yang punya terapis), untuk pembanding isian Jam selesai
+    const durasi = lines.reduce((s, l) => s + (l.type === 'service' && l.therapist_id ? (l.service!.variants.find((v) => v.id === l.variant_id)?.durasi ?? 0) * l.qty : 0), 0);
+    const [jm, mm] = (jadwal.slice(11) || wib().jam).split(':').map(Number);
+    const otomatis = durasi ? `${String(Math.floor((jm * 60 + mm + durasi) / 60) % 24).padStart(2, '0')}.${String((mm + durasi) % 60).padStart(2, '0')}` : '';
     const bolehNanti = !!cust && lines.length > 0 && lines.every((l) => l.type === 'service') && jmlTerapisLengkap && !proses;
     const kurangCs = !csId;   // CS bertugas wajib di setiap transaksi
     const bolehBayar = !!hasil && lines.length > 0 && hasil.problems.length === 0 && !galat && !proses && !kurangCs;
@@ -419,11 +424,16 @@ export default function Kasir(props: Props) {
                             : <div className="pt-1 text-[13px] font-semibold text-[#2EAE74]">Pembayaran pas.</div>)}
                         {adaLayanan && !prefill?.appointment_id && (
                             <div className="mt-2 rounded-xl bg-[#F8F8F8] p-3">
-                                <div className="flex items-center justify-between"><span className="text-[12px] font-semibold">Jadwal layanan (masuk Agenda)</span>{jadwal && <button type="button" onClick={() => setJadwal('')} className="text-[12px] font-semibold text-pri">Sekarang</button>}</div>
+                                <div className="flex items-center justify-between"><span className="text-[12px] font-semibold">Jadwal layanan (masuk Agenda)</span>{(jadwal || selesai) && <button type="button" onClick={() => { setJadwal(''); setSelesai(''); }} className="text-[12px] font-semibold text-pri">Sekarang</button>}</div>
                                 <div className="mt-1 grid grid-cols-2 gap-2">
                                     <input type="date" value={jadwal.slice(0, 10)} onChange={(e) => setJadwal(e.target.value ? `${e.target.value}T${jadwal.slice(11) || wib().jam}` : '')} className={`${inputCls} !h-10 text-[13px]`} />
                                     <JamInput kosong="Sekarang" value={jadwal.slice(11)} onChange={(v) => setJadwal(v ? `${jadwal.slice(0, 10) || wib().tgl}T${v}` : '')} className={`${inputCls} !h-10 min-w-0 flex-1 px-2 text-[13px]`} />
                                 </div>
+                                <div className="mt-2 flex items-center gap-2">
+                                    <span className="w-[52px] shrink-0 text-[12px] text-[#5C5C5C]">Selesai</span>
+                                    <div className="flex-1"><JamInput kosong="Otomatis" value={selesai} onChange={setSelesai} className={`${inputCls} !h-10 min-w-0 flex-1 px-2 text-[13px]`} /></div>
+                                </div>
+                                {otomatis && <div className="mt-1 text-[11px] text-[#8C8C8C]">Otomatis {otomatis} dari durasi. Ubah bila treatment molor atau lebih cepat; selisihnya masuk ke layanan terakhir.</div>}
                                 <div className="mt-1 text-[11px] text-[#8C8C8C]">Kosong = mulai sekarang. Isi jam sebenarnya bila treatment sudah berjalan (paling awal hari ini). Jam di depan tercatat sebagai agenda yang sudah dibayar.</div>
                             </div>
                         )}

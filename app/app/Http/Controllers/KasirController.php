@@ -170,6 +170,7 @@ class KasirController extends Controller
         $d = $request->validate([
             'customer_id' => 'nullable|integer', 'appointment_id' => 'nullable|integer', 'cs_id' => 'nullable|integer', 'note' => 'nullable|string|max:500',
             'jadwal' => 'nullable|date_format:Y-m-d\TH:i|after_or_equal:'.now(Jadwal::TZ)->format('Y-m-d').' 00:00|before_or_equal:+30 days',   // jam mulai layanan (WIB); kosong = sekarang; mundur paling jauh awal hari ini WIB
+            'selesai' => 'nullable|date_format:H:i',   // jam selesai sebenarnya (WIB) bila molor; kosong = dari durasi
             'items' => 'nullable|array|max:40', 'items.*.type' => 'required|in:service,product,membership,voucher',
             'items.*.variant_id' => 'nullable|integer', 'items.*.product_id' => 'nullable|integer', 'items.*.voucher_id' => 'nullable|integer', 'items.*.qty' => 'nullable|integer', 'items.*.amount' => 'nullable|integer|min:0|max:1000000000',
             'items.*.therapist_id' => 'nullable|integer', 'items.*.package_item_id' => 'nullable|integer', 'items.*.options' => 'nullable|array', 'items.*.options.*.product_id' => 'required|integer',
