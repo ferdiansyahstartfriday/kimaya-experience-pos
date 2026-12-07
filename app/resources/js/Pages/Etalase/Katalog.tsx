@@ -18,7 +18,7 @@ const hemat = (normal: number | null, jual: number) => (normal && normal > jual 
 export default function Katalog({ products, cabangs, cabang }: { products: P[]; cabangs: C[]; cabang: C | null }) {
     const base = useBase();
     return (
-        <EtalaseLayout penuh>
+        <EtalaseLayout penuh tab="toko">
             <Head title="Voucher Treatment Kimaya" />
 
             <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 pt-10 sm:px-6 md:grid-cols-[1.1fr_0.9fr] md:gap-14 md:pb-24 md:pt-16">
