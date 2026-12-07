@@ -43,7 +43,7 @@ export default function Profil(props: Props) {
                         <h2 className="text-[16px] font-semibold">Cara masuk</h2>
                         <div className="mt-3 flex flex-wrap gap-2">
                             <Chip nada={profil.sandi ? 'ok' : 'abu'}>Email / HP + sandi</Chip>
-                            <Chip nada={profil.google ? 'ok' : 'abu'}>Google</Chip>
+                            {profil.google && <Chip nada="ok">Google</Chip>}
                         </div>
                     </Kartu>
 
