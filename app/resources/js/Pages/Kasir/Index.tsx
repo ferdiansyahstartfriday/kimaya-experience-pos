@@ -425,16 +425,18 @@ export default function Kasir(props: Props) {
                         {adaLayanan && !prefill?.appointment_id && (
                             <div className="mt-2 rounded-xl bg-[#F8F8F8] p-3">
                                 <div className="flex items-center justify-between"><span className="text-[12px] font-semibold">Jadwal layanan (masuk Agenda)</span>{(jadwal || selesai) && <button type="button" onClick={() => { setJadwal(''); setSelesai(''); }} className="text-[12px] font-semibold text-pri">Sekarang</button>}</div>
-                                <div className="mt-1 grid grid-cols-2 gap-2">
-                                    <input type="date" value={jadwal.slice(0, 10)} onChange={(e) => setJadwal(e.target.value ? `${e.target.value}T${jadwal.slice(11) || wib().jam}` : '')} className={`${inputCls} !h-10 text-[13px]`} />
-                                    <JamInput kosong="Sekarang" value={jadwal.slice(11)} onChange={(v) => setJadwal(v ? `${jadwal.slice(0, 10) || wib().tgl}T${v}` : '')} className={`${inputCls} !h-10 min-w-0 flex-1 px-2 text-[13px]`} />
-                                </div>
-                                <div className="mt-2 flex items-center gap-2">
-                                    <span className="w-[52px] shrink-0 text-[12px] text-[#5C5C5C]">Selesai</span>
-                                    <div className="flex-1"><JamInput kosong="Otomatis" value={selesai} onChange={setSelesai} className={`${inputCls} !h-10 min-w-0 flex-1 px-2 text-[13px]`} /></div>
-                                </div>
-                                {otomatis && <div className="mt-1 text-[11px] text-[#8C8C8C]">Otomatis {otomatis} dari durasi. Ubah bila treatment molor atau lebih cepat; selisihnya masuk ke layanan terakhir.</div>}
-                                <div className="mt-1 text-[11px] text-[#8C8C8C]">Kosong = mulai sekarang. Isi jam sebenarnya bila treatment sudah berjalan (paling awal hari ini). Jam di depan tercatat sebagai agenda yang sudah dibayar.</div>
+                                {/* bertumpuk berlabel: Tanggal, Mulai, Selesai */}
+                                {([
+                                    ['Tanggal', <input type="date" value={jadwal.slice(0, 10)} onChange={(e) => setJadwal(e.target.value ? `${e.target.value}T${jadwal.slice(11) || wib().jam}` : '')} className={`${inputCls} !h-10 text-[13px]`} />],
+                                    ['Mulai', <JamInput kosong="Sekarang" value={jadwal.slice(11)} onChange={(v) => setJadwal(v ? `${jadwal.slice(0, 10) || wib().tgl}T${v}` : '')} className={`${inputCls} !h-10 min-w-0 flex-1 px-2 text-[13px]`} />],
+                                    ['Selesai', <JamInput kosong="Otomatis" value={selesai} onChange={setSelesai} className={`${inputCls} !h-10 min-w-0 flex-1 px-2 text-[13px]`} />],
+                                ] as const).map(([label, isi]) => (
+                                    <div key={label} className="mt-2 flex items-center gap-2">
+                                        <span className="w-[56px] shrink-0 text-[12px] text-[#5C5C5C]">{label}</span>
+                                        <div className="min-w-0 flex-1">{isi}</div>
+                                    </div>
+                                ))}
+                                {otomatis && <div className="mt-1.5 text-[11px] text-[#8C8C8C]">Otomatis selesai {otomatis} dari durasi.</div>}
                             </div>
                         )}
                         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Catatan (opsional)" className={`${inputCls} mt-2 !h-10 text-[13px]`} />
