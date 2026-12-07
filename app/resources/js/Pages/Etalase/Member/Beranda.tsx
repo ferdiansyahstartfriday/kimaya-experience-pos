@@ -1,162 +1,142 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { Head, Link } from '@inertiajs/react';
+import { Cake, CaretRight, Receipt, Star } from '@phosphor-icons/react';
 import Qr from '@/Components/Qr';
 import { num, rp, tglLokal, tglSaja } from '@/lib/format';
-import EtalaseLayout, { useBase } from '../Layout';
+import { useBase } from '../Layout';
+import Rangka, { type Dasar } from './Rangka';
+import { Chip, IkonTile, Kartu, KartuVoucher, type Voucher } from './ui';
 
-type Props = {
-    c: { name: string; phone: string | null; memberId: string | null; since: string | null };
+type Props = Dasar & {
     poin: { aktif: boolean; saldo: number; step: number; nilai: number; bisaDitukar: number; kurang: number; perAmount: number; minTransaksi: number };
     riwayatPoin: { type: string; points: number; note: string | null; created_at: string }[];
-    voucher: { code: string; name: string; expires_on: string; state: 'aktif' | 'dipakai' | 'kedaluwarsa' }[];
+    voucher: Voucher[];
     ultah: { berlaku: boolean; sampai: string | null; treatment: { cabang: string; nama: string }[]; diklaim: boolean; adaTanggalLahir: boolean } | null;
     pesanan: { order_no: string; status: string; payable_total: number; token: string; created_at: string }[];
-    waCs: string | null;
 };
 
-const TIPE: Record<string, string> = { earn: 'Poin dari transaksi', redeem: 'Penukaran poin', void: 'Pembatalan transaksi', adjust: 'Penyesuaian oleh CS', migration: 'Poin awal' };
-const STATUS: Record<string, string> = { unpaid: 'Menunggu pembayaran', paid: 'Dibayar, diproses', completed: 'Selesai', expired: 'Kedaluwarsa', review: 'Sedang dicek CS', cancelled: 'Dibatalkan', refunded: 'Di-refund' };
-const TABS = [['ringkasan', 'Ringkasan'], ['poin', 'Riwayat poin'], ['voucher', 'Voucher'], ['pesanan', 'Pesanan']] as const;
+export const TIPE: Record<string, string> = { earn: 'Poin dari transaksi', redeem: 'Penukaran poin', void: 'Pembatalan transaksi', adjust: 'Penyesuaian oleh CS', migration: 'Poin awal' };
+export const STATUS: Record<string, [string, 'ok' | 'warn' | 'bad' | 'abu' | 'pri']> = {
+    unpaid: ['Menunggu pembayaran', 'warn'], paid: ['Diproses', 'pri'], completed: ['Selesai', 'ok'], expired: ['Kedaluwarsa', 'abu'],
+    review: ['Dicek CS', 'warn'], cancelled: ['Dibatalkan', 'bad'], refunded: ['Di-refund', 'abu'],
+};
 
 // Beranda member: semua datanya dibaca dari customer yang sama dengan POS, jadi poin dan voucher dari kasir langsung muncul di sini.
-export default function Beranda({ c, poin, riwayatPoin, voucher, ultah, pesanan, waCs }: Props) {
+export default function Beranda(props: Props) {
+    const { c, poin, riwayatPoin, voucher, ultah, pesanan } = props;
     const base = useBase();
-    const [tab, setTab] = useState<(typeof TABS)[number][0]>('ringkasan');
-    const [salin, setSalin] = useState('');
-    const aktif = voucher.filter((v) => v.state === 'aktif').length;
-    const salinKode = (k: string) => { navigator.clipboard?.writeText(k); setSalin(k); setTimeout(() => setSalin(''), 1500); };
-    const kartu = 'rounded-3xl border border-[#E9E9E9] bg-white p-5';
+    const aktif = voucher.filter((v) => v.state === 'aktif');
+    const persen = poin.aktif && poin.step ? Math.round(((poin.step - poin.kurang) / poin.step) * 100) : 0;
 
     return (
-        <EtalaseLayout>
+        <Rangka aktif="beranda" dasar={props}>
             <Head title="Member" />
-            <div className="mx-auto max-w-[640px] space-y-4">
-                <div className="flex items-end justify-between gap-3">
-                    <div><div className="text-[12px] text-[#8C8C8C]">Selamat datang</div><h1 className="font-display text-[28px] font-medium">{c.name}</h1></div>
-                    <button onClick={() => router.post(`${base}/member/keluar`)} className="text-[14px] font-semibold text-[#6B6B6B]">Keluar</button>
-                </div>
-
-                <nav className="flex gap-1 overflow-x-auto rounded-full bg-[#F6F6F6] p-1 text-[14px]">
-                    {TABS.map(([k, label]) => (
-                        <button key={k} onClick={() => setTab(k)} className={`flex-1 whitespace-nowrap rounded-full px-4 py-2 font-medium ${tab === k ? 'bg-white shadow-sm' : 'text-[#6B6B6B]'}`}>
-                            {label}{k === 'voucher' && aktif > 0 ? ` (${aktif})` : ''}
-                        </button>
-                    ))}
-                </nav>
-
-                {tab === 'ringkasan' && (
-                    <>
-                        {c.memberId ? (
-                            <section className="flex items-center justify-between gap-4 rounded-3xl bg-pri p-5 text-white">
-                                <div className="min-w-0">
-                                    <div className="text-[12px] opacity-70">Magic Card</div>
-                                    <div className="mt-1 break-all text-[22px] font-bold tracking-wide">{c.memberId}</div>
-                                    <div className="mt-1 truncate text-[14px] opacity-90">{c.name}</div>
-                                    {c.since && <div className="text-[12px] opacity-70">Member sejak {tglSaja(c.since)}</div>}
-                                    <div className="mt-3 text-[12px] opacity-70">Tunjukkan QR ini ke kasir.</div>
-                                </div>
-                                <div className="shrink-0 rounded-2xl bg-white p-2"><Qr value={c.memberId} size={104} /></div>
-                            </section>
-                        ) : (
-                            <section className={`${kartu} text-center`}>
-                                <div className="text-[17px] font-semibold">Anda belum menjadi member</div>
-                                <p className="mt-1 text-[13px] text-[#6B6B6B]">Dengan Magic Card Anda mendapat poin di setiap treatment, diskon member, dan treatment gratis di bulan ulang tahun.</p>
-                                <Link href={base || '/'} className="mt-3 inline-grid h-11 place-items-center rounded-full bg-pri px-6 text-[14px] font-semibold text-white">Lihat produk</Link>
-                            </section>
-                        )}
-
-                        {c.memberId && (
-                            <section className={kartu}>
-                                <div className="text-[13px] text-[#8C8C8C]">Poin Anda</div>
-                                <div className="text-[36px] font-bold leading-tight">{num(poin.saldo)}</div>
-                                {poin.aktif ? (
-                                    <>
-                                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#EEE]"><div className="h-full rounded-full bg-pri" style={{ width: `${((poin.step - poin.kurang) / poin.step) * 100}%` }} /></div>
-                                        <div className="mt-2 text-[13px] text-[#5F5F5F]">
-                                            {poin.bisaDitukar > 0 ? <>Bisa ditukar sekarang jadi potongan <b>{rp(poin.bisaDitukar)}</b>. </> : null}
-                                            {poin.kurang} poin lagi untuk tambahan potongan {rp(poin.nilai)}.
-                                        </div>
-                                        <p className="mt-3 text-[12px] text-[#8C8C8C]">Dapatkan 1 poin tiap {rp(poin.perAmount)} nilai layanan (transaksi minimal {rp(poin.minTransaksi)}). {poin.step} poin = potongan {rp(poin.nilai)}, tukar langsung di kasir.</p>
-                                    </>
-                                ) : <p className="mt-2 text-[12px] text-[#8C8C8C]">Program poin sedang tidak aktif.</p>}
-                            </section>
-                        )}
-
-                        {ultah && (
-                            <section className={kartu}>
-                                <div className="text-[16px] font-semibold">Benefit ulang tahun</div>
-                                <div className="mt-1 text-[13px] text-[#5F5F5F]">
-                                    {!ultah.adaTanggalLahir ? 'Tanggal lahir Anda belum tercatat. Hubungi CS untuk melengkapinya.'
-                                        : ultah.diklaim ? 'Benefit ulang tahun tahun ini sudah Anda pakai. Sampai jumpa di ulang tahun berikutnya.'
-                                            : ultah.berlaku && ultah.sampai ? <>Treatment gratis ulang tahun bisa Anda pakai sampai <b>{tglLokal(ultah.sampai, true)}</b>. Sebutkan ke kasir saat datang.</>
-                                                : 'Benefit aktif di bulan ulang tahun Anda.'}
-                                </div>
-                                {ultah.treatment.length > 0 && (
-                                    <ul className="mt-2 space-y-0.5 text-[13px] text-[#5F5F5F]">
-                                        {ultah.treatment.map((t) => <li key={t.cabang}>{t.cabang}: {t.nama}</li>)}
-                                    </ul>
-                                )}
-                            </section>
-                        )}
-                    </>
-                )}
-
-                {tab === 'poin' && (
-                    <section className={kartu}>
-                        {riwayatPoin.length === 0 ? <p className="text-center text-[14px] text-[#8C8C8C]">Belum ada riwayat poin.</p> : (
-                            <>
-                                <ul className="divide-y divide-[#EEE]">
-                                    {riwayatPoin.map((r, i) => (
-                                        <li key={i} className="flex items-center justify-between gap-3 py-3 text-[14px]">
-                                            <div className="min-w-0"><div className="font-medium">{TIPE[r.type] ?? r.type}</div><div className="truncate text-[12px] text-[#8C8C8C]">{tglSaja(r.created_at)}{r.note ? ` · ${r.note}` : ''}</div></div>
-                                            <b className={r.points < 0 ? 'text-[#B3261E]' : 'text-[#2EAE74]'}>{r.points > 0 ? '+' : ''}{num(r.points)}</b>
-                                        </li>
-                                    ))}
-                                </ul>
-                                {riwayatPoin.length >= 50 && <p className="mt-2 text-center text-[12px] text-[#8C8C8C]">Menampilkan 50 riwayat terbaru.</p>}
-                            </>
-                        )}
-                    </section>
-                )}
-
-                {tab === 'voucher' && (
-                    <section className="space-y-2">
-                        {voucher.length === 0 && <div className={`${kartu} text-center text-[14px] text-[#8C8C8C]`}>Belum ada voucher.</div>}
-                        {voucher.map((v) => (
-                            <div key={v.code} className={`${kartu} ${v.state !== 'aktif' ? 'opacity-60' : ''}`}>
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="text-[14px] font-semibold">{v.name}</div>
-                                    <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${v.state === 'aktif' ? 'bg-[#E4F6EC] text-[#1F8A57]' : 'bg-[#ECECEC] text-[#6B6B6B]'}`}>{v.state === 'aktif' ? 'Aktif' : v.state === 'dipakai' ? 'Sudah dipakai' : 'Kedaluwarsa'}</span>
-                                </div>
-                                <button onClick={() => salinKode(v.code)} className="mt-1 font-mono text-[20px] font-bold tracking-wider">{v.code}</button>
-                                <div className="text-[12px] text-[#8C8C8C]">Berlaku sampai {tglLokal(v.expires_on, true)}{v.state === 'aktif' ? ` · ${salin === v.code ? 'Tersalin' : 'ketuk untuk menyalin'}` : ''}</div>
-                            </div>
-                        ))}
-                        {aktif > 0 && <p className="text-center text-[12px] text-[#8C8C8C]">Tunjukkan kode ke kasir. Satu kode untuk satu kali pakai.</p>}
-                    </section>
-                )}
-
-                {tab === 'pesanan' && (
-                    <section className="space-y-2">
-                        {pesanan.length === 0 && <div className={`${kartu} text-center text-[14px] text-[#8C8C8C]`}>Belum ada pesanan online.</div>}
-                        {pesanan.map((p) => (
-                            <div key={p.order_no} className={kartu}>
-                                <div className="flex items-start justify-between gap-3">
-                                    <div><div className="text-[14px] font-semibold">{p.order_no}</div><div className="text-[12px] text-[#8C8C8C]">{tglSaja(p.created_at)} · {STATUS[p.status] ?? p.status}</div></div>
-                                    <b className="whitespace-nowrap text-[14px]">{rp(p.payable_total)}</b>
-                                </div>
-                                <div className="mt-2 flex gap-4 text-[13px] font-semibold">
-                                    <Link href={`${base}/pesanan/${p.token}`} className="text-pri">Lihat pesanan</Link>
-                                    {p.status === 'completed' && <a href={`${base}/pesanan/${p.token}/faktur`} className="text-pri">Unduh faktur</a>}
-                                </div>
-                            </div>
-                        ))}
-                        {pesanan.length >= 20 && <p className="text-center text-[12px] text-[#8C8C8C]">Menampilkan 20 pesanan terbaru.</p>}
-                    </section>
-                )}
-
-                {waCs && <a href={`https://wa.me/${waCs}?text=${encodeURIComponent(`Halo Kimaya, saya ${c.name}.`)}`} target="_blank" rel="noreferrer" className="block text-center text-[12px] text-[#8C8C8C]">Ada yang tidak sesuai dengan data Anda? Hubungi CS lewat WhatsApp</a>}
+            <div className="mb-5 lg:mb-6">
+                <div className="text-[13px] text-mute">Selamat datang kembali</div>
+                <h1 className="text-[24px] font-semibold leading-tight lg:text-[28px]">{c.name}</h1>
             </div>
-        </EtalaseLayout>
+
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-5">
+                {/* Kartu saldo poin: coklat dengan bulatan krem, seperti desain */}
+                {c.memberId ? (
+                    <section className="relative overflow-hidden rounded-3xl bg-pri-dk p-6 text-white">
+                        <span className="absolute -right-12 -top-16 size-[220px] rounded-full bg-pri/50" />
+                        <span className="absolute -bottom-20 right-16 size-[160px] rounded-full bg-krem/10" />
+                        <div className="relative">
+                            <div className="flex items-center gap-2 text-[13px] text-white/70"><Star size={18} weight="fill" className="text-krem" />Poin Anda</div>
+                            <div className="mt-1 text-[44px] font-bold leading-none">{num(poin.saldo)}</div>
+                            {poin.aktif ? (
+                                <>
+                                    <div className="mt-5 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-krem" style={{ width: `${persen}%` }} /></div>
+                                    <p className="mt-3 max-w-[420px] text-[13px] leading-relaxed text-white/80">
+                                        {poin.bisaDitukar > 0 && <>Bisa ditukar sekarang jadi potongan <b className="text-white">{rp(poin.bisaDitukar)}</b>. </>}
+                                        {poin.kurang} poin lagi untuk tambahan potongan {rp(poin.nilai)}.
+                                    </p>
+                                </>
+                            ) : <p className="mt-3 text-[13px] text-white/70">Program poin sedang tidak aktif.</p>}
+                            <Link href={`${base}/member/poin`} className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-full bg-krem px-5 text-[14px] font-semibold text-pri-dk">Lihat riwayat<CaretRight size={16} weight="bold" /></Link>
+                        </div>
+                    </section>
+                ) : (
+                    <Kartu className="p-6 text-center">
+                        <div className="text-[17px] font-semibold">Anda belum menjadi member</div>
+                        <p className="mx-auto mt-1 max-w-[380px] text-[13px] text-mute">Dengan Magic Card Anda mendapat poin di setiap treatment, diskon member, dan treatment gratis di bulan ulang tahun.</p>
+                        <Link href={base || '/'} className="mt-4 inline-grid h-11 place-items-center rounded-full bg-pri px-6 text-[14px] font-semibold text-white">Lihat produk</Link>
+                    </Kartu>
+                )}
+
+                {/* Kartu member + QR untuk kasir */}
+                {c.memberId && (
+                    <Kartu className="flex items-center justify-between gap-4 p-5">
+                        <div className="min-w-0">
+                            <div className="text-[12px] font-medium text-mute">Magic Card</div>
+                            <div className="mt-1 whitespace-nowrap text-[17px] font-bold">{c.memberId}</div>
+                            {c.since && <div className="mt-1 text-[12px] text-mute">Member sejak {tglSaja(c.since)}</div>}
+                            <div className="mt-3 text-[12px] text-ink2">Tunjukkan QR ini ke kasir.</div>
+                        </div>
+                        <div className="shrink-0 rounded-2xl bg-kanvas p-2"><Qr value={c.memberId} size={96} /></div>
+                    </Kartu>
+                )}
+            </div>
+
+            {/* Voucher aktif */}
+            <div className="mb-3 mt-7 flex items-center justify-between">
+                <h2 className="text-[18px] font-semibold">Voucher aktif</h2>
+                <Link href={`${base}/member/voucher`} className="flex items-center gap-1 text-[13px] font-semibold text-pri">Semua<CaretRight size={14} weight="bold" /></Link>
+            </div>
+            {aktif.length === 0
+                ? <Kartu className="px-5 py-8 text-center text-[14px] text-mute">Belum ada voucher aktif.</Kartu>
+                : <div className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0">
+                    {aktif.slice(0, 3).map((v) => <KartuVoucher key={v.code} v={v} className="w-[260px] shrink-0 snap-start lg:w-auto" />)}
+                </div>}
+
+            {ultah && (
+                <Kartu className="mt-5 flex gap-4 p-5">
+                    <IkonTile className="bg-krem text-pri-dk"><Cake size={24} /></IkonTile>
+                    <div className="min-w-0">
+                        <div className="text-[16px] font-semibold">Benefit ulang tahun</div>
+                        <div className="mt-1 text-[13px] leading-relaxed text-ink2">
+                            {!ultah.adaTanggalLahir ? 'Tanggal lahir Anda belum tercatat. Hubungi CS untuk melengkapinya.'
+                                : ultah.diklaim ? 'Benefit ulang tahun tahun ini sudah Anda pakai. Sampai jumpa di ulang tahun berikutnya.'
+                                    : ultah.berlaku && ultah.sampai ? <>Treatment gratis ulang tahun bisa Anda pakai sampai <b>{tglLokal(ultah.sampai, true)}</b>. Sebutkan ke kasir saat datang.</>
+                                        : 'Benefit aktif di bulan ulang tahun Anda.'}
+                        </div>
+                        {ultah.treatment.length > 0 && <ul className="mt-2 space-y-0.5 text-[13px] text-mute">{ultah.treatment.map((t) => <li key={t.cabang}>{t.cabang}: {t.nama}</li>)}</ul>}
+                    </div>
+                </Kartu>
+            )}
+
+            <div className="mt-5 grid gap-4 lg:grid-cols-2 lg:gap-5">
+                <Kartu className="p-5">
+                    <div className="mb-1 flex items-center justify-between"><h2 className="text-[16px] font-semibold">Poin terbaru</h2><Link href={`${base}/member/poin`} className="text-[13px] font-semibold text-pri">Semua</Link></div>
+                    {riwayatPoin.length === 0 ? <p className="py-6 text-center text-[13px] text-mute">Belum ada riwayat poin.</p> : (
+                        <ul className="divide-y divide-garis">
+                            {riwayatPoin.slice(0, 4).map((r, i) => (
+                                <li key={i} className="flex items-center justify-between gap-3 py-3 text-[14px]">
+                                    <div className="min-w-0"><div className="font-medium">{TIPE[r.type] ?? r.type}</div><div className="truncate text-[12px] text-mute">{tglSaja(r.created_at)}</div></div>
+                                    <b className={r.points < 0 ? 'text-bad' : 'text-ok'}>{r.points > 0 ? '+' : ''}{num(r.points)}</b>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Kartu>
+
+                <Kartu className="p-5">
+                    <div className="mb-1 flex items-center justify-between"><h2 className="text-[16px] font-semibold">Pesanan terakhir</h2><Link href={`${base}/member/pesanan`} className="text-[13px] font-semibold text-pri">Semua</Link></div>
+                    {pesanan.length === 0 ? <p className="py-6 text-center text-[13px] text-mute">Belum ada pesanan online.</p> : (
+                        <ul className="divide-y divide-garis">
+                            {pesanan.slice(0, 3).map((p) => (
+                                <li key={p.order_no}>
+                                    <Link href={`${base}/pesanan/${p.token}`} className="flex items-center gap-3 py-3">
+                                        <IkonTile ukuran={40}><Receipt size={20} /></IkonTile>
+                                        <div className="min-w-0 flex-1"><div className="truncate text-[14px] font-semibold">{p.order_no}</div><div className="text-[12px] text-mute">{tglSaja(p.created_at)}</div></div>
+                                        <div className="text-right"><div className="text-[14px] font-semibold">{rp(p.payable_total).replace('Rp ', 'Rp')}</div><Chip nada={(STATUS[p.status] ?? ['', 'abu'])[1]} className="mt-0.5">{(STATUS[p.status] ?? [p.status])[0]}</Chip></div>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Kartu>
+            </div>
+        </Rangka>
     );
 }

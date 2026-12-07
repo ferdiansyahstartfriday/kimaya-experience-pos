@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Support\Etalase;
+use App\Support\Phone;
+use App\Support\Toko;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Middleware;
@@ -43,6 +45,8 @@ class HandleInertiaRequests extends Middleware
             'etalaseBase' => Etalase::base($request),
             // nama member yang sedang masuk di etalase (untuk header); null = belum masuk
             'memberNama' => $request->session()->get('member_nama'),
+            // nomor WA CS untuk tombol bantuan di header etalase; hanya dihitung untuk request etalase
+            'csWa' => fn () => $request->is('etalase', 'etalase/*') || Etalase::host() === $request->getHost() ? Phone::normalize(Toko::atur()['wa_cs']) : null,
             'auth' => ['user' => $request->user() ? [
                 'name' => $request->user()->name,
                 'role' => $request->user()->role,

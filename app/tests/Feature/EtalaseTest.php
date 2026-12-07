@@ -84,6 +84,15 @@ class EtalaseTest extends TestCase
         $this->assertSame(0, DB::table('shop_orders')->count());
     }
 
+    // Kolom cari di header: menyaring produk dari nama; karakter % dan _ dianggap huruf biasa
+    public function test_katalog_bisa_dicari_dari_nama_produk(): void
+    {
+        $nama = DB::table('shop_products')->value('name');
+        $this->get('/etalase?q='.urlencode(substr($nama, 0, 3)))->assertInertia(fn (Assert $p) => $p->has('products', 1)->where('q', substr($nama, 0, 3)));
+        $this->get('/etalase?q=zzzz-tidak-ada')->assertInertia(fn (Assert $p) => $p->has('products', 0));
+        $this->get('/etalase?q=%25')->assertInertia(fn (Assert $p) => $p->has('products', 0));
+    }
+
     // Faktur PDF dan data voucher: hanya setelah lunas, hanya lewat token
     public function test_unduh_faktur_pdf_hanya_setelah_lunas(): void
     {

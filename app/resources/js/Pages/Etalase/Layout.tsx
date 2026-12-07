@@ -1,5 +1,6 @@
-import { Link, usePage } from '@inertiajs/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { Handbag, House, Headset, MagnifyingGlass, Receipt, ShoppingCart, SignOut, Star, Ticket, User } from '@phosphor-icons/react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 // Isi keranjang di browser: { [variant_id]: jumlah }
 export const keranjang = {
@@ -12,19 +13,65 @@ export const keranjang = {
 // Awalan alamat etalase dari server: '' di domain order, '/etalase' di lokal
 export const useBase = () => usePage<{ etalaseBase: string }>().props.etalaseBase;
 
-export const IkonKeranjang = ({ className = 'size-6' }: { className?: string }) => (
-    <svg aria-hidden viewBox="0 0 24 24" className={className}>
-        <path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.2M10 20.5h.01M17 20.5h.01" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-);
+export type TabKey = 'beranda' | 'toko' | 'voucher' | 'poin' | 'profil';
 
-// Rangka halaman publik pembeli, meniru order.kimayaexperience.com: header putih dengan logo dan keranjang, footer dengan logo.
-// Warna brand lewat .tema-kimaya (app.css); dashboard staf tidak memakai layout ini.
-// penuh = halaman mengatur lebar sendiri (katalog dengan hero); selain itu isi dibungkus wadah standar.
-export default function EtalaseLayout({ children, back, penuh }: { children: ReactNode; back?: { href: string; label: string }; penuh?: boolean }) {
+// Tab bawah di mobile (hanya untuk member yang sudah masuk): satu ketukan dari toko ke area member dan sebaliknya.
+const TAB: { key: TabKey; label: string; path: string; Ikon: typeof House }[] = [
+    { key: 'beranda', label: 'Beranda', path: '/member', Ikon: House },
+    { key: 'toko', label: 'Toko', path: '', Ikon: Handbag },
+    { key: 'voucher', label: 'Voucher', path: '/member/voucher', Ikon: Ticket },
+    { key: 'poin', label: 'Poin', path: '/member/poin', Ikon: Star },
+    { key: 'profil', label: 'Profil', path: '/member/profil', Ikon: User },
+];
+
+// Menu akun di header desktop: pintasan ke halaman member dan Keluar
+const MENU = [
+    { label: 'Beranda', path: '/member', Ikon: House },
+    { label: 'Voucher saya', path: '/member/voucher', Ikon: Ticket },
+    { label: 'Riwayat poin', path: '/member/poin', Ikon: Star },
+    { label: 'Pesanan', path: '/member/pesanan', Ikon: Receipt },
+    { label: 'Profil', path: '/member/profil', Ikon: User },
+];
+
+export const inisial = (nama: string) => nama.trim().split(/\s+/).slice(0, 2).map((k) => k[0]?.toUpperCase() ?? '').join('');
+
+function MenuAkun({ nama }: { nama: string }) {
     const base = useBase();
-    const memberNama = usePage<{ memberNama: string | null }>().props.memberNama;
+    const [buka, setBuka] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const tutup = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setBuka(false); };
+        document.addEventListener('mousedown', tutup);
+        return () => document.removeEventListener('mousedown', tutup);
+    }, []);
+
+    return (
+        <div ref={ref} className="relative">
+            <button onClick={() => setBuka(!buka)} aria-expanded={buka} className="flex h-12 items-center gap-2 rounded-full bg-pri-tint py-1 pl-1 pr-4 text-[15px] font-semibold text-pri">
+                <span className="grid size-10 place-items-center rounded-full border-2 border-white bg-pri-tint text-[13px] font-bold">{inisial(nama)}</span>
+                {nama.split(' ')[0]}
+            </button>
+            {buka && (
+                <div className="absolute right-0 top-14 z-30 w-[230px] rounded-[20px] bg-white p-2 shadow-[0_12px_32px_rgba(20,20,20,0.12)]">
+                    {MENU.map(({ label, path, Ikon }) => (
+                        <Link key={path} href={base + path} className="flex h-[42px] items-center gap-3 rounded-full px-3.5 text-[14px] font-medium text-ink2 hover:bg-pri-tint hover:text-pri"><Ikon size={22} />{label}</Link>
+                    ))}
+                    <div className="mx-3 my-1.5 h-px bg-garis" />
+                    <button onClick={() => router.post(`${base}/member/keluar`)} className="flex h-[42px] w-full items-center gap-3 rounded-full px-3.5 text-[14px] font-medium text-bad hover:bg-bad-tint"><SignOut size={22} />Keluar</button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// Rangka halaman publik pembeli dan area member. Header: logo, menu, cari, bantuan CS, keranjang, akun.
+// tab = tab bawah mobile yang menyala (hanya tampil untuk member yang sudah masuk); tanpaFooter untuk halaman member.
+// penuh = halaman mengatur lebar sendiri (katalog dengan hero); selain itu isi dibungkus wadah standar.
+export default function EtalaseLayout({ children, back, penuh, tab, tanpaFooter }: { children: ReactNode; back?: { href: string; label: string }; penuh?: boolean; tab?: TabKey; tanpaFooter?: boolean }) {
+    const base = useBase();
+    const { memberNama, csWa, q: qAwal } = usePage<{ memberNama: string | null; csWa: string | null; q?: string }>().props;
     const [isi, setIsi] = useState(0);
+    const [q, setQ] = useState(qAwal ?? '');
     useEffect(() => {
         const hitung = () => setIsi(Object.values(keranjang.baca()).reduce((a, b) => a + b, 0));
         hitung();
@@ -33,35 +80,72 @@ export default function EtalaseLayout({ children, back, penuh }: { children: Rea
         return () => { window.removeEventListener('keranjang', hitung); window.removeEventListener('storage', hitung); };
     }, []);
 
+    const cari = (e: FormEvent) => {
+        e.preventDefault();
+        const c = new URLSearchParams(window.location.search).get('c');
+        router.get(base || '/', { ...(c ? { c } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
+    };
+    const tombol = 'relative grid size-11 place-items-center rounded-full text-ink hover:bg-kanvas';
+    const tabBawah = !!memberNama && !!tab;
+
     return (
-        <div className="tema-kimaya flex min-h-screen flex-col bg-white text-[#111111]">
-            <header className="sticky top-0 z-10 border-b border-[#E9E9E9] bg-white/95 backdrop-blur">
-                <div className="mx-auto flex h-20 max-w-6xl items-center justify-between px-4 sm:px-6">
-                    <Link href={base || '/'}><img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="h-12 w-auto" /></Link>
-                    <div className="flex items-center gap-3">
-                        {back && <Link href={back.href} className="hidden text-[14px] text-[#6B6B6B] hover:text-pri sm:block">&larr; {back.label}</Link>}
-                        <Link href={`${base}/member${memberNama ? '' : '/masuk'}`} className="max-w-[9rem] truncate rounded-full px-3 py-2 text-[14px] font-medium hover:bg-[#F6F6F6]">{memberNama ? memberNama.split(' ')[0] : 'Masuk'}</Link>
-                        <Link href={`${base}/checkout?i=${keranjang.query(keranjang.baca())}`} aria-label={`Keranjang, ${isi} voucher`} className="relative grid size-11 place-items-center rounded-full hover:bg-[#F6F6F6]">
-                            <IkonKeranjang />
-                            {isi > 0 && <span className="absolute right-0.5 top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-pri px-1 text-[11px] font-semibold text-white">{isi}</span>}
+        <div className="tema-kimaya flex min-h-screen flex-col bg-kanvas text-ink">
+            <header className="sticky top-0 z-20 border-b border-garis bg-white">
+                <div className="mx-auto flex h-[68px] max-w-[1200px] items-center gap-3 px-5 lg:h-[84px] lg:gap-8">
+                    <Link href={base || '/'} className="shrink-0"><img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="h-11 w-auto lg:h-14" /></Link>
+                    <nav className="hidden items-center gap-8 text-[15px] font-medium text-ink2 lg:flex">
+                        <Link href={base || '/'} className="hover:text-pri">Produk</Link>
+                        <Link href={`${base}/tentang-kami`} className="hover:text-pri">Tentang Kami</Link>
+                        <Link href={`${base}/kontak`} className="hover:text-pri">Kontak</Link>
+                    </nav>
+                    <form onSubmit={cari} className="ml-auto hidden h-12 w-[380px] items-center gap-3 rounded-full bg-kanvas px-[18px] lg:flex">
+                        <MagnifyingGlass size={22} className="text-mute" />
+                        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari voucher atau treatment..." className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-mute" />
+                    </form>
+                    <div className="ml-auto flex items-center gap-1 lg:ml-0 lg:gap-2">
+                        {back && <Link href={back.href} className="mr-2 hidden text-[14px] text-mute hover:text-pri xl:block">&larr; {back.label}</Link>}
+                        {csWa && <a href={`https://wa.me/${csWa}`} target="_blank" rel="noreferrer" aria-label="Bantuan CS" className={tombol}><Headset size={24} /></a>}
+                        <Link href={`${base}/checkout?i=${keranjang.query(keranjang.baca())}`} aria-label={`Keranjang, ${isi} voucher`} className={tombol}>
+                            <ShoppingCart size={24} />
+                            {isi > 0 && <span className="absolute right-0 top-0 grid h-5 min-w-5 place-items-center rounded-full bg-pri px-1 text-[11px] font-semibold text-white">{isi}</span>}
                         </Link>
+                        {memberNama
+                            ? <div className="hidden lg:block"><MenuAkun nama={memberNama} /></div>
+                            : <Link href={`${base}/member/masuk`} className="ml-1 grid h-10 place-items-center rounded-full bg-pri px-5 text-[14px] font-semibold text-white lg:h-12 lg:px-6 lg:text-[15px]">Masuk</Link>}
                     </div>
                 </div>
             </header>
-            <main className="flex-1">{penuh ? children : <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</div>}</main>
-            <footer className="border-t border-[#E9E9E9]">
-                <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-10 text-[14px] text-[#6B6B6B] sm:flex-row sm:items-end sm:justify-between sm:px-6">
-                    <div>
-                        <img src="/images/kimaya-logo.png" alt="Kimaya" className="h-14 w-auto" />
-                        <p className="mt-2">Voucher spa dan treatment Kimaya Experience</p>
+
+            <main className={`flex-1 ${tabBawah ? 'pb-24 lg:pb-0' : ''}`}>{penuh ? children : <div className="mx-auto max-w-[1200px] px-5 py-8">{children}</div>}</main>
+
+            {!tanpaFooter && (
+                <footer className="border-t border-garis bg-white">
+                    <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-5 py-10 text-[14px] text-mute sm:flex-row sm:items-end sm:justify-between">
+                        <div>
+                            <img src="/images/kimaya-logo.png" alt="Kimaya" className="h-14 w-auto" />
+                            <p className="mt-2">Voucher spa dan treatment Kimaya Experience</p>
+                        </div>
+                        <nav className="flex flex-wrap gap-x-5 gap-y-2">
+                            {[['Produk', base || '/'], ['Tentang Kami', `${base}/tentang-kami`], ['Syarat & Ketentuan', `${base}/syarat-ketentuan`], ['Kebijakan Privasi', `${base}/kebijakan-privasi`], ['Kontak', `${base}/kontak`]].map(([label, href]) => (
+                                <Link key={href} href={href} className="hover:text-pri">{label}</Link>
+                            ))}
+                        </nav>
                     </div>
-                    <nav className="flex flex-wrap gap-x-5 gap-y-2">
-                        {[['Produk', base || '/'], ['Tentang Kami', `${base}/tentang-kami`], ['Syarat & Ketentuan', `${base}/syarat-ketentuan`], ['Kebijakan Privasi', `${base}/kebijakan-privasi`], ['Kontak', `${base}/kontak`]].map(([label, href]) => (
-                            <Link key={href} href={href} className="hover:text-pri">{label}</Link>
-                        ))}
-                    </nav>
-                </div>
-            </footer>
+                </footer>
+            )}
+
+            {tabBawah && (
+                <nav aria-label="Menu member" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_12px_rgba(20,20,20,0.06)] lg:hidden">
+                    {TAB.map(({ key, label, path, Ikon }) => {
+                        const on = key === tab;
+                        return (
+                            <Link key={key} href={base + path || '/'} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-1 pb-2.5 pt-3 text-[12px] ${on ? 'font-semibold text-pri' : 'font-medium text-mute'}`}>
+                                <Ikon size={24} weight={on ? 'fill' : 'regular'} />{label}
+                            </Link>
+                        );
+                    })}
+                </nav>
+            )}
         </div>
     );
 }

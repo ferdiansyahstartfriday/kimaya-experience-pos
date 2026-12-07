@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 /* Font judul halaman publik, sama dengan order.kimayaexperience.com (file dari proyek KimayaVoucherShop) */
 @font-face { font-family: 'Aloevera Display'; src: url('../fonts/AloeveraDisplay-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
@@ -12,14 +12,30 @@
     --color-pri: #2563EB;
     --color-pri-tint: #EAF1FE;
     --font-display: 'Aloevera Display', ui-sans-serif, system-ui, sans-serif;
+    /* Palet etalase dan area member (desain FigCraft design/member). Nilai di luar .tema-kimaya hanya cadangan. */
+    --color-pri-dk: #362117;       /* coklat: lapisan di atas foto, teks di atas krem */
+    --color-krem: #EADDC8;         /* aksen hangat: tombol di atas banner gelap, chip aktif */
+    --color-krem-tint: #F7F1E8;
+    --color-kanvas: #F3F3F1;       /* latar halaman */
+    --color-lembut: #F7F7F4;
+    --color-garis: #E7E7E2;
+    --color-ink: #141414;
+    --color-ink2: #4A4A46;
+    --color-mute: #888886;
+    --color-ok: #2F7D52;
+    --color-ok-tint: #E3F2E8;
+    --color-bad: #B3372B;
+    --color-bad-tint: #F9E1DD;
+    --color-warn: #9A5B12;
+    --color-warn-tint: #FBEFD9;
 }
 
-/* Halaman publik pembeli (etalase) meniru order.kimayaexperience.com: monokrom, tinta #111, abu lembut #F6F6F6, garis #E9E9E9.
-   Dashboard staf tetap biru. Utilitas bg-pri/text-pri/bg-pri-tint di dalam .tema-kimaya otomatis ikut warna ini. */
+/* Halaman publik pembeli (etalase) dan area member: hijau #5E6840, coklat #362117, krem. Dashboard staf tetap biru.
+   Utilitas bg-pri/text-pri/bg-pri-tint di dalam .tema-kimaya otomatis ikut warna ini. */
 .tema-kimaya {
-    --color-pri: #111111;
-    --color-pri-tint: #F6F6F6;
-    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --color-pri: #5E6840;
+    --color-pri-tint: #EEF0E7;
+    font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Semua dropdown yang bisa dipilih: panah sama (chevron abu 16px) 12px dari tepi kanan, teks tidak menimpa panah.

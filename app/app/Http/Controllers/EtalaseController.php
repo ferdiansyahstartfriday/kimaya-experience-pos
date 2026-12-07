@@ -24,13 +24,15 @@ class EtalaseController extends Controller
             AND EXISTS (SELECT 1 FROM shop_products p WHERE p.branch_id = b.id AND p.is_active = 1 AND EXISTS (SELECT 1 FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1)) ORDER BY b.name");
         $kode = strtoupper(trim((string) $request->query('c', '')));
         $pilih = collect($cabangs)->firstWhere('code', $kode) ?? (count($cabangs) === 1 ? $cabangs[0] : null);
+        $q = trim((string) $request->query('q', ''));   // kolom cari di header: nama produk mengandung kata ini
 
         return Inertia::render('Etalase/Katalog', [
             'cabangs' => $cabangs, 'cabang' => $pilih,
-            'products' => $pilih ? DB::select("SELECT p.id, p.name, p.category, p.images, (SELECT MIN(v.price) FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS dari,
+            'products' => $pilih ? DB::select('SELECT p.id, p.name, p.category, p.images, (SELECT MIN(v.price) FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS dari,
                 (SELECT v.normal_price FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1 ORDER BY v.price LIMIT 1) AS normal,
                 (SELECT COUNT(*) FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS varian
-                FROM shop_products p WHERE p.branch_id = ? AND p.is_active = 1 AND EXISTS (SELECT 1 FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) ORDER BY p.sort_order, p.id DESC", [$pilih->id]) : [],
+                FROM shop_products p WHERE p.branch_id = ? AND p.is_active = 1 AND EXISTS (SELECT 1 FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1)'.($q !== '' ? ' AND p.name LIKE ?' : '').' ORDER BY p.sort_order, p.id DESC', $q !== '' ? [$pilih->id, '%'.addcslashes($q, '%_\\').'%'] : [$pilih->id]) : [],
+            'q' => $q,
         ]);
     }
 
@@ -72,6 +74,7 @@ class EtalaseController extends Controller
             $cabang ??= ['id' => (int) $v->cab_id, 'code' => $v->cab_code, 'name' => $v->cab_name];
             if ((int) $v->cab_id !== $cabang['id']) {
                 $dibuang = true;
+
                 continue;
             }
             $baris[] = ['variant_id' => (int) $v->id, 'name' => $v->name.($v->duration_min ? " {$v->duration_min} menit" : ''), 'price' => (int) $v->price, 'qty' => min((int) $qty, 20), 'kind' => $v->kind];
