@@ -101,11 +101,11 @@ function Kontak({ cabangs, waCs }: { cabangs: Cabang[]; waCs: string | null }) {
 
     return (
         <>
-            <p className="mt-6 leading-relaxed text-[#5F5F5F]">Ada pertanyaan soal pesanan atau voucher? Hubungi kami lewat salah satu kontak di bawah. Sertakan nomor pesanan agar kami bisa membantu lebih cepat.</p>
+            <p className="mt-6 leading-relaxed text-ink2">Ada pertanyaan soal pesanan atau voucher? Hubungi kami lewat salah satu kontak di bawah. Sertakan nomor pesanan agar kami bisa membantu lebih cepat.</p>
             <dl className="mt-8 grid gap-6 sm:grid-cols-3">
-                {wa && <div><dt className="text-[14px] text-[#8C8C8C]">WhatsApp</dt><dd className="mt-1"><a href={wa} target="_blank" rel="noreferrer" className={tautan}>+{waCs}</a></dd></div>}
-                <div><dt className="text-[14px] text-[#8C8C8C]">Email</dt><dd className="mt-1"><a href={`mailto:${EMAIL}`} className={tautan}>{EMAIL}</a></dd></div>
-                <div><dt className="text-[14px] text-[#8C8C8C]">Instagram</dt><dd className="mt-1"><a href="https://www.instagram.com/kimaya_experience/" target="_blank" rel="noreferrer" className={tautan}>@kimaya_experience</a></dd></div>
+                {wa && <div><dt className="text-[14px] text-mute">WhatsApp</dt><dd className="mt-1"><a href={wa} target="_blank" rel="noreferrer" className={tautan}>+{waCs}</a></dd></div>}
+                <div><dt className="text-[14px] text-mute">Email</dt><dd className="mt-1"><a href={`mailto:${EMAIL}`} className={tautan}>{EMAIL}</a></dd></div>
+                <div><dt className="text-[14px] text-mute">Instagram</dt><dd className="mt-1"><a href="https://www.instagram.com/kimaya_experience/" target="_blank" rel="noreferrer" className={tautan}>@kimaya_experience</a></dd></div>
             </dl>
 
             {cabangs.length > 0 && (
@@ -115,8 +115,8 @@ function Kontak({ cabangs, waCs }: { cabangs: Cabang[]; waCs: string | null }) {
                         {cabangs.map((c) => (
                             <li key={c.name}>
                                 <p className="font-semibold">{c.name}</p>
-                                {c.address && <p className="mt-1 text-[14px] leading-relaxed text-[#5F5F5F]">{c.address}</p>}
-                                {(c.phone || c.opening_hours) && <p className="mt-1 text-[14px] text-[#8C8C8C]">{[c.phone, c.opening_hours].filter(Boolean).join(' · ')}</p>}
+                                {c.address && <p className="mt-1 text-[14px] leading-relaxed text-ink2">{c.address}</p>}
+                                {(c.phone || c.opening_hours) && <p className="mt-1 text-[14px] text-mute">{[c.phone, c.opening_hours].filter(Boolean).join(' · ')}</p>}
                             </li>
                         ))}
                     </ul>
@@ -136,15 +136,15 @@ export default function Halaman({ halaman: kunci, cabangs, waCs, jamBayar }: { h
                 <h1 className="font-display text-[36px] font-medium sm:text-[48px]">{h.judul}</h1>
                 {kunci === 'kontak' ? <Kontak cabangs={cabangs} waCs={waCs} /> : (
                     <>
-                        <p className="mt-3 text-[14px] text-[#8C8C8C]">Terakhir diperbarui {DIPERBARUI}</p>
+                        <p className="mt-3 text-[14px] text-mute">Terakhir diperbarui {DIPERBARUI}</p>
                         {h.bagian.map(([judul, isi], i) => (
                             <section key={i} className="mt-10">
                                 {judul ? (
                                     <>
                                         <h2 className="font-display text-[24px]">{judul}</h2>
-                                        <ul className="mt-4 list-disc space-y-2 ps-5 leading-relaxed text-[#5F5F5F] marker:text-[#ABABAB]">{isi.map((t) => <li key={t}>{t}</li>)}</ul>
+                                        <ul className="mt-4 list-disc space-y-2 ps-5 leading-relaxed text-ink2 marker:text-mute">{isi.map((t) => <li key={t}>{t}</li>)}</ul>
                                     </>
-                                ) : isi.map((t) => <p key={t} className="mt-4 leading-relaxed text-[#5F5F5F]">{t}</p>)}
+                                ) : isi.map((t) => <p key={t} className="mt-4 leading-relaxed text-ink2">{t}</p>)}
                             </section>
                         ))}
                     </>

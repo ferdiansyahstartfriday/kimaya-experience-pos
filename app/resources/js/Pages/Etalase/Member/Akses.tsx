@@ -22,12 +22,12 @@ export default function Akses({ mode, google, tamu, waCs }: Props) {
         <EtalaseLayout>
             <Head title={JUDUL[mode]} />
             <div className="mx-auto max-w-[440px]">
-                <h1 className="font-display text-center text-[28px] font-medium">{JUDUL[mode]}</h1>
-                <p className="mt-1 text-center text-[14px] text-[#6B6B6B]">
+                <h1 className="text-center text-[26px] font-semibold">{JUDUL[mode]}</h1>
+                <p className="mt-1 text-center text-[14px] text-ink2">
                     {mode === 'lengkapi' ? <>Masuk sebagai <b>{tamu?.email}</b>. Isi nomor HP dan tanggal lahir agar akun ini terhubung dengan data Anda di Kimaya.</> : 'Lihat poin, voucher, dan riwayat pesanan Anda.'}
                 </p>
 
-                <form onSubmit={kirim} className="mt-5 space-y-4 rounded-3xl border border-[#E9E9E9] bg-white p-5">
+                <form onSubmit={kirim} className="mt-5 space-y-4 rounded-3xl bg-white p-5">
                     {mode === 'masuk' && (
                         <>
                             <Field label="Email atau nomor HP" error={err.login}><input className={inputCls} value={f.data.login} onChange={(e) => f.setData('login', e.target.value)} autoComplete="username" /></Field>
@@ -52,19 +52,19 @@ export default function Akses({ mode, google, tamu, waCs }: Props) {
 
                     {mode !== 'lengkapi' && google && (
                         <>
-                            <div className="text-center text-[12px] text-[#8C8C8C]">atau</div>
-                            <a href={`${base}/member/google`} className="grid h-12 place-items-center rounded-full border border-[#DADADA] text-[15px] font-semibold">Lanjutkan dengan Google</a>
+                            <div className="text-center text-[12px] text-mute">atau</div>
+                            <a href={`${base}/member/google`} className="grid h-12 place-items-center rounded-full border border-garis text-[15px] font-semibold">Lanjutkan dengan Google</a>
                         </>
                     )}
                 </form>
 
                 {mode !== 'lengkapi' && (
-                    <p className="mt-4 text-center text-[14px] text-[#6B6B6B]">
+                    <p className="mt-4 text-center text-[14px] text-ink2">
                         {mode === 'masuk' ? <>Belum punya akun? <Link href={`${base}/member/daftar`} className="font-semibold text-pri">Daftar</Link></> : <>Sudah punya akun? <Link href={`${base}/member/masuk`} className="font-semibold text-pri">Masuk</Link></>}
                     </p>
                 )}
                 {waCs && (err.phone || err.birth_date) && (
-                    <a href={`https://wa.me/${waCs}?text=${encodeURIComponent('Halo Kimaya, saya butuh bantuan untuk menghubungkan akun member saya.')}`} target="_blank" rel="noreferrer" className="mt-2 block text-center text-[13px] text-[#6B6B6B] underline">Butuh bantuan? Hubungi CS lewat WhatsApp</a>
+                    <a href={`https://wa.me/${waCs}?text=${encodeURIComponent('Halo Kimaya, saya butuh bantuan untuk menghubungkan akun member saya.')}`} target="_blank" rel="noreferrer" className="mt-2 block text-center text-[13px] text-ink2 underline">Butuh bantuan? Hubungi CS lewat WhatsApp</a>
                 )}
             </div>
         </EtalaseLayout>
