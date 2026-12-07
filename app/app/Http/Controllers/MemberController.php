@@ -22,6 +22,10 @@ use Laravel\Socialite\Facades\Socialite;
 // Tanpa OTP: akun baru atau Google dihubungkan ke customer lama hanya bila nomor HP DAN tanggal lahir cocok dengan data POS.
 class MemberController extends Controller
 {
+    private const PER_HALAMAN = 10;
+
+    private const SEGERA_HARI = 14;   // voucher aktif yang berakhir dalam sekian hari diberi tanda "segera berakhir"
+
     private function halaman(string $mode)
     {
         return Inertia::render('Etalase/Member/Akses', [
@@ -130,33 +134,142 @@ class MemberController extends Controller
 
     // ---- Beranda member
 
+    // Data dasar semua halaman member: identitas, jumlah voucher aktif (lencana di menu), dan nomor CS
+    private function dasar(object $c): array
+    {
+        return [
+            'c' => ['name' => $c->name, 'phone' => $c->phone, 'memberId' => $c->member_id, 'since' => $c->member_since],
+            'voucherAktif' => (int) DB::selectOne("SELECT COUNT(*) AS n FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status = 'active' AND expires_on >= ?", [$c->id, $c->phone, Member::hariIni()->toDateString()])->n,
+            'waCs' => Phone::normalize(Toko::atur()['wa_cs']),
+        ];
+    }
+
+    private function ringkasPoin(object $c): array
+    {
+        $poin = Setting::get('poin');
+        $saldo = $c->member_id ? Poin::saldo($c->id) : 0;
+        $step = max(1, (int) $poin['redeem_step']);
+
+        return [
+            'aktif' => (bool) $c->member_id && $poin['enabled'], 'saldo' => $saldo, 'step' => $step, 'nilai' => (int) $poin['redeem_value'],
+            'bisaDitukar' => intdiv($saldo, $step) * (int) $poin['redeem_value'], 'kurang' => $step - $saldo % $step,
+            'perAmount' => (int) $poin['per_amount'], 'minTransaksi' => (int) $poin['min_transaction'],
+        ];
+    }
+
+    // Kode voucher milik customer: dibeli kasir/online (recipient_phone = nomor pembeli) atau diberi gratis; kedaluwarsa dihitung dari tanggal.
+    // Cabang dan jenis dibaca dari salinan syarat (terms) di kode; durasi dari nama ("... 60 menit"). cabang null = semua cabang.
+    private function daftarVoucher(object $c, int $batas): array
+    {
+        $hari = Member::hariIni()->toDateString();
+        $segera = Member::hariIni()->addDays(self::SEGERA_HARI)->toDateString();
+        $rows = DB::select("SELECT code, name, expires_on, status, terms FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status <> 'cancelled'
+            ORDER BY (status = 'active' AND expires_on >= ?) DESC, expires_on DESC LIMIT ".$batas, [$c->id, $c->phone, $hari]);
+        $terms = array_map(fn ($v) => json_decode($v->terms, true) ?: [], $rows);
+        $ids = array_values(array_unique(array_merge(...array_map(fn ($t) => $t['branch_ids'] ?? [], $terms) ?: [[]])));
+        $cabang = $ids ? DB::table('branches')->whereIn('id', $ids)->pluck('name', 'id')->all() : [];
+
+        return array_map(function ($v, $t) use ($hari, $segera, $cabang) {
+            $state = $v->status === 'used' ? 'dipakai' : ($v->expires_on < $hari ? 'kedaluwarsa' : 'aktif');
+
+            return [
+                'code' => $v->code, 'name' => $v->name, 'expires_on' => $v->expires_on, 'status' => $v->status, 'state' => $state,
+                'segera' => $state === 'aktif' && $v->expires_on <= $segera,
+                'cabang' => ! empty($t['branch_ids']) ? array_values(array_map(fn ($i) => $cabang[$i] ?? '', $t['branch_ids'])) : null,
+                'jenis' => $t['type'] ?? null, 'nilai' => $t['value'] ?? null,
+                'durasi' => preg_match('/(\d+)\s*menit/i', $v->name, $m) ? (int) $m[1] : null,
+            ];
+        }, $rows, $terms);
+    }
+
+    // Halaman beranda lama masih memakai semua props ini; dipangkas saat halaman baru dipasang
     public function beranda(Request $request)
     {
         $c = $request->attributes->get('customer');
-        $poin = Setting::get('poin');
         $member = (bool) $c->member_id;
-        $hari = Member::hariIni()->toDateString();
-
-        $saldo = $member ? Poin::saldo($c->id) : 0;
-        $step = max(1, (int) $poin['redeem_step']);
 
         return Inertia::render('Etalase/Member/Beranda', [
-            'c' => ['name' => $c->name, 'phone' => $c->phone, 'memberId' => $c->member_id, 'since' => $c->member_since],
-            'poin' => [
-                'aktif' => $member && $poin['enabled'], 'saldo' => $saldo, 'step' => $step, 'nilai' => (int) $poin['redeem_value'],
-                'bisaDitukar' => intdiv($saldo, $step) * (int) $poin['redeem_value'], 'kurang' => $step - $saldo % $step,
-                'perAmount' => (int) $poin['per_amount'], 'minTransaksi' => (int) $poin['min_transaction'],
-            ],
+            ...$this->dasar($c),
+            'poin' => $this->ringkasPoin($c),
             'riwayatPoin' => $member ? DB::select('SELECT type, points, note, created_at FROM point_ledger WHERE customer_id = ? ORDER BY id DESC LIMIT 50', [$c->id]) : [],
-            // kode voucher milik customer: dibeli kasir/online (recipient_phone = nomor pembeli) atau diberi gratis; kedaluwarsa dihitung dari tanggal
-            'voucher' => array_map(fn ($v) => [...(array) $v, 'state' => $v->status === 'used' ? 'dipakai' : ($v->expires_on < $hari ? 'kedaluwarsa' : 'aktif')],
-                DB::select("SELECT code, name, expires_on, status FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status <> 'cancelled'
-                    ORDER BY (status = 'active' AND expires_on >= ?) DESC, expires_on DESC LIMIT 50", [$c->id, $c->phone, $hari])),
+            'voucher' => $this->daftarVoucher($c, 50),
             'ultah' => $member ? $this->ultah($c) : null,
             // pesanan online: lewat customer (setelah Magic Card aktif) atau nomor HP pembeli; tombol faktur memakai token pesanan
             'pesanan' => DB::select('SELECT order_no, status, payable_total, token, created_at FROM shop_orders WHERE customer_id = ? OR buyer_phone = ? ORDER BY id DESC LIMIT 20', [$c->id, $c->phone]),
-            'waCs' => Phone::normalize(Toko::atur()['wa_cs']),
         ]);
+    }
+
+    // Riwayat poin: dipaginasi di server (10 per halaman). Filter: dapat = poin bertambah, tukar = penukaran. Nomor faktur dari penjualan terkait.
+    public function poin(Request $request)
+    {
+        $c = $request->attributes->get('customer');
+        $f = in_array($request->query('f'), ['dapat', 'tukar'], true) ? $request->query('f') : 'semua';
+        $syarat = ['semua' => '', 'dapat' => ' AND l.points > 0', 'tukar' => " AND l.type = 'redeem'"][$f];
+        [$hal, $baris] = $c->member_id
+            ? $this->paginasi($request, DB::selectOne('SELECT COUNT(*) AS n FROM point_ledger l WHERE l.customer_id = ?'.$syarat, [$c->id])->n)
+            : [['page' => 1, 'perPage' => self::PER_HALAMAN, 'total' => 0, 'lastPage' => 1], null];
+
+        return Inertia::render('Etalase/Member/Poin', [
+            ...$this->dasar($c),
+            'poin' => $this->ringkasPoin($c),
+            'filter' => $f,
+            'riwayat' => $baris === null ? [] : DB::select('SELECT l.type, l.points, l.note, l.created_at, s.invoice_no FROM point_ledger l LEFT JOIN sales s ON s.id = l.sale_id
+                WHERE l.customer_id = ?'.$syarat.' ORDER BY l.id DESC '.$baris, [$c->id]),
+            'halaman' => $hal,
+        ]);
+    }
+
+    public function voucher(Request $request)
+    {
+        $c = $request->attributes->get('customer');
+        $v = $this->daftarVoucher($c, 200);
+
+        return Inertia::render('Etalase/Member/Voucher', [
+            ...$this->dasar($c),
+            'voucher' => $v,
+            'jumlah' => ['aktif' => count(array_filter($v, fn ($x) => $x['state'] === 'aktif')), 'dipakai' => count(array_filter($v, fn ($x) => $x['state'] === 'dipakai')), 'kedaluwarsa' => count(array_filter($v, fn ($x) => $x['state'] === 'kedaluwarsa'))],
+        ]);
+    }
+
+    // Pesanan online, dipaginasi di server. items = isi tiap pesanan (satu query untuk satu halaman); faktur = PDF sudah bisa diunduh lewat token
+    public function pesanan(Request $request)
+    {
+        $c = $request->attributes->get('customer');
+        [$hal, $baris] = $this->paginasi($request, DB::selectOne('SELECT COUNT(*) AS n FROM shop_orders WHERE customer_id = ? OR buyer_phone = ?', [$c->id, $c->phone])->n);
+        $rows = DB::select('SELECT id, order_no, status, payable_total, token, sale_id, created_at FROM shop_orders WHERE customer_id = ? OR buyer_phone = ? ORDER BY id DESC '.$baris, [$c->id, $c->phone]);
+        $isi = $rows ? collect(DB::select('SELECT order_id, item_name, qty FROM shop_order_items WHERE order_id IN ('.implode(',', array_fill(0, count($rows), '?')).') ORDER BY id', array_column($rows, 'id')))->groupBy('order_id') : collect();
+
+        return Inertia::render('Etalase/Member/Pesanan', [
+            ...$this->dasar($c),
+            'pesanan' => array_map(fn ($o) => [
+                'order_no' => $o->order_no, 'status' => $o->status, 'payable_total' => (int) $o->payable_total, 'token' => $o->token, 'created_at' => $o->created_at,
+                'faktur' => $o->status === 'completed' && $o->sale_id !== null,
+                'items' => ($isi[$o->id] ?? collect())->map(fn ($i) => ['name' => $i->item_name, 'qty' => (int) $i->qty])->values()->all(),
+            ], $rows),
+            'halaman' => $hal,
+        ]);
+    }
+
+    // Data diri hanya-baca: nomor HP dan tanggal lahir adalah kunci penautan akun, jadi perubahannya lewat CS
+    public function profil(Request $request)
+    {
+        $c = $request->attributes->get('customer');
+        $a = DB::selectOne('SELECT email, password IS NOT NULL AS sandi, google_id IS NOT NULL AS google FROM member_accounts WHERE customer_id = ?', [$c->id]);
+
+        return Inertia::render('Etalase/Member/Profil', [
+            ...$this->dasar($c),
+            'profil' => ['email' => $a->email, 'phone' => $c->phone, 'birthDate' => $c->birth_date, 'sandi' => (bool) $a->sandi, 'google' => (bool) $a->google],
+        ]);
+    }
+
+    // [info halaman, potongan "LIMIT n OFFSET m" untuk query]; nomor halaman di luar jangkauan dirapikan ke halaman terdekat
+    private function paginasi(Request $request, int|string $total): array
+    {
+        $total = (int) $total;
+        $akhir = max(1, (int) ceil($total / self::PER_HALAMAN));
+        $page = min($akhir, max(1, (int) $request->query('page', 1)));
+
+        return [['page' => $page, 'perPage' => self::PER_HALAMAN, 'total' => $total, 'lastPage' => $akhir], 'LIMIT '.self::PER_HALAMAN.' OFFSET '.(($page - 1) * self::PER_HALAMAN)];
     }
 
     // Status benefit ulang tahun: sedang berlaku / sudah diklaim / belum waktunya, plus treatment gratisnya per cabang

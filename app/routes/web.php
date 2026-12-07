@@ -58,6 +58,12 @@ $etalase = function () {
         Route::post('lengkapi', [MemberController::class, 'lengkapi'])->middleware('throttle:10,1');
         Route::post('keluar', [MemberController::class, 'keluar']);
         Route::get('/', [MemberController::class, 'beranda'])->middleware('member');
+        Route::middleware('member')->group(function () {
+            Route::get('poin', [MemberController::class, 'poin']);
+            Route::get('voucher', [MemberController::class, 'voucher']);
+            Route::get('pesanan', [MemberController::class, 'pesanan']);
+            Route::get('profil', [MemberController::class, 'profil']);
+        });
     });
 };
 if ($host = App\Support\Etalase::host()) {
