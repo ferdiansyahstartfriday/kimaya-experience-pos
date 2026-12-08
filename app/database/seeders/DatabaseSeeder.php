@@ -152,13 +152,13 @@ class DatabaseSeeder extends Seeder
             DB::table('stock_movements')->insert(['product_id' => $scrub, 'branch_id' => $id('SBY'), 'type' => $type, 'qty' => $qty, 'balance' => $sisa, 'user_id' => $email ? $by($email) : null, 'created_at' => $at]);
         }
 
-        // bahan contoh: Balinese 1 bahan (otomatis terpotong), Body Scrub 2 aroma (CS memilih satu di kasir)
+        // bahan contoh: Balinese 1 bahan (otomatis terpotong), Body Scrub 2 aroma pilihan (dipilih CS di Agenda saat Mulai dikerjakan)
         $sku = fn (string $s) => DB::table('products')->where('sku', $s)->value('id');
         $layanan = fn (string $n) => DB::table('services')->where('name', $n)->value('id');
         $varian = fn (string $n) => DB::table('service_variants')->where('name', $n)->value('id');   // dipakai benefit member di bawah
         DB::table('service_materials')->delete();
         foreach ([['Balinese Massage', 'KE-MO-FRA1L', 30], ['Body Scrub', 'KE-BH-AVO', 50], ['Body Scrub', 'KE-BH-GAYO', 50]] as [$s, $p, $q]) {
-            DB::table('service_materials')->insert(['service_id' => $layanan($s), 'product_id' => $sku($p), 'qty' => $q]);
+            DB::table('service_materials')->insert(['service_id' => $layanan($s), 'product_id' => $sku($p), 'qty' => $q, 'is_choice' => $s === 'Body Scrub']);
         }
         // Magic Card: treatment harga member + benefit ulang tahun (Traditional 60), aturan poin bawaan PRD
         DB::table('member_benefit_services')->delete();
@@ -276,7 +276,7 @@ class DatabaseSeeder extends Seeder
                 $vid = $varian($v);
                 $akhir = $t->copy()->addMinutes(DB::table('service_variants')->where('id', $vid)->value('duration_min'));
                 // layanan yang punya pilihan produk: ambil pilihan pertama
-                $bahan = DB::table('service_materials as m')->join('service_variants as sv', 'sv.service_id', '=', 'm.service_id')->where('sv.id', $vid)->orderBy('m.product_id')->pluck('m.product_id');   // 2+ bahan = agenda membawa pilihan pertama
+                $bahan = DB::table('service_materials as m')->join('service_variants as sv', 'sv.service_id', '=', 'm.service_id')->where('sv.id', $vid)->where('m.is_choice', 1)->orderBy('m.product_id')->pluck('m.product_id');   // 2+ bahan pilihan = agenda membawa pilihan pertama
                 DB::table('appointment_items')->insert([
                     'appointment_id' => $id, 'variant_id' => $vid, 'therapist_id' => DB::table('therapists')->where('name', $terapis)->value('id'),
                     'options' => $bahan->count() > 1 ? json_encode([['product_id' => $bahan[0]]]) : null, 'start_at' => $t->toDateTimeString(), 'end_at' => $akhir->toDateTimeString(),
