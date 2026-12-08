@@ -26,12 +26,13 @@ const sumberLabel = (s: string) => (s === 'kasir' ? 'Kasir' : SUMBER.find(([k]) 
 
 export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | null; onClose: () => void }) {
     const { can, auth } = usePage<SharedProps>().props;
-    const [modal, setModal] = useState<'batal' | 'layanan' | null>(null);
+    const [modal, setModal] = useState<'batal' | 'layanan' | 'mulai' | null>(null);
     const [ubah, setUbah] = useState<Detail['items'][number] | null>(null);
     const [ubahJam, setUbahJam] = useState<Detail['items'][number] | null>(null);
     const buka = s.status === 'booked' || s.status === 'arrived' || s.status === 'in_progress';
     const tutup = s.status === 'cancelled' || s.status === 'no_show';
     const maju = s.status === 'booked' ? 'Tandai hadir' : s.status === 'arrived' ? 'Mulai dikerjakan' : s.status === 'in_progress' && s.dibayar ? 'Tandai selesai' : null;
+    const kurang = s.items.filter((i) => i.pilihan.length > 0 && !i.bahan);   // layanan yang bahannya belum dipilih: wajib diisi sebelum Mulai dikerjakan
     const langkah = tutup ? s.logs.map((l) => l.status) : (['booked', 'arrived', 'in_progress', 'done'] as const);
     const catatWa = () => router.post(`/agenda/${s.id}/wa`, { jenis: s.waJenis }, { preserveScroll: true, preserveState: true });
 
@@ -93,13 +94,14 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                         </div>
                     )}
                     <div className="grid grid-cols-2 gap-3">
-                        {maju && <button onClick={() => router.post(`/agenda/${s.id}/maju`, {}, { preserveScroll: true })} className="h-12 rounded-full border border-pri text-[14px] font-semibold text-pri">{maju}</button>}
+                        {maju && <button onClick={() => (s.status === 'arrived' && kurang.length > 0 ? setModal('mulai') : router.post(`/agenda/${s.id}/maju`, {}, { preserveScroll: true }))} className="h-12 rounded-full border border-pri text-[14px] font-semibold text-pri">{maju}</button>}
                         {s.bayar && auth.user?.role === 'cs' && <a href={`/kasir?agenda=${s.id}`} className="grid h-12 place-items-center rounded-full bg-pri text-[14px] font-semibold text-white">Bayar</a>}
                     </div>
                 </div>
             )}
 
             {modal === 'batal' && <BatalModal s={s} onClose={() => setModal(null)} />}
+            {modal === 'mulai' && <MulaiModal s={s} items={kurang} onClose={() => setModal(null)} />}
             {ubah && form && <UbahLayanan s={s} item={ubah} form={form} onClose={() => setUbah(null)} />}
             {ubahJam && <UbahJam s={s} item={ubahJam} onClose={() => setUbahJam(null)} />}
             {modal === 'layanan' && form && <TambahLayanan s={s} form={form} onClose={() => setModal(null)} />}
@@ -123,6 +125,30 @@ function UbahJam({ s, item, onClose }: { s: Detail; item: Detail['items'][number
             <div className="mt-5 grid grid-cols-2 gap-3">
                 <Btn tone="line" onClick={onClose}>Batal</Btn>
                 <Btn onClick={() => router.post(`/agenda/${s.id}/jam/${item.id}`, { mulai, selesai }, { preserveScroll: true, onSuccess: onClose })}>Simpan</Btn>
+            </div>
+        </Modal>
+    );
+}
+
+// Mulai dikerjakan: isi bahan untuk tiap layanan yang belum punya, lalu status langsung maju (satu permintaan, server mengecek ulang)
+function MulaiModal({ s, items, onClose }: { s: Detail; items: Detail['items']; onClose: () => void }) {
+    const [bahan, setBahan] = useState<Record<number, string>>({});
+    const lengkap = items.every((i) => bahan[i.id]);
+    return (
+        <Modal title="Pilih bahan treatment" sub={`${s.customer.name} · wajib diisi sebelum mulai dikerjakan`} onClose={onClose}>
+            <div className="space-y-3">
+                {items.map((i) => (
+                    <Field key={i.id} label={`${i.service} ${i.durasi} menit · ${i.terapis}`}>
+                        <select className={inputCls} value={bahan[i.id] ?? ''} onChange={(e) => setBahan({ ...bahan, [i.id]: e.target.value })}>
+                            <option value="">Pilih bahan</option>
+                            {i.pilihan.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                    </Field>
+                ))}
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Batal</Btn>
+                <Btn disabled={!lengkap} onClick={() => router.post(`/agenda/${s.id}/maju`, { bahan }, { preserveScroll: true, onSuccess: onClose })}>Mulai dikerjakan</Btn>
             </div>
         </Modal>
     );
@@ -199,7 +225,7 @@ function TambahLayanan({ s, form, onClose }: { s: Detail; form: FormData; onClos
 
 // ------------------------------------------------------------------ baris layanan (dipakai form baru dan tambah layanan)
 
-type Item = { variant_id: string; therapist_id: string; bahan: string };   // bahan = pilihan bahan (opsional di agenda, wajib di kasir)
+type Item = { variant_id: string; therapist_id: string; bahan: string };   // bahan = pilihan bahan (diisi di Agenda, wajib sebelum Mulai dikerjakan)
 const kosong = (): Item => ({ variant_id: '', therapist_id: '', bahan: '' });
 const payloadItem = (i: Item) => ({
     variant_id: Number(i.variant_id), therapist_id: Number(i.therapist_id),

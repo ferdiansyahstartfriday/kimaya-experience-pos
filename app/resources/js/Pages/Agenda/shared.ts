@@ -8,7 +8,7 @@ export type Status = 'booked' | 'arrived' | 'in_progress' | 'done' | 'cancelled'
 export type Detail = {
     id: number; number: string; status: Status; source: string; notes: string | null; total: number; bayar: boolean; dibayar: boolean; alasan: string | null;
     customer: { id: number; name: string; phone: string | null; member: boolean; notes: string | null; kunjungan: number };
-    items: { id: number; variant_id: number; bahan: number | null; service: string; durasi: number; terapis: string; price: number; jam: string; mulai: string; selesai: string; bentrok: string[]; opsi: string[] }[];
+    items: { id: number; variant_id: number; bahan: number | null; pilihan: { id: number; name: string }[]; service: string; durasi: number; terapis: string; price: number; jam: string; mulai: string; selesai: string; bentrok: string[]; opsi: string[] }[];
     logs: { status: Status; jam: string; oleh: string | null }[];
     wa: string | null; waJenis: 'konfirmasi' | 'pengingat';
 };

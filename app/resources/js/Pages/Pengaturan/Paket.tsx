@@ -106,7 +106,7 @@ function PaketForm({ paket, varian, cabang, onClose }: { paket: Paket | null; va
                                     </div>
                                     {vv && vv.bahan.length > 0 && (
                                         <select className={`${inputCls} mt-2`} value={it.product_id} onChange={(e) => ubah(n, { product_id: e.target.value })}>
-                                            <option value="">Bahan dipilih CS di kasir</option>
+                                            <option value="">Bahan dipilih CS di Agenda</option>
                                             {vv.bahan.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                                         </select>
                                     )}

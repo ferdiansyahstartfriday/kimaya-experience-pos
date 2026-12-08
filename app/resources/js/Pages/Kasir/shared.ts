@@ -1,6 +1,6 @@
 import { num } from '@/lib/format';
 
-export type Varian = { id: number; durasi: number; price: number; pilihan: { id: number; name: string; stok: number; unit: string }[] };   // pilihan = bahan yang wajib dipilih CS untuk durasi ini
+export type Varian = { id: number; durasi: number; price: number; pilihan: { id: number; name: string; stok: number; unit: string }[] };   // pilihan = bahan pilihan layanan ini (dipilih di Agenda, bukan di kasir)
 export type Layanan = { id: number; name: string; kategori: string; variants: Varian[] };
 export type Produk = { id: number; name: string; sku: string; price: number; unit: string; stok: number };
 export type Metode = { id: number; name: string; type: 'cash' | 'qris' | 'edc' | 'transfer' | 'point' };

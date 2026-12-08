@@ -18,7 +18,7 @@ class Penjualan
 {
     // $items[]: type (service|product|membership), variant_id / product_id, qty, therapist_id, options[], discount{kind,type_id,mode,value,reason}
     // $trx: diskon transaksi {kind: preset|manual, ...} atau null. $bayar[]: method_id, amount, tendered, reference, points
-    // $bahanNanti = booking berjadwal di depan: bahan pilihan boleh kosong, dipilih nanti di Agenda (stok dipotong saat itu)
+    // $bahanNanti = transaksi baru dari kasir: bahan pilihan boleh kosong, dipilih nanti di Agenda (stok dipotong saat itu)
     public static function hitung(int $cabang, ?int $customerId, array $items, ?array $trx = null, array $bayar = [], bool $bahanNanti = false): array
     {
         $b = DB::selectOne('SELECT * FROM branches WHERE id = ?', [$cabang]);
@@ -235,26 +235,27 @@ class Penjualan
         $rows = Agenda::selesai(Agenda::susun($cabang, $mulai->toDateTimeString(), $items), $in['selesai'] ?? null);
         Agenda::tolakSibuk($rows);
 
-        $selesai = $mulai->lte(now());
+        // jam sekarang/lewat: Selesai, kecuali ada layanan yang bahannya belum dipilih -> Hadir, menunggu Mulai dikerjakan di Agenda (isi bahan di situ)
+        $lewat = $mulai->lte(now());
+        $perluBahan = (bool) array_filter($rows, fn ($r) => ! $r['options'] && Agenda::perluBahan((int) $r['variant_id']));
+        $langkah = ! $lewat ? ['booked'] : ($perluBahan ? ['booked', 'arrived'] : ['booked', 'arrived', 'in_progress', 'done']);
         $kode = DB::selectOne('SELECT code FROM branches WHERE id = ?', [$cabang])->code;
         DB::insert('INSERT INTO appointments (number, branch_id, customer_id, start_at, status, source, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, \'kasir\', ?, NOW(), NOW())', [
-            Nomor::buat('AG-'.$kode.'-'.now(Jadwal::TZ)->format('ymd')), $cabang, $customer, $rows[0]['start'], $selesai ? 'done' : 'booked', $user->id,
+            Nomor::buat('AG-'.$kode.'-'.now(Jadwal::TZ)->format('ymd')), $cabang, $customer, $rows[0]['start'], end($langkah), $user->id,
         ]);
         $id = (int) DB::getPdo()->lastInsertId();
         Agenda::simpanItems($id, $rows);
-        foreach ($selesai ? ['booked', 'arrived', 'in_progress', 'done'] : ['booked'] as $st) {
+        foreach ($langkah as $st) {
             Agenda::catat($id, $st, $user->id);
         }
         DB::update('UPDATE sales SET appointment_id = ? WHERE id = ?', [$id, $sale]);
     }
 
-    // Bahan boleh dipilih nanti hanya untuk transaksi baru yang jadwal layanannya di depan (jadi agenda Dipesan yang masih bisa diubah).
-    // Membayar agenda yang sudah ada menutupnya jadi Selesai, jadi bahan tetap wajib di sana.
+    // Kasir tidak menanyakan bahan: transaksi baru selalu boleh tanpa bahan, bahan diisi di Agenda saat Mulai dikerjakan.
+    // Membayar agenda yang sudah ada menutupnya jadi Selesai, jadi bahan tetap wajib di sana (sudah diisi saat Mulai dikerjakan).
     public static function bahanNanti(array $in): bool
     {
-        $j = $in['jadwal'] ?? null;
-
-        return ! ($in['appointment_id'] ?? null) && $j && Carbon::createFromFormat('Y-m-d\TH:i', $j, Jadwal::TZ)->isFuture();
+        return ! ($in['appointment_id'] ?? null);
     }
 
     // ---------------------------------------------------------------- void
@@ -427,7 +428,7 @@ class Penjualan
         return $l;
     }
 
-    // Layanan dengan 2+ bahan pilihan: CS wajib memilih satu (harus salah satunya). Bahan tetap tidak dipilih. Hasil disnapshot dengan nama.
+    // Layanan dengan 2+ bahan pilihan: pilihan kosong hanya boleh bila $bahanNanti; bila diisi harus salah satunya. Bahan tetap tidak dipilih. Hasil disnapshot dengan nama.
     private static function opsi(int $i, array $l, int $cabang, array $pilihan, array &$masalah, bool $bahanNanti = false): ?array
     {
         $ada = DB::select('SELECT p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ? AND m.is_choice = 1 ORDER BY p.name', [$l['service_id']]);
@@ -437,7 +438,7 @@ class Penjualan
         $pid = (int) ($pilihan[0]['product_id'] ?? 0);
         if (! $pid) {
             if (! $bahanNanti) {
-                $masalah[] = "Pilih bahan untuk {$l['name']}, atau isi jadwal layanan bila bahan dipilih saat tamu datang.";
+                $masalah[] = "Bahan {$l['name']} belum dipilih. Buka Agenda, tekan Mulai dikerjakan, dan pilih bahannya dulu.";
             }
 
             return null;

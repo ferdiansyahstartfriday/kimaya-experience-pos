@@ -88,7 +88,7 @@ export default function Kasir(props: Props) {
         setLines((ls) => [...ls, ...p.items.flatMap((i) => barisPaket(p, i, grup))]);
         info(`${p.name} ditambahkan ke keranjang.`);
     };
-    const klikLayanan = (s: Layanan) => (s.variants.length === 1 && !s.variants[0].pilihan.length ? tambahLayanan(s, s.variants[0], []) : setPilih(s));
+    const klikLayanan = (s: Layanan) => (s.variants.length === 1 ? tambahLayanan(s, s.variants[0], []) : setPilih(s));
     const tambahProduk = (id: number) => {
         const p = produk.find((x) => x.id === id)!;
         setLines((ls) => (ls.some((l) => l.product_id === id) ? ls.map((l) => (l.product_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'product', product_id: id, name: p.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' } }]));
@@ -228,7 +228,6 @@ export default function Kasir(props: Props) {
                                 <div className="text-[17px] font-semibold">{s.name}</div>
                                 <span className="mt-1 inline-block rounded-full bg-[#F1F1F1] px-3 py-0.5 text-[12px] font-medium text-[#5F5F5F]">{s.kategori}</span>
                                 <div className="mt-4 text-[13px] text-[#5F5F5F]">{s.variants.length > 1 ? `${s.variants.length} varian · mulai ${rp(Math.min(...s.variants.map((v) => v.price)))}` : `${s.variants[0].durasi} menit · ${rp(s.variants[0].price)}`}</div>
-                                {s.variants.some((v) => v.pilihan.length > 0) && <div className="text-[13px] text-pri">Pilih bahan saat memesan</div>}
                             </button>
                         ))}
                         {tab === 'paket' && paket.map((p) => {

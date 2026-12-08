@@ -196,11 +196,12 @@ class KasirTest extends TestCase
             ['service_id' => $this->service, 'product_id' => $lain, 'qty' => 7, 'is_choice' => 1],
         ]);
 
+        // kasir tidak menanyakan bahan: kosong boleh, bahan dipilih di Agenda saat Mulai dikerjakan
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()]]);
-        $this->assertStringContainsString('Pilih bahan', implode(' ', $r['problems']));
+        $this->assertStringNotContainsString('belum dipilih', implode(' ', $r['problems']));
 
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan(['options' => [['product_id' => $lain]]])]]);
-        $this->assertStringNotContainsString('Pilih bahan', implode(' ', $r['problems']));
+        $this->assertStringNotContainsString('belum dipilih', implode(' ', $r['problems']));
 
         // bahan di luar layanan ini ditolak
         $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan(['options' => [['product_id' => $asing]]])]])->assertStatus(422);
@@ -221,10 +222,10 @@ class KasirTest extends TestCase
         ]);
         $stok = fn (int $p) => (int) DB::table('product_stocks')->where(['product_id' => $p, 'branch_id' => $this->a])->value('qty');
 
-        // jadwal sekarang / sudah lewat: bahan tetap wajib; jadwal di depan: boleh kosong
-        $this->assertStringContainsString('Pilih bahan', implode(' ', $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()]])['problems']));
-        $this->assertStringContainsString('Pilih bahan', implode(' ', $this->hitung(['customer_id' => $this->cust, 'jadwal' => '2026-11-26T09:00', 'items' => [$this->layanan()]])['problems']));
-        $this->assertStringNotContainsString('Pilih bahan', implode(' ', $this->hitung(['customer_id' => $this->cust, 'jadwal' => '2026-11-27T14:30', 'items' => [$this->layanan()]])['problems']));
+        // jadwal sekarang, lewat, atau di depan: kasir tidak mewajibkan bahan
+        foreach ([[], ['jadwal' => '2026-11-26T09:00'], ['jadwal' => '2026-11-27T14:30']] as $jadwal) {
+            $this->assertStringNotContainsString('belum dipilih', implode(' ', $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()]] + $jadwal)['problems']));
+        }
 
         $this->bayarLayananTunai(['jadwal' => '2026-11-27T14:30'])->assertSessionDoesntHaveErrors();
         $a = DB::table('appointments')->first();
@@ -250,6 +251,45 @@ class KasirTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'admin']));
         $this->post("/void/$req/putuskan", ['keputusan' => 'setuju', 'catatan' => 'ok'])->assertRedirect();
         $this->assertSame([100, 10, 0], [$stok($this->bahan), $stok($this->produk), $stok($lain)]);
+    }
+
+    public function test_bayar_tanpa_bahan_jadi_hadir_dan_mulai_dikerjakan_wajib_pilih_bahan(): void
+    {
+        $lain = DB::table('products')->insertGetId(['sku' => 'B-2', 'name' => 'Olive Oil', 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
+        $asing = DB::table('products')->insertGetId(['sku' => 'B-3', 'name' => 'Lain', 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('service_materials')->insert([
+            ['service_id' => $this->service, 'product_id' => $this->produk, 'qty' => 3, 'is_choice' => 1],
+            ['service_id' => $this->service, 'product_id' => $lain, 'qty' => 7, 'is_choice' => 1],
+        ]);
+        $stok = fn (int $p) => (int) DB::table('product_stocks')->where(['product_id' => $p, 'branch_id' => $this->a])->value('qty');
+        $status = fn () => DB::table('appointments')->value('status');
+
+        // jam sekarang tanpa bahan: tidak langsung Selesai, menunggu Mulai dikerjakan
+        $this->bayarLayananTunai()->assertSessionDoesntHaveErrors();
+        $a = DB::table('appointments')->first();
+        $item = DB::table('appointment_items')->where('appointment_id', $a->id)->first();
+        $this->assertSame('arrived', $a->status);
+
+        // tanpa bahan atau bahan di luar pilihan: ditolak, status tetap Hadir, stok tidak berubah
+        $this->post("/agenda/{$a->id}/maju")->assertStatus(422);
+        $this->post("/agenda/{$a->id}/maju", ['bahan' => [$item->id => $asing]])->assertSessionHasErrors();
+        $this->assertSame('arrived', $status());
+        $this->assertSame([95, 10, 0], [$stok($this->bahan), $stok($this->produk), $stok($lain)]);
+
+        // bahan dikirim bersama klik Mulai dikerjakan: tersimpan, stok pilihan terpotong ke faktur, status maju
+        $this->post("/agenda/{$a->id}/maju", ['bahan' => [$item->id => $lain]])->assertSessionDoesntHaveErrors();
+        $this->assertSame('in_progress', $status());
+        $this->assertSame([['product_id' => $lain]], json_decode(DB::table('appointment_items')->where('id', $item->id)->value('options'), true));
+        $this->assertSame([95, 10, -7], [$stok($this->bahan), $stok($this->produk), $stok($lain)]);
+
+        $this->post("/agenda/{$a->id}/maju")->assertSessionDoesntHaveErrors();
+        $this->assertSame('done', $status());
+    }
+
+    public function test_layanan_tanpa_pilihan_bahan_tetap_langsung_selesai(): void
+    {
+        $this->bayarLayananTunai()->assertSessionDoesntHaveErrors();
+        $this->assertSame('done', DB::table('appointments')->value('status'));
     }
 
     // ---------- simpan

@@ -26,7 +26,7 @@ const SelectProduk = ({ products, value, onChange }: { products: ProdukOpt[]; va
     </select>
 );
 
-// ---------- Bahan layanan: berlaku di semua cabang. 1 bahan = terpotong otomatis, 2+ bahan = CS memilih satu di kasir.
+// ---------- Bahan layanan: berlaku di semua cabang. 1 bahan = terpotong otomatis, 2+ bahan = CS memilih satu di Agenda saat Mulai dikerjakan.
 export function ResepSection({ serviceId, materials, products, canEdit }: { serviceId: number; materials: Paged<Bahan>; products: ProdukOpt[]; canEdit: boolean }) {
     const [form, setForm] = useState<Bahan | 'baru' | null>(null);
     const [hapus, setHapus] = useState<Bahan | null>(null);
@@ -34,13 +34,13 @@ export function ResepSection({ serviceId, materials, products, canEdit }: { serv
     return (
         <div className="mt-6 border-t border-[#EEE] pt-5">
             <div className="flex items-center justify-between">
-                <div><div className="text-[14px] font-semibold">Bahan</div><div className="text-[11px] text-[#8C8C8C]">Dipotong dari stok cabang saat dibayar. Bahan tetap selalu terpotong; dari bahan pilihan, CS memilih satu di kasir.</div></div>
+                <div><div className="text-[14px] font-semibold">Bahan</div><div className="text-[11px] text-[#8C8C8C]">Dipotong dari stok cabang saat dibayar. Bahan tetap selalu terpotong; dari bahan pilihan, CS memilih satu di Agenda saat Mulai dikerjakan.</div></div>
                 {canEdit && <button onClick={() => setForm('baru')} className={linkCls}>+ Bahan</button>}
             </div>
 
             <div className="mt-3 overflow-x-auto">
                 <table className="w-full border-separate border-spacing-0 text-[13px]">
-                    <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Bahan</Th><Th className="!px-3">Qty</Th><Th className="!px-3">Dipilih di kasir</Th>{canEdit && <Th className="!px-3">Aksi</Th>}</tr></thead>
+                    <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Bahan</Th><Th className="!px-3">Qty</Th><Th className="!px-3">Dipilih di agenda</Th>{canEdit && <Th className="!px-3">Aksi</Th>}</tr></thead>
                     <tbody>
                         {materials.rows.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-[#8C8C8C]">Belum ada bahan untuk layanan ini.</td></tr>}
                         {materials.rows.map((m, i) => (
@@ -80,7 +80,7 @@ function BahanForm({ serviceId, bahan, products, onClose }: { serviceId: number;
                     <input type="number" min="1" className={inputCls} value={data.qty} onChange={(e) => setData('qty', e.target.value)} />
                 </Field>
                 <label className="flex items-center justify-between gap-4 rounded-xl bg-[#F7F7F7] px-4 py-3">
-                    <span><span className="block text-[14px] font-semibold">Dipilih di kasir</span><span className="block text-[12px] text-[#8C8C8C]">Mati = bahan tetap, selalu terpotong. Nyala = salah satu pilihan (mis. jenis oil), CS memilih satu.</span></span>
+                    <span><span className="block text-[14px] font-semibold">Dipilih di agenda</span><span className="block text-[12px] text-[#8C8C8C]">Mati = bahan tetap, selalu terpotong. Nyala = salah satu pilihan (mis. jenis oil), CS memilih satu.</span></span>
                     <Toggle on={data.is_choice} onChange={(v) => setData('is_choice', v)} />
                 </label>
                 <div className="grid grid-cols-2 gap-3 pt-2"><Btn type="button" tone="line" onClick={onClose}>Batal</Btn><Btn disabled={processing}>{bahan ? 'Simpan perubahan' : 'Simpan bahan'}</Btn></div>

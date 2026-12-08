@@ -61,7 +61,13 @@ class Agenda
         return $rows;
     }
 
-    // Pilihan bahan (opsional di agenda, wajib di kasir) hanya untuk layanan dengan 2+ bahan pilihan, dan harus salah satunya
+    // Layanan (lewat durasinya) punya 2+ bahan pilihan = bahan wajib dipilih di Agenda sebelum Mulai dikerjakan
+    public static function perluBahan(int $variantId): bool
+    {
+        return DB::selectOne('SELECT COUNT(*) AS n FROM service_materials m JOIN service_variants v ON v.service_id = m.service_id WHERE v.id = ? AND m.is_choice = 1', [$variantId])->n >= 2;
+    }
+
+    // Pilihan bahan (tidak wajib saat simpan; wajib sebelum Mulai dikerjakan) hanya untuk layanan dengan 2+ bahan pilihan, dan harus salah satunya
     public static function opsi(int $service, array $pilihan, int $i): array
     {
         $pid = (int) ($pilihan[0]['product_id'] ?? 0);

@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 // Bahan layanan: produk + qty per layanan, berlaku di semua cabang (stok dipotong di cabang transaksi).
-// Bahan tetap = selalu terpotong saat dibayar; bahan pilihan (2+) = CS memilih satu di kasir. Data bacanya ada di LayananController::index.
+// Bahan tetap = selalu terpotong saat dibayar; bahan pilihan (2+) = CS memilih satu di Agenda saat Mulai dikerjakan. Data bacanya ada di LayananController::index.
 class ResepController extends Controller
 {
     public function storeBahan(Request $request, int $serviceId)
