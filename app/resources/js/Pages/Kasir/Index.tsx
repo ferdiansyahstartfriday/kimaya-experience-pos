@@ -7,7 +7,6 @@ import { hpTampil, num, rp, tglLokal } from '@/lib/format';
 import { CustomerForm } from '../Customer/Modals';
 import DaftarVoucher from '@/Components/VoucherMilik';
 import { nilaiTeks, TIPE } from '../Voucher/shared';
-import Kas from './Kas';
 import { PilihCabang, PilihLayanan } from './Modals';
 import { digit, pesanPertama, postJson, uang, type Bayar, type Cust, type Disc, type Hasil, type Layanan, type Line, type Metode, type Paket, type Props, type Tip, type Varian } from './shared';
 
@@ -50,7 +49,6 @@ export default function Kasir(props: Props) {
     const [toast, setToast] = useState('');
     const [cari, setCari] = useState('');
     const [custBaru, setCustBaru] = useState(false);
-    const [kas, setKas] = useState(false);
     const [hasilCari, setHasilCari] = useState<{ id: number; name: string; phone: string | null; member_id: string | null }[]>([]);
 
     const eligible = (id?: number) => !!id && member.varian.includes(id);
@@ -212,9 +210,7 @@ export default function Kasir(props: Props) {
         <AppLayout
             title="Kasir"
             subtitle={`${cabang?.name ?? 'Pilih cabang'} · ${hariIni()}`}
-            action={branches.length > 0 && cabang
-                ? <select value={cabang.id} onChange={(e) => router.post('/kasir/cabang', { branch_id: Number(e.target.value) }, { onSuccess: () => window.location.reload() })} className="h-12 rounded-full bg-white px-5 text-[14px] outline-none">{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-                : <button type="button" onClick={() => setKas(true)} className="flex h-12 items-center gap-2 rounded-full bg-white px-5 text-[14px] font-semibold text-[#2B2B2B] hover:text-pri"><Icon name="cash" className="size-5" />Kas masuk/keluar</button>}
+            action={branches.length > 0 && cabang && <select value={cabang.id} onChange={(e) => router.post('/kasir/cabang', { branch_id: Number(e.target.value) }, { onSuccess: () => window.location.reload() })} className="h-12 rounded-full bg-white px-5 text-[14px] outline-none">{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
         >
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
                 {/* ---------- katalog */}
@@ -489,7 +485,6 @@ export default function Kasir(props: Props) {
 
             {pilih && <PilihLayanan layanan={pilih} onClose={() => setPilih(null)} onTambah={(v, o) => { tambahLayanan(pilih, v, o); setPilih(null); }} />}
             {!cabang && <PilihCabang branches={branches} />}
-            {kas && <Kas onClose={() => setKas(false)} />}
             {custBaru && <CustomerForm cust={null} onClose={() => setCustBaru(false)} onSaved={(c) => { setCustBaru(false); ambilCust(c.id).then(pasangCust); }} />}
             {scan && <ScanKode onClose={() => setScan(false)} onKode={(k) => { setScan(false); setVch({ code: k.toUpperCase() }); }} />}
             {toast && <div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#2EAE74] px-6 py-3 text-[14px] text-white shadow-lg">{toast}</div>}

@@ -3,10 +3,8 @@
 use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\AnalitikController;
 use App\Http\Controllers\BerandaController;
-use App\Http\Controllers\KasController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Pengaturan\AkunController;
-use App\Http\Controllers\Pengaturan\KehadiranController;
 use App\Http\Controllers\Pengaturan\AlasanController;
 use App\Http\Controllers\Pengaturan\CabangController;
 use App\Http\Controllers\Pengaturan\DiskonController;
@@ -118,7 +116,6 @@ Route::middleware('auth')->group(function () {
     Route::get('layanan', [LayananController::class, 'index'])->middleware('akses:layanan');
     Route::get('layanan/paket', [PaketController::class, 'index'])->middleware('akses:layanan');
     Route::get('terapis', [TerapisController::class, 'index'])->middleware('akses:terapis');
-    Route::get('terapis/kehadiran', [KehadiranController::class, 'index'])->middleware('akses:terapis');
     Route::get('void', [PersetujuanController::class, 'index'])->middleware('akses:void');
     Route::middleware('akses:sale_putuskan')->group(function () {
         Route::post('void/{id}/putuskan', [PersetujuanController::class, 'putuskan'])->whereNumber('id');
@@ -141,8 +138,6 @@ Route::middleware('auth')->group(function () {
     Route::middleware('akses:staf_ubah')->group(function () {
         Route::post('terapis', [TerapisController::class, 'store']);
         Route::put('terapis/{id}', [TerapisController::class, 'update'])->whereNumber('id');
-        Route::post('terapis/{id}/kehadiran', [KehadiranController::class, 'catat'])->whereNumber('id');
-        Route::put('terapis/{id}/kehadiran', [KehadiranController::class, 'ubah'])->whereNumber('id');
     });
 
     // ---- Customer: lihat = CS + Admin + Owner; tambah/ubah = CS + Admin; hapus, gabung, poin manual = Admin
@@ -191,10 +186,6 @@ Route::middleware('auth')->group(function () {
         Route::post('bayar-nanti', [KasirController::class, 'bayarNanti']);
         Route::get('customer/{id}', [KasirController::class, 'customer'])->whereNumber('id');
         Route::post('cabang', [KasirController::class, 'pilihCabang']);
-        // kas masuk/keluar laci (CS, cabangnya, hari ini)
-        Route::get('kas', [KasController::class, 'index']);
-        Route::post('kas', [KasController::class, 'store']);
-        Route::post('kas/{id}/hapus', [KasController::class, 'destroy'])->whereNumber('id');
     });
 
     // ---- Voucher: Cek Voucher semua role; Template dan Kode = Admin (kelola) + Owner (lihat)

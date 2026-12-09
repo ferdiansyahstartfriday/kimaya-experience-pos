@@ -28,19 +28,6 @@ class Settlement
             in_array($m->type, ['voucher', 'point'], true) ? $info[] = $row : $uang[] = $row;
         }
 
-        // kas masuk/keluar laci hari itu ikut total sistem Tunai (metode tunai pertama yang tampil), rinciannya ikut daftar transaksi Tunai
-        $kas = DB::select("SELECT type, amount, description, occurred_at FROM cash_movements WHERE branch_id = ? AND origin = 'pos' AND occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at, id", [$cabang, $a, $b]);
-        $tunai = array_key_first(array_filter($uang, fn ($m) => $m['type'] === 'cash'));
-        $kasRinci = [];
-        if ($kas && $tunai !== null) {
-            foreach ($kas as $k) {
-                $nilai = $k->type === 'in' ? (int) $k->amount : -(int) $k->amount;
-                $uang[$tunai]['total'] += $nilai;
-                $uang[$tunai]['n']++;
-                $kasRinci[] = ['jam' => Jadwal::wib($k->occurred_at)->format('H.i'), 'faktur' => $k->type === 'in' ? 'Kas masuk' : 'Kas keluar', 'ref' => $k->description, 'jumlah' => $nilai];
-            }
-        }
-
         $r = DB::selectOne("SELECT COUNT(*) AS faktur, CAST(COALESCE(SUM(subtotal), 0) AS SIGNED) AS subtotal, CAST(COALESCE(SUM(discount_total), 0) AS SIGNED) AS diskon,
                 CAST(COALESCE(SUM(tax_total + service_total), 0) AS SIGNED) AS pajak_sc, CAST(COALESCE(SUM(unique_code), 0) AS SIGNED) AS kode_unik,
                 CAST(COALESCE(SUM(grand_total), 0) AS SIGNED) AS total
@@ -52,14 +39,7 @@ class Settlement
             $rincian[$t->mid][] = ['jam' => Jadwal::wib($t->sold_at)->format('H.i'), 'faktur' => $t->invoice_no, 'ref' => $t->reference, 'jumlah' => (int) $t->amount];
         }
 
-        if ($kasRinci) {
-            $rincian[$uang[$tunai]['id']] = [...($rincian[$uang[$tunai]['id']] ?? []), ...$kasRinci];
-        }
-        $ringkasan = array_map('intval', (array) $r);
-        $ringkasan['kas_masuk'] = (int) array_sum(array_map(fn ($k) => $k->type === 'in' ? $k->amount : 0, $kas));
-        $ringkasan['kas_keluar'] = (int) array_sum(array_map(fn ($k) => $k->type === 'out' ? $k->amount : 0, $kas));
-
-        return ['uang' => $uang, 'info' => $info, 'ringkasan' => $ringkasan, 'rincian' => (object) $rincian];
+        return ['uang' => $uang, 'info' => $info, 'ringkasan' => array_map('intval', (array) $r), 'rincian' => (object) $rincian];
     }
 
     // Tanggal (WIB) yang punya faktur selesai tapi belum di-settle, terbaru dulu
