@@ -169,10 +169,43 @@ class AnalitikTest extends TestCase
         $this->jual($this->layanan(), 200000);
         $this->jual($this->layanan(), 200000, $this->qris);
 
-        $this->get('/analitik/keuangan')->assertInertia(fn (Assert $p) => $p->where('bagian.0.data.rows.0', fn ($r) => $r['faktur'] === 2 && $r['kotor'] === 400000 && $r['total'] === 400000 && $r['tgl'] === '2026-11-26'));
+        $this->get('/analitik/keuangan')->assertInertia(fn (Assert $p) => $p->where('bagian.0.data.rows.0', fn ($r) => $r['label'] === 'Penjualan kotor' && $r['nilai'] === 400000)->where('bagian.1.data.rows.0', fn ($r) => $r['faktur'] === 2 && $r['kotor'] === 400000 && $r['total'] === 400000 && $r['tgl'] === '2026-11-26'));
         $this->get('/analitik/pembayaran')->assertInertia(fn (Assert $p) => $p->where('kpi.0.1', 400000)->where('bagian.0.data.rows.0.jenis', 'Tunai'));
         $this->get('/analitik/perjam')->assertInertia(fn (Assert $p) => $p->where('bagian.0.data.rows.0', fn ($r) => $r['jam'] === '10.00 - 10.59' && $r['faktur'] === 2));
         $this->get('/analitik/diskon')->assertInertia(fn (Assert $p) => $p->where('kpi.1.1', 0)->where('bagian.0.data.total', 0));
+    }
+
+    // Rumus Zenwel: bersih = kotor - diskon - refund; refund = faktur void yang di-refund (bukan void biasa)
+    public function test_penjualan_berdasarkan_item_dengan_refund(): void
+    {
+        $this->jual($this->layanan(), 200000);
+        $refund = $this->jual($this->layanan(), 200000);
+        DB::table('sales')->where('id', $refund)->update(['status' => 'void', 'refund_status' => 'refunded']);
+        $void = $this->jual($this->layanan(), 200000);
+        DB::table('sales')->where('id', $void)->update(['status' => 'void']);   // void tanpa refund: tidak ikut
+
+        $this->get('/analitik/byitem')->assertInertia(fn (Assert $p) => $p->where('bagian.0.data.rows.0', fn ($r) => $r['n'] === 2 && $r['kotor'] === 400000 && $r['refund'] === -200000
+            && $r['bersih'] === 200000 && $r['total'] === 200000)->where('bagian.0.total_row', fn ($r) => $r['total'] === 200000));
+        $this->get('/analitik/refund')->assertInertia(fn (Assert $p) => $p->where('kpi.0.1', 1)->where('bagian.0.data.rows.0.amount', 200000));
+    }
+
+    public function test_tip_belum_lunas_jam_kerja_dan_poin(): void
+    {
+        $ok = $this->jual($this->layanan(), 200000);
+        DB::table('sale_tips')->insert(['sale_id' => $ok, 'therapist_id' => $this->aya, 'amount' => 15000]);
+        DB::table('sales')->where('id', $ok)->update(['tip_total' => 15000]);
+        $belum = $this->jual($this->layanan(), 200000);
+        DB::table('sales')->where('id', $belum)->update(['status' => 'unpaid']);
+        DB::table('point_ledger')->insert(['customer_id' => $this->cust, 'type' => 'earn', 'points' => 300, 'sale_id' => $ok, 'created_at' => now()]);
+        DB::table('zenwel_points')->insert(['customer_id' => $this->cust, 'status' => 'earned', 'points' => 50, 'occurred_at' => now()]);
+
+        $this->get('/analitik/komisiringkas')->assertForbidden();   // laporan komisi hanya Admin
+        $this->actingAs($this->admin);
+        $this->get('/analitik/tips')->assertInertia(fn (Assert $p) => $p->where('kpi.0.1', 15000)->where('bagian.0.total_row.amount', 15000));
+        $this->get('/analitik/tipstaff')->assertInertia(fn (Assert $p) => $p->where('bagian.0.data.rows.0', fn ($r) => $r['nama'] === 'Aya' && $r['total'] === 15000));
+        $this->get('/analitik/belumlunas')->assertInertia(fn (Assert $p) => $p->where('kpi.0.1', 1)->where('kpi.1.1', 200000)->where('bagian.0.data.rows.0.status', 'Belum lunas'));
+        $this->get('/analitik/jamkerja?dari=2026-11-26&sampai=2026-11-26')->assertInertia(fn (Assert $p) => $p->where('kpi.0.1', 1)->where('bagian.0.data.rows.0.durasi', '23 jam 59 mnt'));
+        $this->get('/analitik/poinbisa')->assertInertia(fn (Assert $p) => $p->where('kpi.0.1', 350)->where('kpi.1.1', 2));
     }
 
     public function test_performa_produk_percs_dan_void(): void
@@ -184,7 +217,7 @@ class AnalitikTest extends TestCase
 
         $this->get('/analitik/performa')->assertInertia(fn (Assert $p) => $p->where('kpi.0.1', 1)->where('kpi.1.1', 200000)
             ->where('bagian.0.data.rows.0.nama', 'Balinese Massage')->where('bagian.1.data.rows.0.nama', 'Aya'));
-        $this->get('/analitik/produk')->assertInertia(fn (Assert $p) => $p->where('bagian.0.data.rows.0', fn ($r) => $r['nama'] === 'Body Lotion' && $r['n'] === 2 && $r['omzet'] === 100000));
+        $this->get('/analitik/produk')->assertInertia(fn (Assert $p) => $p->where('bagian.0.data.rows.0', fn ($r) => $r['nama'] === 'Body Lotion' && $r['n'] === 2 && $r['bersih'] === 100000 && $r['stok'] === 48));
         $this->get('/analitik/percs')->assertInertia(fn (Assert $p) => $p->where('bagian.0.data.rows.0', fn ($r) => $r['faktur'] === 2 && $r['total'] === 300000));
         $this->get('/analitik/void')->assertInertia(fn (Assert $p) => $p->where('kpi.0.1', 1)->where('kpi.1.1', 200000)->where('bagian.0.data.total', 1));
         $this->get('/analitik/faktur')->assertInertia(fn (Assert $p) => $p->where('bagian.0.data.total', 3)->where('kpi.1.1', 1));   // void ikut daftar
@@ -224,7 +257,7 @@ class AnalitikTest extends TestCase
 
         $this->actingAs($this->admin)->get('/analitik?dari=2026-11-17&sampai=2026-11-26')->assertInertia(fn (Assert $p) => $p
             ->where('kpi.bersih.nilai', 200000)->where('kpi.bersih.pct', 0)->where('kpi.faktur.nilai', 1)->where('kpi.rata.nilai', 200000)
-            ->has('katalog.Keuangan', 5));
+            ->has('katalog.Keuangan', 9));
         $this->get('/analitik?dari=2026-11-01&sampai=2026-11-09')->assertInertia(fn (Assert $p) => $p->where('kpi.bersih.nilai', 0)->where('kpi.bersih.pct', null));   // pembanding kosong
     }
 

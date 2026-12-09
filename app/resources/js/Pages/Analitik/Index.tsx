@@ -12,7 +12,7 @@ type Props = {
 
 const KATEGORI: Record<string, [string, string]> = {
     Keuangan: ['cash', 'bg-pri'], Penjualan: ['kasir', 'bg-[#2EAE74]'], Inventori: ['produk', 'bg-[#F5B731]'], Voucher: ['voucher', 'bg-[#E5483B]'],
-    Agenda: ['agenda', 'bg-[#7C5CDB]'], Pelanggan: ['user', 'bg-pri'], 'Member & Poin': ['star', 'bg-[#F5B731]'], Staf: ['komisi', 'bg-[#2EAE74]'],
+    Agenda: ['agenda', 'bg-[#7C5CDB]'], Pelanggan: ['user', 'bg-pri'], 'Point Loyalitas': ['star', 'bg-[#F5B731]'], Staf: ['komisi', 'bg-[#2EAE74]'],
 };
 
 export default function AnalitikIndex({ branches, cabang, dari, sampai, kpi, katalog }: Props) {

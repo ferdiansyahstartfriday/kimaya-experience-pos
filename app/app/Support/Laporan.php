@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\DB;
 // Faktur void tidak dihitung kecuali di laporan "Penjualan di-void" dan "Daftar faktur".
 class Laporan
 {
+    use LaporanZenwel;   // laporan yang disamakan dengan daftar laporan Zenwel
+
     private const SEMUA = ['cs', 'admin', 'owner'];
     private const AO = ['admin', 'owner'];
 
@@ -22,7 +24,7 @@ class Laporan
     public const KET = [
         'harian' => 'faktur void tidak dihitung', 'rentang' => 'faktur void tidak dihitung', 'keuangan' => 'penjualan bersih = setelah diskon, sebelum pajak & service charge',
         'pembayaran' => 'voucher dan poin = penggunaan, bukan uang', 'diskon' => 'semua jenis diskon pada baris faktur selesai',
-        'performa' => 'omzet = setelah diskon, sebelum pajak & service charge', 'produk' => 'hanya produk yang dijual lewat kasir', 'percs' => 'akun yang membuat faktur',
+        'performa' => 'omzet = setelah diskon, sebelum pajak & service charge', 'produk' => 'hanya produk yang dijual lewat kasir; stok = stok sekarang', 'percs' => 'akun yang membuat faktur',
         'perjam' => 'jam dalam waktu lokal (WIB)', 'void' => 'faktur yang dibatalkan beserta alasan dan status refund', 'faktur' => 'termasuk faktur void',
         'stok' => 'posisi stok sekarang per cabang', 'gerak' => 'semua mutasi stok, termasuk bahan treatment yang terpotong otomatis', 'konsumsi' => 'pemakaian bersih bahan dan produk',
         'vjual' => 'voucher yang dijual lewat kasir', 'vtukar' => 'voucher yang dipakai sebagai pembayaran', 'vsaldo' => 'kode yang masih aktif dan belum kedaluwarsa; Gift Voucher bernilai sisa saldonya',
@@ -32,33 +34,67 @@ class Laporan
     ];
 
     // kunci => [kategori, judul, role yang boleh, jenis tanggal (hari|rentang|tanpa), tautan luar]
+    // Kategori dan judul mengikuti daftar laporan Zenwel (kategori Plan Kelas tidak ada: tidak dipakai).
     public const KATALOG = [
         'harian' => ['Keuangan', 'Laporan harian', self::SEMUA, 'hari'],
         'rentang' => ['Keuangan', 'Laporan rentang tanggal', self::AO, 'rentang'],
         'keuangan' => ['Keuangan', 'Ringkasan keuangan', self::SEMUA, 'rentang'],
         'pembayaran' => ['Keuangan', 'Ringkasan pembayaran', self::SEMUA, 'rentang'],
         'diskon' => ['Keuangan', 'Ringkasan diskon', self::SEMUA, 'rentang'],
+        'paylog' => ['Keuangan', 'Log pembayaran', self::SEMUA, 'rentang'],
+        'tips' => ['Keuangan', 'Tip dikumpulkan', self::SEMUA, 'rentang'],
+        'belumlunas' => ['Keuangan', 'Faktur belum lunas', self::SEMUA, 'rentang'],
+        'labarugi' => ['Keuangan', 'Laba rugi', self::AO, 'rentang'],
+        'itemsales' => ['Penjualan', 'Penjualan item', self::SEMUA, 'rentang'],
+        'saleslog' => ['Penjualan', 'Log penjualan', self::SEMUA, 'rentang'],
+        'itembydate' => ['Penjualan', 'Item penjualan berdasarkan tanggal', self::SEMUA, 'rentang'],
+        'byitem' => ['Penjualan', 'Penjualan berdasarkan item', self::SEMUA, 'rentang'],
+        'detailitem' => ['Penjualan', 'Detail penjualan berdasarkan item', self::SEMUA, 'rentang'],
+        'bytype' => ['Penjualan', 'Penjualan berdasarkan tipe', self::SEMUA, 'rentang'],
+        'byservice' => ['Penjualan', 'Penjualan berdasarkan servis', self::SEMUA, 'rentang'],
+        'byservicevariant' => ['Penjualan', 'Penjualan berdasarkan varian layanan', self::SEMUA, 'rentang'],
+        'bypackage' => ['Penjualan', 'Penjualan berdasarkan paket layanan', self::SEMUA, 'rentang'],
+        'bylocation' => ['Penjualan', 'Penjualan berdasarkan lokasi', self::AO, 'rentang'],
+        'bychannel' => ['Penjualan', 'Penjualan berdasarkan channel', self::SEMUA, 'rentang'],
+        'bycustomer' => ['Penjualan', 'Penjualan berdasarkan pelanggan', self::SEMUA, 'rentang'],
+        'bystaff' => ['Penjualan', 'Penjualan berdasarkan staff', self::AO, 'rentang'],
+        'staffdetail' => ['Penjualan', 'Penjualan berdasarkan staff terperinci', self::AO, 'rentang'],
+        'byday' => ['Penjualan', 'Penjualan per hari', self::SEMUA, 'rentang'],
+        'bymonth' => ['Penjualan', 'Penjualan per bulan', self::SEMUA, 'rentang'],
+        'byquarter' => ['Penjualan', 'Penjualan per kuartal', self::SEMUA, 'rentang'],
+        'byyear' => ['Penjualan', 'Penjualan per tahun', self::SEMUA, 'rentang'],
+        'refund' => ['Penjualan', 'Penjualan refund', self::SEMUA, 'rentang'],
         'performa' => ['Penjualan', 'Performa treatment & terapis', self::SEMUA, 'rentang'],
-        'produk' => ['Penjualan', 'Penjualan produk', self::SEMUA, 'rentang'],
         'percs' => ['Penjualan', 'Penjualan per CS', self::SEMUA, 'rentang'],
         'perjam' => ['Penjualan', 'Penjualan per jam', self::SEMUA, 'rentang'],
         'void' => ['Penjualan', 'Penjualan di-void', self::SEMUA, 'rentang'],
         'faktur' => ['Penjualan', 'Daftar faktur', self::SEMUA, 'rentang'],
+        'produk' => ['Inventori', 'Performa penjualan produk', self::SEMUA, 'rentang'],
         'stok' => ['Inventori', 'Stok produk', self::SEMUA, 'tanpa'],
         'gerak' => ['Inventori', 'Log pergerakan stok', self::SEMUA, 'rentang'],
         'konsumsi' => ['Inventori', 'Konsumsi produk', self::SEMUA, 'rentang'],
+        'kalstok' => ['Inventori', 'Kalkulasi pergerakan stok', self::SEMUA, 'rentang'],
         'vjual' => ['Voucher', 'Penjualan voucher', self::SEMUA, 'rentang'],
         'vtukar' => ['Voucher', 'Penukaran voucher', self::AO, 'rentang'],
         'vsaldo' => ['Voucher', 'Saldo voucher tersisa', self::AO, 'tanpa'],
         'batal' => ['Agenda', 'Pembatalan agenda', self::SEMUA, 'rentang'],
         'agenda' => ['Agenda', 'Detail agenda', self::SEMUA, 'rentang'],
-        'topbelanja' => ['Pelanggan', 'Pembelanja teratas', self::SEMUA, 'rentang'],
-        'retensi' => ['Pelanggan', 'Retensi pelanggan', self::SEMUA, 'rentang'],
-        'member' => ['Member & Poin', 'Member baru', self::SEMUA, 'rentang'],
-        'saldopoin' => ['Member & Poin', 'Saldo poin', self::AO, 'rentang'],
-        'ulangtahun' => ['Member & Poin', 'Klaim ulang tahun', self::SEMUA, 'rentang'],
+        'kalagenda' => ['Agenda', 'Agenda berdasarkan staf', self::SEMUA, 'rentang'],
+        'jamkerja' => ['Staf', 'Jam kerja staff', self::SEMUA, 'rentang'],
+        'tipstaff' => ['Staf', 'Tip berdasarkan staff', self::AO, 'rentang'],
+        'komisiringkas' => ['Staf', 'Ringkasan komisi staff', ['admin'], 'rentang'],
+        'komisirinci' => ['Staf', 'Komisi staff terperinci', ['admin'], 'rentang'],
+        'komisiitem' => ['Staf', 'Rincian komisi staf (grup berdasarkan item)', ['admin'], 'rentang'],
         'koreksi' => ['Staf', 'Koreksi komisi per faktur', ['admin'], 'rentang'],
         'komisi' => ['Staf', 'Laporan komisi', ['admin'], 'rentang', '/komisi'],   // /komisi bukan menu Owner (config/permissions.php), jadi tautannya hanya untuk Admin
+        'pelanggan' => ['Pelanggan', 'Daftar pelanggan', self::SEMUA, 'tanpa'],
+        'topbelanja' => ['Pelanggan', 'Pembelanja teratas', self::SEMUA, 'rentang'],
+        'retensi' => ['Pelanggan', 'Retensi pelanggan', self::SEMUA, 'rentang'],
+        'member' => ['Point Loyalitas', 'Member baru', self::SEMUA, 'rentang'],
+        'saldopoin' => ['Point Loyalitas', 'Saldo poin', self::AO, 'rentang'],
+        'poinbisa' => ['Point Loyalitas', 'Point yang bisa digunakan', self::SEMUA, 'rentang'],
+        'poinpakai' => ['Point Loyalitas', 'Penggunaan point (diskon)', self::SEMUA, 'rentang'],
+        'ulangtahun' => ['Point Loyalitas', 'Klaim ulang tahun', self::SEMUA, 'rentang'],
     ];
 
     // Katalog untuk satu role, dikelompokkan per kategori (urutan kategori mengikuti KATALOG)
@@ -189,7 +225,7 @@ class Laporan
 
         return [
             'kpi' => [['Penjualan bersih', $k->bersih, 'rp', "{$k->n} faktur"], ['Diskon', $k->diskon, 'rp', 'diberikan'], ['Pajak & service', $k->pajak, 'rp', 'dipungut'], ['Total diterima', $k->total, 'rp', 'penjualan bersih + pajak & SC']],
-            'bagian' => [['judul' => 'Per hari', 'kolom' => [['tgl', 'Tanggal', 'tgld'], ['faktur', 'Faktur', 'num'], ['kotor', 'Penjualan kotor', 'rp'], ['diskon', 'Diskon', 'rp'], ['bersih', 'Penjualan bersih', 'rp'], ['sc', 'Service', 'rp'], ['pajak', 'Pajak', 'rp'], ['voucher', 'Voucher', 'rp'], ['poin', 'Poin', 'rp'], ['total', 'Total', 'rp']],
+            'bagian' => [self::ringkasanKeuangan($c), ['judul' => 'Per hari', 'kolom' => [['tgl', 'Tanggal', 'tgld'], ['faktur', 'Faktur', 'num'], ['kotor', 'Penjualan kotor', 'rp'], ['diskon', 'Diskon', 'rp'], ['bersih', 'Penjualan bersih', 'rp'], ['sc', 'Service', 'rp'], ['pajak', 'Pajak', 'rp'], ['voucher', 'Voucher', 'rp'], ['poin', 'Poin', 'rp'], ['total', 'Total', 'rp']],
                 'select' => 'DATE(DATE_ADD(s.sold_at, INTERVAL 7 HOUR)) AS tgl, COUNT(*) AS faktur, CAST(SUM(s.subtotal) AS SIGNED) AS kotor, CAST(SUM(s.discount_total) AS SIGNED) AS diskon, CAST(SUM(s.subtotal - s.discount_total) AS SIGNED) AS bersih, CAST(SUM(s.service_total) AS SIGNED) AS sc, CAST(SUM(s.tax_total) AS SIGNED) AS pajak, CAST(SUM(COALESCE(x.v, 0)) AS SIGNED) AS voucher, CAST(SUM(COALESCE(x.pt, 0)) AS SIGNED) AS poin, CAST(SUM(s.grand_total) AS SIGNED) AS total',
                 'from' => "FROM sales s LEFT JOIN (SELECT p.sale_id, SUM(CASE WHEN m.type = 'voucher' THEN p.amount ELSE 0 END) AS v, SUM(CASE WHEN m.type = 'point' THEN p.amount ELSE 0 END) AS pt FROM sale_payments p JOIN payment_methods m ON m.id = p.payment_method_id GROUP BY p.sale_id) x ON x.sale_id = s.id",
                 'where' => $w, 'bind' => $b, 'group' => 'GROUP BY DATE(DATE_ADD(s.sold_at, INTERVAL 7 HOUR))', 'order' => 'tgl DESC']],
@@ -257,19 +293,6 @@ class Laporan
         ];
     }
 
-    private static function r_produk(LaporanCtx $c): array
-    {
-        [$w, $b] = self::jual($c);
-        $k = self::satu("SELECT CAST(COALESCE(SUM(i.qty), 0) AS SIGNED) AS n, CAST(COALESCE(SUM(i.net_amount), 0) AS SIGNED) AS omzet, COUNT(DISTINCT s.id) AS faktur FROM sale_items i JOIN sales s ON s.id = i.sale_id $w AND i.item_type = 'product'", $b);
-
-        return [
-            'kpi' => [['Produk terjual', $k->n, 'num', 'total unit'], ['Omzet produk', $k->omzet, 'rp', 'setelah diskon'], ['Faktur dengan produk', $k->faktur, 'num', 'faktur selesai']],
-            'bagian' => [['judul' => 'Produk terlaris', 'kolom' => [['nama', 'Produk'], ['n', 'Jumlah', 'num'], ['faktur', 'Faktur', 'num'], ['omzet', 'Omzet', 'rpbar']], 'cari' => ['COALESCE(p.name, i.item_name)'],
-                'select' => 'COALESCE(p.name, i.item_name) AS nama, CAST(SUM(i.qty) AS SIGNED) AS n, COUNT(DISTINCT s.id) AS faktur, CAST(SUM(i.net_amount) AS SIGNED) AS omzet',
-                'from' => 'FROM sale_items i JOIN sales s ON s.id = i.sale_id LEFT JOIN products p ON p.id = i.item_id', 'where' => "$w AND i.item_type = 'product'", 'bind' => $b, 'group' => 'GROUP BY COALESCE(p.name, i.item_name)', 'order' => 'n DESC, omzet DESC']],
-        ];
-    }
-
     private static function r_percs(LaporanCtx $c): array
     {
         [$w, $b] = self::jual($c);
@@ -283,7 +306,7 @@ class Laporan
         ];
     }
 
-    private static function r_perjam(LaporanCtx $c): array
+    private static function perJamHari(LaporanCtx $c): array
     {
         [$w, $b] = self::jual($c);
         $k = self::satu("SELECT COUNT(*) AS n, CAST(COALESCE(SUM(s.grand_total), 0) AS SIGNED) AS total FROM sales s $w", $b);

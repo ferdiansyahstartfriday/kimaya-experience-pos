@@ -14,7 +14,7 @@ export const sandiAcak = () => {
 // "20 Nov 2026" (WIB) dari waktu UTC DB
 export const tglSaja = (utc: string) => new Date(utc.replace(' ', 'T') + 'Z').toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric' });
 export const num = (n: number) => n.toLocaleString('id-ID');
-export const rp = (n: number) => 'Rp ' + num(n);
+export const rp = (n: number) => (n < 0 ? '-Rp ' : 'Rp ') + num(Math.abs(n));
 // ringkas: Rp 23,4 jt
 export const rpRingkas = (n: number) => (n >= 1_000_000 ? `Rp ${(n / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt` : rp(n));
 // tanggal tanpa jam (kolom DATE 'Y-m-d', tanpa konversi zona): "2 Des" atau "2 Des 1990"

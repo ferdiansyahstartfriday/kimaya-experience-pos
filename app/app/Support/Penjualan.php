@@ -147,8 +147,8 @@ class Penjualan
                 $produkCs = $l['type'] === 'product' && $cs ? Komisi::produkCs((int) $l['item_id'], $l['qty'], $l['net']) : null;
                 [$komisi, $label] = $jualan || $produkCs ? [0, null] : Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
                 [$kCs, $lCs] = $produkCs ?? ($jualan && $cs ? Komisi::cs($l['type'], $l['item_id'], $l['qty'], $l['net']) : [0, null]);
-                DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, item_name, options, therapist_id, qty, price, discount, discount_kind, discount_type_id, discount_reason, net_amount, commission_amount, commission_label, cs_commission_amount, cs_commission_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
-                    $sale, $l['type'], $l['item_id'], $l['name'], $l['options'] ? json_encode($l['options']) : null, $jualan ? null : $l['therapist_id'], $l['qty'], $l['price'],
+                DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, package_id, item_name, options, therapist_id, qty, price, discount, discount_kind, discount_type_id, discount_reason, net_amount, commission_amount, commission_label, cs_commission_amount, cs_commission_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+                    $sale, $l['type'], $l['item_id'], $l['package_id'] ?? null, $l['name'], $l['options'] ? json_encode($l['options']) : null, $jualan ? null : $l['therapist_id'], $l['qty'], $l['price'],
                     $l['discount'], $l['kind'], $l['type_id'], $l['reason'], $l['net'], $komisi, $label, $kCs, $lCs,
                 ]);
                 self::potongStok($l, $cabang, $user->id, $sale, $invoice);
