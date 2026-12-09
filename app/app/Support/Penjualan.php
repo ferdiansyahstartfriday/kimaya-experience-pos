@@ -163,7 +163,7 @@ class Penjualan
                     [$p['amount'], $sale, now()->toDateTimeString(), $p['voucher_code_id'], $p['amount']])) {
                     throw ValidationException::withMessages(['payments' => 'Saldo voucher sudah berubah, periksa ulang.']);
                 }
-                if ($p['voucher_code_id'] && ! $p['gift'] && ! DB::update("UPDATE voucher_codes SET status = 'used', used_sale_id = ?, used_at = ?, updated_at = NOW() WHERE id = ? AND status = 'active'", [$sale, now()->toDateTimeString(), $p['voucher_code_id']])) {
+                if ($p['voucher_code_id'] && ! $p['gift'] && ! DB::update("UPDATE voucher_codes SET uses_left = IF(uses_left IS NULL, NULL, uses_left - 1), status = IF(uses_left IS NULL OR uses_left = 0, 'used', 'active'), used_sale_id = IF(uses_left IS NULL OR uses_left = 0, ?, used_sale_id), used_at = IF(uses_left IS NULL OR uses_left = 0, ?, used_at), updated_at = NOW() WHERE id = ? AND status = 'active'", [$sale, now()->toDateTimeString(), $p['voucher_code_id']])) {
                     throw ValidationException::withMessages(['payments' => 'Kode voucher sudah tidak aktif.']);
                 }
             }

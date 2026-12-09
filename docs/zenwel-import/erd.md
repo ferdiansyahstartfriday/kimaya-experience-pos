@@ -72,9 +72,9 @@ Aturan umum:
 - Penjualan tanpa telepon jadi pelanggan "Umum" dan jumlahnya dilaporkan.
 - Semua data bertanda `origin = 'zenwel'`: terkunci (tidak bisa void/refund), tidak ikut Settlement dan agregat pelanggan, tidak menulis `point_ledger` maupun `stock_movements`.
 
-## Belum diputuskan: voucher
+## Voucher (diputuskan 9 Des)
 
-`raw_vouchersales`, `raw_voucherredemption`, `raw_voucheroutstandingbalance` memuat kode voucher Zenwel. Migrasi 30 Nov tidak memuat kode voucher, jadi kode yang masih berlaku (status Valid, sisa lebih dari 0) harus ada di `voucher_codes` saat cutover supaya bisa ditukar di POS. Tabel `voucher_codes` butuh `template_id`, dan voucher layanan Zenwel berbentuk "5x / sisa 4x", sedangkan POS menyimpan saldo rupiah atau unit. Pemetaan ini saya rancang saat menulis skrip setelah membaca `Voucher.php`, dan minta persetujuan Anda sebelum dieksekusi.
+Lihat bagian Voucher di [README.md](README.md). Ringkas: hanya kode Valid yang diimpor ke `voucher_codes` dengan kode asli; `uses_left` (baru) menyimpan sisa pemakaian voucher layanan, `balance` menyimpan saldo gift. Riwayat voucher yang sudah dipakai/kedaluwarsa tetap hanya di staging (`raw_vouchersales`, `raw_voucherredemption`).
 
 ## Cabang baru
 

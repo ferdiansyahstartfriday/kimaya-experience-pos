@@ -54,6 +54,7 @@ class Bersih
             $this->void();
             $this->agenda();
             $this->poin();
+            $this->voucher();
         };
         if ($dry) {
             DB::beginTransaction();   // dry-run = jalankan semuanya lalu batalkan, jadi angkanya nyata
@@ -576,6 +577,23 @@ class Bersih
         $this->tambah('layanan_riwayat');
 
         return $this->varian[$k] = (int) $vid;
+    }
+
+    // ---------------------------------------------------------------- voucher
+
+    // Voucher yang masih valid di Zenwel -> voucher_codes (kode lama tetap bisa dipakai di Kasir)
+    private function voucher(): void
+    {
+        $v = (new VoucherImpor($this->cab, $this->cabangId, $this->sistem))->jalankan();
+        foreach ($v as $k => $n) {
+            if (is_array($n)) {
+                $this->stat[$k] = array_values(array_unique($n));
+            } else {
+                $this->tambah($k, $n);
+            }
+        }
+        $this->catat(sprintf('voucher aktif: %d baru, %d diperbarui; sisa %d pemakaian layanan, saldo gift Rp%s; %d tanpa batas layanan',
+            $v['voucher_baru'] ?? 0, $v['voucher_diperbarui'] ?? 0, $v['voucher_sisa_pakai'] ?? 0, number_format($v['voucher_gift_saldo'] ?? 0, 0, ',', '.'), count($this->stat['voucher_tanpa_layanan'] ?? [])));
     }
 
     // ---------------------------------------------------------------- poin

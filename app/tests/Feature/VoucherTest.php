@@ -686,6 +686,39 @@ class VoucherTest extends TestCase
         $this->assertSame('used', DB::table('voucher_codes')->where('code', $dipakai)->value('status'));
     }
 
+    // Voucher layanan multi-pakai (impor Zenwel): sisa pemakaian turun tiap faktur, habis = used, void mengembalikan 1 pemakaian
+    public function test_voucher_multi_pakai_turun_per_faktur_habis_jadi_used_dan_void_mengembalikan(): void
+    {
+        $kode = $this->kode($this->tpl(['type' => 'free_treatment', 'value' => null], [[$this->balinese, null]]));
+        DB::table('voucher_codes')->where('code', $kode)->update(['uses_left' => 2]);
+        $body = ['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode), ['method_id' => $this->metode('cash'), 'amount' => 31000, 'tendered' => 31000]]];
+
+        $this->bayar($body);
+        $v = DB::table('voucher_codes')->where('code', $kode)->first();
+        $this->assertSame(['active', 1, null], [$v->status, (int) $v->uses_left, $v->used_sale_id]);
+        $this->assertSame(1, $this->hitung($body)['voucher']['uses_left']);   // sisa tampil di layar
+
+        Carbon::setTestNow(now()->addHours(3));   // terapis yang sama sudah punya agenda di jam faktur pertama
+        $this->bayar($body);
+        $v = DB::table('voucher_codes')->where('code', $kode)->first();
+        $this->assertSame(['used', 0], [$v->status, (int) $v->uses_left]);
+        $kedua = (int) DB::table('sales')->orderByDesc('id')->value('id');
+        $this->assertStringContainsString('Sudah dipakai', $this->hitung($body)['voucher']['error']);
+
+        Penjualan::batalkan($kedua, $this->admin->id);   // void faktur terakhir: 1 pemakaian kembali
+        $v = DB::table('voucher_codes')->where('code', $kode)->first();
+        $this->assertSame(['active', 1, null], [$v->status, (int) $v->uses_left, $v->used_sale_id]);
+    }
+
+    public function test_voucher_layanan_tanpa_batas_layanan_ditolak_bila_keranjang_tanpa_layanan(): void
+    {
+        $kode = $this->kode($this->tpl(['type' => 'free_treatment', 'value' => null]));   // tanpa daftar layanan (impor Zenwel yang tak terpetakan)
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [], 'payments' => [$this->vc($kode)]]);
+        $this->assertNotEmpty($r['voucher']['error']);
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
+        $this->assertSame(200000, $r['voucher']['amount']);
+    }
+
     public function test_void_kode_dijual_yang_sudah_dipakai_tidak_ikut_dibatalkan(): void
     {
         $jual = $this->tpl(['sell_price' => 200000]);

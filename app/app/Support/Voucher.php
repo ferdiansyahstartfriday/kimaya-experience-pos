@@ -57,14 +57,14 @@ class Voucher
     public static function milik(int $customer, ?string $hp, bool $aktifSaja = false): array
     {
         $hari = self::hariIni();
-        $rows = DB::select("SELECT code, name, terms, price, balance, expires_on, status, source FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status <> 'cancelled'"
+        $rows = DB::select("SELECT code, name, terms, price, balance, uses_left, expires_on, status, source FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status <> 'cancelled'"
             .($aktifSaja ? " AND status = 'active' AND expires_on >= ?" : '').' ORDER BY (status = \'active\' AND expires_on >= ?) DESC, expires_on, id',
             [$customer, $hp, ...($aktifSaja ? [$hari] : []), $hari]);
 
         return array_map(fn ($v) => [
             'code' => $v->code, 'name' => $v->name, 'status' => self::status($v), 'source' => $v->source, 'expires' => self::tgl($v->expires_on),
             'value' => json_decode($v->terms, true)['value'] ?? null, 'type' => json_decode($v->terms, true)['type'] ?? null,
-            'balance' => $v->balance === null ? null : (int) $v->balance,
+            'balance' => $v->balance === null ? null : (int) $v->balance, 'uses_left' => $v->uses_left === null ? null : (int) $v->uses_left,
         ], $rows);
     }
 
@@ -229,12 +229,12 @@ class Voucher
     public static function cek(string $kode, int $cabang, array $lines, int $batas, int $nilaiBarang, ?int $minta = null, int $kartu = 0): array
     {
         $c = DB::selectOne('SELECT * FROM voucher_codes WHERE code = ?', [$kode]);
-        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'error' => null];
+        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'error' => null];
         if (! $c) {
             return [...$info, 'error' => 'Kode voucher tidak ditemukan.'];
         }
         $t = json_decode($c->terms, true);
-        $info = [...$info, 'id' => (int) $c->id, 'name' => $c->name, 'type' => $t['type'], 'value' => $t['value'], 'expires_on' => $c->expires_on, 'balance' => $c->balance === null ? null : (int) $c->balance];
+        $info = [...$info, 'id' => (int) $c->id, 'name' => $c->name, 'type' => $t['type'], 'value' => $t['value'], 'expires_on' => $c->expires_on, 'balance' => $c->balance === null ? null : (int) $c->balance, 'uses_left' => $c->uses_left === null ? null : (int) $c->uses_left];
         $tolak = fn (string $e) => [...$info, 'error' => $e];
 
         if ($c->status === 'used') {
@@ -283,6 +283,9 @@ class Voucher
             $potong = min($potong, $batas);
         } else {
             // gratis treatment: harga 1 unit layanan berlaku (yang termahal bila ada beberapa)
+            if (! $berlaku) {
+                return $tolak('Voucher ini untuk layanan; keranjang belum punya layanan.');
+            }
             $potong = min($batas, max(array_map(fn ($l) => (int) round($l['net'] / $l['qty']), $berlaku)));
         }
         $info['amount'] = max(0, (int) $potong);
@@ -313,7 +316,10 @@ class Voucher
         foreach (DB::select('SELECT p.voucher_code_id, p.amount FROM sale_payments p JOIN voucher_codes c ON c.id = p.voucher_code_id WHERE p.sale_id = ? AND c.balance IS NOT NULL', [$saleId]) as $p) {
             DB::update("UPDATE voucher_codes SET balance = balance + ?, status = IF(status = 'cancelled', status, 'active'), used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE id = ?", [$p->amount, $p->voucher_code_id]);
         }
-        DB::update("UPDATE voucher_codes SET status = 'active', used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE used_sale_id = ? AND status = 'used'", [$saleId]);
+        foreach (DB::select('SELECT p.voucher_code_id FROM sale_payments p JOIN voucher_codes c ON c.id = p.voucher_code_id WHERE p.sale_id = ? AND c.uses_left IS NOT NULL', [$saleId]) as $p) {
+            DB::update("UPDATE voucher_codes SET uses_left = uses_left + 1, status = IF(status = 'cancelled', status, 'active'), used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE id = ?", [$p->voucher_code_id]);
+        }
+        DB::update("UPDATE voucher_codes SET status = 'active', used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE used_sale_id = ? AND status = 'used' AND uses_left IS NULL", [$saleId]);
         DB::update("UPDATE voucher_codes SET status = 'cancelled', cancelled_by = ?, cancelled_at = NOW(), cancel_reason = ?, updated_at = NOW() WHERE sale_id = ? AND status = 'active' AND (balance IS NULL OR balance = price)", [$userId, "Void $invoice", $saleId]);
     }
 
@@ -324,7 +330,7 @@ class Voucher
         foreach (DB::select('SELECT c.code, c.expires_on, p.amount FROM sale_payments p JOIN voucher_codes c ON c.id = p.voucher_code_id WHERE p.sale_id = ? AND c.balance IS NOT NULL', [$saleId]) as $c) {
             $out[] = "Saldo voucher {$c->code} dikembalikan ".self::rp((int) $c->amount).($c->expires_on < self::hariIni() ? ', tapi sudah kedaluwarsa sehingga tidak bisa dipakai lagi' : '');
         }
-        foreach (DB::select("SELECT code, expires_on FROM voucher_codes WHERE used_sale_id = ? AND status = 'used' AND balance IS NULL", [$saleId]) as $c) {
+        foreach (DB::select('SELECT DISTINCT c.code, c.expires_on FROM sale_payments p JOIN voucher_codes c ON c.id = p.voucher_code_id WHERE p.sale_id = ? AND c.balance IS NULL', [$saleId]) as $c) {
             $out[] = $c->expires_on < self::hariIni() ? "Voucher {$c->code} dikembalikan, tapi sudah kedaluwarsa sehingga tidak bisa dipakai lagi" : "Voucher {$c->code} yang dipakai kembali aktif";
         }
         foreach (DB::select('SELECT code, status, balance, price FROM voucher_codes WHERE sale_id = ? ORDER BY id', [$saleId]) as $c) {

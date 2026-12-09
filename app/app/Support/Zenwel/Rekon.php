@@ -50,6 +50,12 @@ class Rekon
         $this->tambah('Agenda (rinci + batal)', $this->raw('1', 'appointmentdetail') + $this->raw('1', 'appointmentcancellation'), $this->s("SELECT COUNT(*) FROM appointments WHERE origin = 'zenwel' AND branch_id = ?", [$c]));
         $this->tambah('Riwayat poin (didapat + refund)', $this->raw('point', 'pointredemable', "date <> 'Total'"), $this->s('SELECT COALESCE(SUM(z.points), 0) FROM zenwel_points z JOIN customers cu ON cu.id = z.customer_id WHERE cu.branch_id = ?', [$c]));
 
+        $rk = 'Riwayat Zenwel: '.$this->cab;
+        $valid = "branch = ? AND date <> 'Total Amount' AND status = 'Valid'";
+        $this->tambah('Voucher masih valid (jumlah kode)', $this->s("SELECT COUNT(*) FROM raw_voucheroutstandingbalance WHERE $valid", [$this->cab]), $this->s("SELECT COUNT(*) FROM voucher_codes WHERE reason = ? AND status = 'active'", [$rk]));
+        $this->tambah('Voucher layanan: sisa pemakaian', $this->s("SELECT COALESCE(SUM(CAST(REPLACE(remaining, 'x', '') AS UNSIGNED)), 0) FROM raw_voucheroutstandingbalance WHERE $valid AND type = 'Service Voucher'", [$this->cab]), $this->s("SELECT COALESCE(SUM(uses_left), 0) FROM voucher_codes WHERE reason = ? AND status = 'active'", [$rk]), 'selisih berarti ada kode yang sudah dipakai di POS');
+        $this->tambah('Gift voucher: saldo sisa', $this->s("SELECT COALESCE(SUM(CAST(remaining AS DECIMAL(20,2))), 0) FROM raw_voucheroutstandingbalance WHERE $valid AND type = 'Gift Voucher'", [$this->cab]), $this->s("SELECT COALESCE(SUM(balance), 0) FROM voucher_codes WHERE reason = ? AND status = 'active'", [$rk]));
+
         return $this->baris;
     }
 
@@ -74,11 +80,12 @@ class Rekon
             'baris_total_beda' => 'baris item yang rumus (kotor - diskon + pajak - voucher) tidak sama dengan Total Sales',
             'status_tak_dikenal' => 'faktur dengan status selain PAID/REFUNDED',
             'agenda_status_tak_dikenal' => 'agenda dengan status tak dikenal (dianggap booked)',
+            'voucher_tanpa_pelanggan' => 'voucher aktif yang pemiliknya tidak bisa dihubungkan ke pelanggan (hanya nama tercatat)',
         ];
         foreach ($daftar as $k => $ket) {
             ($s[$k] ?? 0) && $m .= "- {$fmt($s[$k])} $ket\n";
         }
-        foreach (['staf_baru' => 'staf dibuat nonaktif (belum ada di POS)', 'metode_baru' => 'metode bayar dibuat nonaktif'] as $k => $ket) {
+        foreach (['staf_baru' => 'staf dibuat nonaktif (belum ada di POS)', 'metode_baru' => 'metode bayar dibuat nonaktif', 'voucher_tanpa_layanan' => 'nama voucher layanan diimpor TANPA batas layanan (paket/campuran/tak ada padanan), CS perlu membatasi manual'] as $k => $ket) {
             ! empty($s[$k]) && $m .= '- '.count($s[$k])." $ket: ".implode(', ', array_slice($s[$k], 0, 40))."\n";
         }
         $m .= "\nSelisih TIDAK dipaksa sama. Angka file ringkasan Zenwel yang berbeda tipis bisa berasal dari waktu ekspor yang tidak sama.\n";
