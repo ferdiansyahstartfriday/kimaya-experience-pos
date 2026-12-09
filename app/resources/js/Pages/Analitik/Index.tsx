@@ -61,25 +61,27 @@ export default function AnalitikIndex({ branches, cabang, dari, sampai, kpi, kat
                 <CariLokal value={q} onChange={setQ} placeholder="Cari laporan atau kategori" />
                 <div className="mt-3 max-h-[60vh] overflow-y-auto pr-1">
                     {tampil.length === 0 && <div className="py-10 text-center text-[13px] text-[#8C8C8C]">Tidak ada laporan yang cocok dengan "{q.trim()}".</div>}
-                    {tampil.map(([kat, laporan]) => {
-                        const terbuka = mencari || buka.has(kat);
-                        return (
-                            <section key={kat} className="border-b border-[#EEE] last:border-0">
-                                <button type="button" onClick={() => toggle(kat)} aria-expanded={terbuka} className="flex w-full items-center gap-3 py-3 text-left">
-                                    <span className={`grid size-10 shrink-0 place-items-center rounded-full text-white ${KATEGORI[kat]?.[1] ?? 'bg-pri'}`}><Icon name={KATEGORI[kat]?.[0] ?? 'analitik'} className="size-5" /></span>
-                                    <span className="flex-1"><span className="block text-[16px] font-semibold leading-tight">{kat}</span><span className="block text-[11px] text-[#8C8C8C]">{laporan.length} laporan</span></span>
-                                    <span className={`text-[#5F5F5F] transition-transform ${terbuka ? 'rotate-180' : ''}`}><Icon name="caret" className="size-5" /></span>
-                                </button>
-                                {terbuka && (
-                                    <div className="pb-2 pl-[52px]">
-                                        {laporan.map((l) => (
-                                            <Link key={l.key} href={l.href.startsWith('/analitik') ? l.href + qs : l.href} className="flex items-center justify-between border-t border-[#F3F3F3] py-2 text-[13px] hover:text-pri">{l.judul}<span className="text-[#5F5F5F]"><Icon name="arrow" /></span></Link>
-                                        ))}
-                                    </div>
-                                )}
-                            </section>
-                        );
-                    })}
+                    <div className="grid grid-cols-2 items-start gap-3 sm:gap-4 lg:grid-cols-4">
+                        {tampil.map(([kat, laporan]) => {
+                            const terbuka = mencari || buka.has(kat);
+                            return (
+                                <section key={kat} className="rounded-3xl bg-[#F8F8F8] p-4">
+                                    <button type="button" onClick={() => toggle(kat)} aria-expanded={terbuka} className="flex w-full items-center gap-3 text-left">
+                                        <span className={`grid size-10 shrink-0 place-items-center rounded-full text-white ${KATEGORI[kat]?.[1] ?? 'bg-pri'}`}><Icon name={KATEGORI[kat]?.[0] ?? 'analitik'} className="size-5" /></span>
+                                        <span className="min-w-0 flex-1"><span className="block text-[16px] font-semibold leading-tight">{kat}</span><span className="block text-[11px] text-[#8C8C8C]">{laporan.length} laporan</span></span>
+                                        <span className={`text-[#5F5F5F] transition-transform ${terbuka ? 'rotate-180' : ''}`}><Icon name="caret" className="size-5" /></span>
+                                    </button>
+                                    {terbuka && (
+                                        <div className="mt-3">
+                                            {laporan.map((l) => (
+                                                <Link key={l.key} href={l.href.startsWith('/analitik') ? l.href + qs : l.href} className="flex items-center justify-between border-b border-[#E4E4E4] py-2 text-[13px] last:border-0 hover:text-pri">{l.judul}<span className="text-[#5F5F5F]"><Icon name="arrow" /></span></Link>
+                                            ))}
+                                        </div>
+                                    )}
+                                </section>
+                            );
+                        })}
+                    </div>
                 </div>
             </div>
         </AnalitikLayout>
