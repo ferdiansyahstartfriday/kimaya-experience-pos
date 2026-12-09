@@ -66,6 +66,15 @@ class MemberHalamanTest extends TestCase
             ->where('voucher.3.state', 'kedaluwarsa'));
     }
 
+    public function test_voucher_layanan_multi_pakai_menampilkan_sisa_kali_pakai(): void
+    {
+        $tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Paket', 'type' => 'free_treatment', 'validity_mode' => 'days', 'validity_days' => 90, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $staf = User::factory()->create(['role' => 'admin'])->id;
+        DB::table('voucher_codes')->insert(['template_id' => $tpl, 'code' => 'PAKET0001', 'name' => 'Hair Creambath 75 menit', 'terms' => json_encode([]), 'expires_on' => '2027-01-31', 'status' => 'active', 'uses_left' => 4, 'source' => 'sold', 'issued_by' => $staf, 'issued_at' => now(), 'customer_id' => $this->cust, 'created_at' => now(), 'updated_at' => now()]);
+        $this->masuk();
+        $this->get('/etalase/member/voucher')->assertInertia(fn (Assert $p) => $p->where('voucher.0.sisa_pakai', 4)->where('voucher.0.saldo', null));
+    }
+
     public function test_gift_voucher_menampilkan_sisa_saldo(): void
     {
         $tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Gift', 'type' => 'gift', 'min_amount' => 100000, 'max_amount' => 1000000, 'validity_mode' => 'days', 'validity_days' => 365, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);

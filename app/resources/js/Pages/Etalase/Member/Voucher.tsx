@@ -16,7 +16,7 @@ export default function Voucher(props: Props) {
     return (
         <Rangka aktif="voucher" dasar={props}>
             <Head title="Voucher saya" />
-            <JudulHalaman judul="Voucher saya" sub="Tunjukkan kode ke kasir. Satu kode untuk satu kali pakai, kecuali Gift Voucher yang dipakai bertahap sampai saldo habis." />
+            <JudulHalaman judul="Voucher saya" sub="Tunjukkan kode ke kasir. Satu kode untuk satu kali pakai, kecuali Gift Voucher yang dipakai bertahap sampai saldo habis dan voucher paket yang punya sisa kali pakai." />
             <div className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:px-0">
                 {TAB.map(([k, label]) => <Pil key={k} aktif={tab === k} onClick={() => setTab(k)}>{label} ({jumlah[k]})</Pil>)}
             </div>

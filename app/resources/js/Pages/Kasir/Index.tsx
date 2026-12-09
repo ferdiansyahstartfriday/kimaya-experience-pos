@@ -423,6 +423,7 @@ export default function Kasir(props: Props) {
                                             <div><b className="block text-[13px]">{hasil.voucher.name} &middot; {hasil.voucher.type && TIPE[hasil.voucher.type][0]}</b><span className="text-[11px]">Berlaku s/d {hasil.voucher.expires_on && tglLokal(hasil.voucher.expires_on, true)}</span></div>
                                             <b className="text-[15px]">-{rp(hasil.voucher.amount)}</b>
                                         </div>
+                                        {hasil.voucher.uses_left !== null && <div className="mt-2 rounded-xl bg-[#EFEAFB] px-3 py-2 text-[12px] text-[#7C5CDB]">Voucher layanan multi-pakai: sisa <b>{hasil.voucher.uses_left}x</b>, sesudah transaksi ini sisa <b>{Math.max(0, hasil.voucher.uses_left - 1)}x</b>.</div>}
                                         {hasil.voucher.balance !== null && (
                                             <div className="mt-2 rounded-xl bg-[#EFEAFB] px-3 py-2 text-[12px] text-[#7C5CDB]">
                                                 <div className="flex items-center gap-2"><span className="shrink-0">Pakai</span><div className="flex-1"><InputRp className={sel} value={vch.jumlah ?? ''} onChange={(v) => setVch({ ...vch, jumlah: v })} placeholder={num(hasil.voucher.amount)} /></div></div>

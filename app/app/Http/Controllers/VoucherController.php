@@ -275,7 +275,7 @@ class VoucherController extends Controller
         if ($asal) { $where[] = 'c.source = ?'; $bind[] = $asal; }
         if ($q !== '') { $where[] = '(c.code LIKE ? OR cu.name LIKE ? OR c.recipient_name LIKE ? OR cu.phone LIKE ? OR c.recipient_phone LIKE ?)'; array_push($bind, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%"); }
 
-        $data = Page::of("c.id, c.code, c.name, c.source, c.balance, c.terms, c.expires_on, c.issued_at, c.reason, $turunan AS state, COALESCE(cu.name, c.recipient_name) AS who, COALESCE(cu.phone, c.recipient_phone) AS phone, c.sale_id, s.invoice_no, u.name AS issuer",
+        $data = Page::of("c.id, c.code, c.name, c.source, c.balance, c.uses_left, c.terms, c.expires_on, c.issued_at, c.reason, $turunan AS state, COALESCE(cu.name, c.recipient_name) AS who, COALESCE(cu.phone, c.recipient_phone) AS phone, c.sale_id, s.invoice_no, u.name AS issuer",
             'FROM voucher_codes c LEFT JOIN customers cu ON cu.id = c.customer_id LEFT JOIN sales s ON s.id = c.sale_id JOIN users u ON u.id = c.issued_by WHERE '.implode(' AND ', $where), $bind, 'c.id DESC', (int) $request->query('page', 1));
         $data['rows'] = array_map(function ($c) {
             $t = json_decode($c->terms, true);
@@ -335,7 +335,7 @@ class VoucherController extends Controller
 
         return [
             'id' => (int) $c->id, 'code' => $c->code, 'name' => $c->name, 'state' => $state, 'nilai' => $nilai,
-            'sekali' => match ($t['type']) { 'nominal' => 'sekali pakai, sisa nilai hangus', 'gift' => 'bisa dipakai bertahap sampai saldo habis', default => 'sekali pakai' },
+            'sekali' => $c->uses_left !== null ? ($state === 'used' || $c->uses_left === 0 ? 'voucher multi-pakai, sudah habis dipakai' : "voucher multi-pakai, sisa {$c->uses_left}x") : match ($t['type']) { 'nominal' => 'sekali pakai, sisa nilai hangus', 'gift' => 'bisa dipakai bertahap sampai saldo habis', default => 'sekali pakai' },
             'layanan' => Voucher::layananTeks($t['services']), 'cabang' => ucfirst(Voucher::cabangTeks($t)),
             'min' => $t['min_transaction'] ? (int) $t['min_transaction'] : null, 'syarat' => $t['description'] ?? null,
             'asal' => $c->source === 'sold' ? ['jenis' => 'Dijual', 'invoice' => $c->sale_invoice, 'sale_id' => $c->sale_id] : ['jenis' => 'Gratis', 'oleh' => $c->issuer, 'alasan' => $c->reason],

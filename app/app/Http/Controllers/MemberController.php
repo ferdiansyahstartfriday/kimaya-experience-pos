@@ -163,7 +163,7 @@ class MemberController extends Controller
     {
         $hari = Member::hariIni()->toDateString();
         $segera = Member::hariIni()->addDays(self::SEGERA_HARI)->toDateString();
-        $rows = DB::select("SELECT code, name, expires_on, status, terms, balance FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status <> 'cancelled'
+        $rows = DB::select("SELECT code, name, expires_on, status, terms, balance, uses_left FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status <> 'cancelled'
             ORDER BY (status = 'active' AND expires_on >= ?) DESC, expires_on DESC LIMIT ".$batas, [$c->id, $c->phone, $hari]);
         $terms = array_map(fn ($v) => json_decode($v->terms, true) ?: [], $rows);
         $ids = array_values(array_unique(array_merge(...array_map(fn ($t) => $t['branch_ids'] ?? [], $terms) ?: [[]])));
@@ -179,6 +179,7 @@ class MemberController extends Controller
                 'jenis' => $t['type'] ?? null, 'nilai' => $t['value'] ?? null,
                 'durasi' => $v->balance === null && preg_match('/(\d+)\s*menit/i', $v->name, $m) ? (int) $m[1] : null,
                 'saldo' => $v->balance === null ? null : (int) $v->balance,   // Gift Voucher: sisa saldo; nilai = nominal awal
+                'sisa_pakai' => $v->uses_left === null ? null : (int) $v->uses_left,   // voucher layanan multi-pakai (impor Zenwel): sisa kali pakai
             ];
         }, $rows, $terms);
     }

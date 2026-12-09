@@ -8,6 +8,7 @@ export type Voucher = {
     code: string; name: string; expires_on: string; status: string; state: 'aktif' | 'dipakai' | 'kedaluwarsa';
     segera: boolean; cabang: string[] | null; jenis: string | null; nilai: number | null; durasi: number | null;
     saldo: number | null;   // Gift Voucher: sisa saldo (dipakai bertahap)
+    sisa_pakai: number | null;   // voucher layanan multi-pakai: sisa kali pakai
 };
 export type Halaman = { page: number; perPage: number; total: number; lastPage: number };
 
@@ -86,6 +87,7 @@ export function Tiket({ v }: { v: Voucher }) {
                 <Chip nada={nada}>{label}</Chip>
                 <div className="mt-3 text-[17px] font-semibold">{v.name}</div>
                 {v.saldo !== null && <div className="mt-1 text-[14px] font-semibold text-pri">Saldo {rp(v.saldo)}{v.nilai ? ` dari ${rp(v.nilai)}` : ''}</div>}
+                {v.sisa_pakai !== null && <div className="mt-1 text-[14px] font-semibold text-pri">Sisa {v.sisa_pakai}x pakai</div>}
                 <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-ink2">
                     <span className="flex items-center gap-1.5"><CalendarBlank size={16} className="text-mute" />Berlaku s/d {tglLokal(v.expires_on, true)}</span>
                     <span className="flex items-center gap-1.5"><MapPin size={16} className="text-mute" />{labelCabang(v.cabang)}</span>

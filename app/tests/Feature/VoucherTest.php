@@ -710,6 +710,23 @@ class VoucherTest extends TestCase
         $this->assertSame(['active', 1, null], [$v->status, (int) $v->uses_left, $v->used_sale_id]);
     }
 
+    // Sisa kali pakai tampil di semua layar: Kasir (hitung), profil customer, daftar kode, dan halaman Cek
+    public function test_sisa_kali_pakai_tampil_di_kasir_profil_daftar_kode_dan_cek(): void
+    {
+        $kode = $this->kode($this->tpl(['type' => 'free_treatment', 'value' => null], [[$this->balinese, null]]));
+        DB::table('voucher_codes')->where('code', $kode)->update(['uses_left' => 3, 'customer_id' => $this->cust]);
+
+        $this->assertSame(3, $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]])['voucher']['uses_left']);
+        $this->assertSame(3, $this->getJson("/kasir/customer/{$this->cust}")->assertOk()->json('vouchers.0.uses_left'));
+
+        $this->actingAs($this->admin);
+        $this->get("/customer?id={$this->cust}")->assertInertia(fn (Assert $p) => $p->where('selected.vouchers.0.uses_left', 3));
+        $this->get('/voucher/kode')->assertInertia(fn (Assert $p) => $p->where('codes.rows.0.uses_left', 3));
+        $this->get("/voucher/cek?kode=$kode")->assertInertia(fn (Assert $p) => $p->where('detail.sekali', 'voucher multi-pakai, sisa 3x'));
+        DB::table('voucher_codes')->where('code', $kode)->update(['uses_left' => 0, 'status' => 'used']);
+        $this->get("/voucher/cek?kode=$kode")->assertInertia(fn (Assert $p) => $p->where('detail.sekali', 'voucher multi-pakai, sudah habis dipakai'));
+    }
+
     public function test_voucher_layanan_tanpa_batas_layanan_ditolak_bila_keranjang_tanpa_layanan(): void
     {
         $kode = $this->kode($this->tpl(['type' => 'free_treatment', 'value' => null]));   // tanpa daftar layanan (impor Zenwel yang tak terpetakan)

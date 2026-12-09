@@ -2,7 +2,7 @@ import { Badge } from '@/Components/ui';
 import { rp } from '@/lib/format';
 
 // Voucher milik customer (Support\Voucher::milik): dipakai di profil Customer (semua status) dan Kasir (aktif saja + tombol Pakai)
-export type VoucherMilik = { code: string; name: string; status: 'active' | 'used' | 'expired'; source: 'sold' | 'free'; expires: string; value: number | null; type: string | null; balance: number | null };
+export type VoucherMilik = { code: string; name: string; status: 'active' | 'used' | 'expired'; source: 'sold' | 'free'; expires: string; value: number | null; type: string | null; balance: number | null; uses_left: number | null };
 
 const STATUS = { active: ['Aktif', 'green'], used: ['Terpakai', 'grey'], expired: ['Kedaluwarsa', 'grey'] } as const;
 
@@ -16,6 +16,7 @@ export default function DaftarVoucher({ items, onPakai, pakaiOff }: { items: Vou
                         <div className="text-[12px] text-[#8C8C8C]">
                             <span className="font-mono font-semibold text-[#5F5F5F]">{v.code}</span> · s/d {v.expires}
                             {v.balance !== null && ` · Saldo ${rp(v.balance)}${v.value ? ` dari ${rp(v.value)}` : ''}`}
+                            {v.uses_left !== null && ` · Sisa ${v.uses_left}x`}
                         </div>
                     </div>
                     {onPakai && <button type="button" disabled={pakaiOff} onClick={() => onPakai(v.code)} className="shrink-0 rounded-full border border-pri px-3 py-1 text-[12px] font-semibold text-pri disabled:border-[#DADADA] disabled:text-[#B5B5B5]">Pakai</button>}

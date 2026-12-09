@@ -6,7 +6,7 @@ import { hpTampil, rp } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 import { StateBadge, TerbitGratis, VoucherLayout, type Aktif, type State } from './shared';
 
-type Row = { id: number; code: string; name: string; balance: number | null; source: 'sold' | 'free'; state: State; who: string | null; phone: string | null; sale_id: number | null; invoice_no: string | null; issuer: string; terbit: string; berlaku: string; wa: string | null };
+type Row = { id: number; code: string; name: string; balance: number | null; uses_left: number | null; source: 'sold' | 'free'; state: State; who: string | null; phone: string | null; sale_id: number | null; invoice_no: string | null; issuer: string; terbit: string; berlaku: string; wa: string | null };
 type Props = {
     codes: Paged<Row>;
     filter: { q: string; status: State | null; asal: 'sold' | 'free' | null };
@@ -39,7 +39,7 @@ export default function Kode({ codes, filter, counts, terbit, aktif }: Props) {
                                 <tr key={c.id} className={zebra(i)}>
                                     <td className="px-3 py-3 text-[#8C8C8C]">{(codes.page - 1) * codes.per + i + 1}</td>
                                     <td className="whitespace-nowrap px-3 py-3 font-mono text-[13px] font-semibold">{c.code}</td>
-                                    <td className="px-3 py-3 text-[#5F5F5F]">{c.name}{c.balance !== null && <div className="text-[11px] font-semibold text-pri">Saldo {rp(c.balance)}</div>}</td>
+                                    <td className="px-3 py-3 text-[#5F5F5F]">{c.name}{c.balance !== null && <div className="text-[11px] font-semibold text-pri">Saldo {rp(c.balance)}</div>}{c.uses_left !== null && <div className="text-[11px] font-semibold text-pri">Sisa {c.uses_left}x</div>}</td>
                                     <td className="px-3 py-3">
                                         <Badge tone={c.source === 'sold' ? 'blue' : 'purple'}>{c.source === 'sold' ? 'Dijual' : 'Gratis'}</Badge>
                                         <div className="mt-0.5 text-[11px]">{c.source === 'sold' && c.sale_id ? <Link href={`/customer/faktur/${c.sale_id}`} className="text-pri">{c.invoice_no}</Link> : <span className="text-[#8C8C8C]">oleh {c.issuer}</span>}</div>
