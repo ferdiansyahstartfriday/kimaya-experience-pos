@@ -324,7 +324,7 @@ class VoucherController extends Controller
     private function detail(object $c, bool $bisaBatal): array
     {
         $t = json_decode($c->terms, true);
-        $pakai = DB::select('SELECT s.id, s.invoice_no, s.sold_at, s.status, b.name AS branch, cu.name AS customer, p.amount FROM sale_payments p JOIN sales s ON s.id = p.sale_id JOIN branches b ON b.id = s.branch_id LEFT JOIN customers cu ON cu.id = s.customer_id WHERE p.voucher_code_id = ? ORDER BY s.sold_at DESC, s.id DESC', [$c->id]);
+        $pakai = DB::select('SELECT s.id, s.invoice_no, s.sold_at, s.status, b.name AS branch, cu.name AS customer, cu.phone, p.amount FROM sale_payments p JOIN sales s ON s.id = p.sale_id JOIN branches b ON b.id = s.branch_id LEFT JOIN customers cu ON cu.id = s.customer_id WHERE p.voucher_code_id = ? ORDER BY s.sold_at DESC, s.id DESC', [$c->id]);
         $state = Voucher::status($c);
         $nilai = match ($t['type']) {
             'nominal' => 'Nominal  ·  Rp '.number_format($t['value'], 0, ',', '.'),
@@ -342,7 +342,7 @@ class VoucherController extends Controller
             'terbit' => Voucher::tgl($c->issued_at, true), 'issuer' => $c->issuer, 'berlaku' => Voucher::tgl($c->expires_on),
             'pembeli' => $c->source === 'sold' ? ['name' => $c->cust_name, 'phone' => $c->cust_phone] : ['name' => $c->recipient_name, 'phone' => $c->recipient_phone],
             'dibatalkan' => $c->status === 'cancelled' ? ['at' => Voucher::tgl($c->cancelled_at, true), 'alasan' => $c->cancel_reason] : null,
-            'pakai' => array_map(fn ($p) => ['id' => $p->id, 'tanggal' => Voucher::tgl($p->sold_at, true), 'jam' => Carbon::parse($p->sold_at, 'UTC')->setTimezone(Jadwal::TZ)->format('H.i'), 'branch' => $p->branch, 'invoice' => $p->invoice_no, 'customer' => $p->customer, 'amount' => (int) $p->amount, 'void' => $p->status === 'void'], $pakai),
+            'pakai' => array_map(fn ($p) => ['id' => $p->id, 'tanggal' => Voucher::tgl($p->sold_at, true), 'jam' => Carbon::parse($p->sold_at, 'UTC')->setTimezone(Jadwal::TZ)->format('H.i'), 'branch' => $p->branch, 'invoice' => $p->invoice_no, 'customer' => $p->customer, 'phone' => $p->phone, 'amount' => (int) $p->amount, 'void' => $p->status === 'void'], $pakai),
             'bisaBatal' => $bisaBatal && $c->status === 'active',
         ];
     }

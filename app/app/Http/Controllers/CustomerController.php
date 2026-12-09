@@ -8,6 +8,7 @@ use App\Support\Page;
 use App\Support\Phone;
 use App\Support\Poin;
 use App\Support\Setting;
+use App\Support\Voucher;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,8 +53,8 @@ class CustomerController extends Controller
         }
 
         $list = Page::of(
-            'c.id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, c.notes, c.member_id, '.self::SALDO.' AS points, '.self::KUNJUNGAN_AKHIR.' AS last_visit, '.self::TOTAL.' AS total_sales',
-            'FROM customers c WHERE '.implode(' AND ', $where),
+            'c.id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, c.notes, c.member_id, b.name AS branch, '.self::SALDO.' AS points, '.self::KUNJUNGAN_AKHIR.' AS last_visit, '.self::TOTAL.' AS total_sales',
+            'FROM customers c LEFT JOIN branches b ON b.id = c.branch_id WHERE '.implode(' AND ', $where),
             $bind, 'last_visit DESC, c.id DESC', (int) $request->query('page', 1),
         );
 
@@ -74,8 +75,9 @@ class CustomerController extends Controller
     // Profil + saldo + benefit ulang tahun untuk panel kanan.
     private function profil(int $id): object
     {
-        $c = DB::selectOne('SELECT c.*, '.self::SALDO.' AS points, '.self::TOTAL.' AS total_sales FROM customers c WHERE c.id = ?', [$id]);
+        $c = DB::selectOne('SELECT c.*, b.name AS branch, '.self::SALDO.' AS points, '.self::TOTAL.' AS total_sales FROM customers c LEFT JOIN branches b ON b.id = c.branch_id WHERE c.id = ?', [$id]);
         $poin = Setting::get('poin');
+        $c->vouchers = Voucher::milik($id, $c->phone);   // termasuk yang sudah dipakai / kedaluwarsa, aktif di atas
         $c->points_rp = intdiv((int) $c->points, max(1, (int) $poin['redeem_step'])) * (int) $poin['redeem_value'];
 
         $c->birthday = null;
@@ -128,8 +130,10 @@ class CustomerController extends Controller
 
     private function simpan(array $d): int
     {
-        DB::insert('INSERT INTO customers (name, phone, gender, birth_date, email, address, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
-            [$d['name'], $d['phone'], $d['gender'], $d['birth_date'], $d['email'], $d['address'], $d['notes']]);
+        // cabang daftar: CS = cabangnya; Admin (pusat) dibiarkan kosong, terisi cabang transaksi pertama (Support\Penjualan/Agenda)
+        $u = auth()->user();
+        DB::insert('INSERT INTO customers (name, phone, gender, birth_date, email, address, notes, branch_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
+            [$d['name'], $d['phone'], $d['gender'], $d['birth_date'], $d['email'], $d['address'], $d['notes'], $u->role === 'cs' ? $u->branch_id : null]);
 
         return (int) DB::getPdo()->lastInsertId();
     }
@@ -192,10 +196,10 @@ class CustomerController extends Controller
 
             $catatan = trim(($t->notes ?? '').($t->notes && $s->notes ? "\n" : '').($s->notes ?? '')) ?: null;
             DB::update('UPDATE customers SET gender = COALESCE(gender, ?), birth_date = COALESCE(birth_date, ?), email = COALESCE(email, ?), address = COALESCE(address, ?), notes = ?,
-                member_id = COALESCE(member_id, ?), member_since = COALESCE(member_since, ?), member_sale_id = COALESCE(member_sale_id, ?),
+                member_id = COALESCE(member_id, ?), branch_id = COALESCE(branch_id, ?), member_since = COALESCE(member_since, ?), member_sale_id = COALESCE(member_sale_id, ?),
                 zenwel_visits = zenwel_visits + ?, zenwel_no_shows = zenwel_no_shows + ?, zenwel_total_sales = zenwel_total_sales + ?,
                 zenwel_last_visit_at = GREATEST(COALESCE(zenwel_last_visit_at, ?), COALESCE(?, zenwel_last_visit_at)), updated_at = NOW() WHERE id = ?',
-                [$s->gender, $s->birth_date, $s->email, $s->address, $catatan, $s->member_id, $s->member_since, $s->member_sale_id,
+                [$s->gender, $s->birth_date, $s->email, $s->address, $catatan, $s->member_id, $s->branch_id, $s->member_since, $s->member_sale_id,
                     $s->zenwel_visits, $s->zenwel_no_shows, $s->zenwel_total_sales, $s->zenwel_last_visit_at, $s->zenwel_last_visit_at, $target]);
             DB::delete('DELETE FROM customers WHERE id = ?', [$id]);
             Audit::catat($request->user()->id, 'customer.gabung', 'customers', $target, (array) $s, ['merged_from' => $id]);

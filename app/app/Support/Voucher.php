@@ -52,6 +52,22 @@ class Voucher
         return $c->status === 'active' && $c->expires_on < self::hariIni() ? 'expired' : $c->status;
     }
 
+    // Voucher milik customer, aturan sama dengan app member: dibeli di kasir atas namanya (customer_id) atau dikirim ke nomornya
+    // (gratis / toko online). Kode batal disembunyikan. $aktifSaja = hanya yang masih bisa dipakai (untuk Kasir). Yang aktif di atas.
+    public static function milik(int $customer, ?string $hp, bool $aktifSaja = false): array
+    {
+        $hari = self::hariIni();
+        $rows = DB::select("SELECT code, name, terms, price, balance, expires_on, status, source FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status <> 'cancelled'"
+            .($aktifSaja ? " AND status = 'active' AND expires_on >= ?" : '').' ORDER BY (status = \'active\' AND expires_on >= ?) DESC, expires_on, id',
+            [$customer, $hp, ...($aktifSaja ? [$hari] : []), $hari]);
+
+        return array_map(fn ($v) => [
+            'code' => $v->code, 'name' => $v->name, 'status' => self::status($v), 'source' => $v->source, 'expires' => self::tgl($v->expires_on),
+            'value' => json_decode($v->terms, true)['value'] ?? null, 'type' => json_decode($v->terms, true)['type'] ?? null,
+            'balance' => $v->balance === null ? null : (int) $v->balance,
+        ], $rows);
+    }
+
     // Kunci baris kode yang akan dipakai (FOR UPDATE) sebelum dihitung, supaya satu kode tidak dipakai dua kasir sekaligus
     public static function kunci(array $payments): void
     {

@@ -8,6 +8,7 @@ use App\Support\Voucher;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 // Modul Voucher: template, penerbitan, penjualan di kasir, pemakaian sebagai metode bayar, void, Cek Voucher.
@@ -82,6 +83,27 @@ class VoucherTest extends TestCase
     protected function kode(int $tpl): string
     {
         return Voucher::terbit($tpl, 1, ['source' => 'free', 'user_id' => $this->admin->id, 'reason' => 'tes'])[0];
+    }
+
+    // Voucher milik customer: dibeli atas namanya atau dikirim ke nomornya; Kasir hanya yang aktif, profil semua kecuali batal
+    public function test_voucher_milik_customer_di_kasir_dan_profil(): void
+    {
+        $tpl = $this->tpl(['name' => 'Voucher 200K']);
+        $o = ['source' => 'sold', 'user_id' => $this->admin->id];
+        $beli = Voucher::terbit($tpl, 1, $o + ['customer_id' => $this->cust])[0];
+        $kirim = Voucher::terbit($tpl, 1, $o + ['recipient_phone' => '6281234567890'])[0];
+        $pakai = Voucher::terbit($tpl, 1, $o + ['customer_id' => $this->cust])[0];
+        $batal = Voucher::terbit($tpl, 1, $o + ['customer_id' => $this->cust])[0];
+        Voucher::terbit($tpl, 1, $o + ['customer_id' => $this->member]);   // milik orang lain
+        DB::table('voucher_codes')->where('code', $pakai)->update(['status' => 'used']);
+        DB::table('voucher_codes')->where('code', $batal)->update(['status' => 'cancelled']);
+
+        $aktif = array_column($this->getJson("/kasir/customer/{$this->cust}")->assertOk()->json('vouchers'), 'code');
+        $this->assertEqualsCanonicalizing([$beli, $kirim], $aktif);
+
+        $this->actingAs($this->admin);
+        $this->get("/customer?id={$this->cust}")->assertInertia(fn (Assert $p) => $p->has('selected.vouchers', 3)
+            ->where('selected.vouchers.2.code', $pakai)->where('selected.vouchers.2.status', 'used')->where('selected.vouchers.0.status', 'active'));
     }
 
     protected function metode(string $type): int

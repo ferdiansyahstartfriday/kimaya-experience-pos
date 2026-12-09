@@ -129,12 +129,15 @@ class Penjualan
                 $r['tax_percent'], $r['tax_total'], $r['price_mode'], $r['grand_total'], trim((string) ($in['note'] ?? '')) ?: null, now()->toDateTimeString(),
             ]);
             $sale = (int) DB::getPdo()->lastInsertId();
+            Cabang::daftar($custId, $cabang);
 
             foreach ($r['lines'] as $l) {
                 // voucher dan Magic Card: komisi untuk CS bertugas; layanan dan produk: komisi terapis
                 $jualan = in_array($l['type'], ['voucher', 'membership'], true);
-                [$komisi, $label] = $jualan ? [0, null] : Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
-                [$kCs, $lCs] = $jualan && $cs ? Komisi::cs($l['type'], $l['item_id'], $l['qty'], $l['net']) : [0, null];
+                // produk dengan aturan penerima CS: komisi ke CS bertugas saja, terapis tidak dapat
+                $produkCs = $l['type'] === 'product' && $cs ? Komisi::produkCs((int) $l['item_id'], $l['qty'], $l['net']) : null;
+                [$komisi, $label] = $jualan || $produkCs ? [0, null] : Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
+                [$kCs, $lCs] = $produkCs ?? ($jualan && $cs ? Komisi::cs($l['type'], $l['item_id'], $l['qty'], $l['net']) : [0, null]);
                 DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, item_name, options, therapist_id, qty, price, discount, discount_kind, discount_type_id, discount_reason, net_amount, commission_amount, commission_label, cs_commission_amount, cs_commission_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
                     $sale, $l['type'], $l['item_id'], $l['name'], $l['options'] ? json_encode($l['options']) : null, $jualan ? null : $l['therapist_id'], $l['qty'], $l['price'],
                     $l['discount'], $l['kind'], $l['type_id'], $l['reason'], $l['net'], $komisi, $label, $kCs, $lCs,
@@ -482,8 +485,9 @@ class Penjualan
             if ($kind === 'none') {
                 continue;
             }
-            if ($l['type'] === 'membership' || $l['type'] === 'voucher') {
-                throw $e($l['type'] === 'voucher' ? 'Voucher tidak bisa didiskon.' : 'Magic Card tidak bisa didiskon.');
+            // Magic Card boleh diskon preset/manual per baris (mis. KOL); voucher tidak
+            if ($l['type'] === 'voucher') {
+                throw $e('Voucher tidak bisa didiskon.');
             }
             if (! empty($l['package_item_id'])) {
                 throw $e('Harga paket sudah termasuk potongan, tidak bisa didiskon lagi.');

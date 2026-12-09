@@ -14,7 +14,7 @@ class Komisi
     // Hasil [komisi, label aturan] mis. [12500, '5%'] atau [10000, 'Rp 10.000/unit']; tanpa aturan [0, null].
     public static function hitung(string $scope, ?int $item, ?int $terapis, int $qty, int $net): array
     {
-        $aturan = DB::select('SELECT id, therapist_id, item_id, type, value FROM commission_rules WHERE scope = ? AND is_active = 1 AND (therapist_id IS NULL OR therapist_id = ?) AND (item_id IS NULL OR item_id = ?)',
+        $aturan = DB::select("SELECT id, therapist_id, item_id, type, value FROM commission_rules WHERE scope = ? AND recipient = 'terapis' AND is_active = 1 AND (therapist_id IS NULL OR therapist_id = ?) AND (item_id IS NULL OR item_id = ?)",
             [$scope, (int) $terapis, (int) $item]);
 
         // aturan yang paling spesifik di depan; skor sama = aturan terlama (id kecil) agar hasilnya selalu tetap
@@ -35,6 +35,15 @@ class Komisi
             : self::aturanCs($kind);
 
         return $r && $r->value > 0 ? self::nilai($r->type, (int) $r->value, $qty, $net) : [0, null];
+    }
+
+    // Komisi CS untuk satu baris produk: aturan produk ber-penerima CS (produk itu > semua produk). Ada aturan = hanya CS yang dapat
+    // (terapis 0, juga bila nilainya 0). Tanpa aturan CS = null, komisi terapis berjalan seperti biasa.
+    public static function produkCs(int $produk, int $qty, int $net): ?array
+    {
+        $r = DB::selectOne("SELECT type, value FROM commission_rules WHERE scope = 'product' AND recipient = 'cs' AND is_active = 1 AND (item_id IS NULL OR item_id = ?) ORDER BY item_id IS NULL, id LIMIT 1", [$produk]);
+
+        return $r ? ($r->value > 0 ? self::nilai($r->type, (int) $r->value, $qty, $net) : [0, null]) : null;
     }
 
     // Satu aturan aktif cakupan voucher / membership (tanpa terapis dan item)

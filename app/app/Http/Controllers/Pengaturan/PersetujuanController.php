@@ -21,7 +21,7 @@ class PersetujuanController extends Controller
     {
         $tab = array_key_exists($request->query('tab'), self::TAB) ? $request->query('tab') : 'menunggu';
         $list = Page::of(
-            'r.id, r.sale_id, r.type, r.reason, r.status, r.requested_at, r.decided_at, r.decision_note, r.refund_method_id, r.refunded_at, s.invoice_no, s.sold_at, s.grand_total, s.refund_status, b.name AS branch, c.name AS customer, u.name AS requester, u.role AS requester_role',
+            'r.id, r.sale_id, r.type, r.reason, r.status, r.requested_at, r.decided_at, r.decision_note, r.refund_method_id, r.refunded_at, s.invoice_no, s.sold_at, s.grand_total, s.refund_status, b.name AS branch, c.name AS customer, c.phone, u.name AS requester, u.role AS requester_role',
             'FROM sale_requests r JOIN sales s ON s.id = r.sale_id JOIN branches b ON b.id = s.branch_id LEFT JOIN customers c ON c.id = s.customer_id JOIN users u ON u.id = r.requested_by WHERE r.status = ?',
             [self::TAB[$tab]], $tab === 'menunggu' ? 'r.requested_at' : 'r.decided_at DESC, r.id DESC', (int) $request->query('page', 1),
         );
@@ -90,7 +90,7 @@ class PersetujuanController extends Controller
 
         return [
             'id' => (int) $r->id, 'invoice_no' => $r->invoice_no, 'sale_id' => (int) $r->sale_id, 'type' => $r->type, 'status' => $r->status, 'reason' => $r->reason,
-            'customer' => $r->customer, 'items' => array_column($items, 'item_name'), 'payments' => $bayar,
+            'customer' => $r->customer, 'phone' => $r->phone, 'items' => array_column($items, 'item_name'), 'payments' => $bayar,
             'decision_note' => $r->decision_note, 'refund_status' => $r->refund_status, 'refunded_at' => $r->refunded_at,
             'refund_method' => $r->refund_method_id ? DB::table('payment_methods')->where('id', $r->refund_method_id)->value('name') : null,
             'dampak' => $r->status === 'pending' ? Penjualan::dampakVoid((int) $r->sale_id) : [],

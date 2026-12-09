@@ -397,6 +397,7 @@ class Toko
                 DB::insert('INSERT INTO customers (name, phone, birth_date, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())', [$p->buyer_name, $hp, $p->buyer_birth_date]);
                 $c = DB::selectOne('SELECT * FROM customers WHERE id = ? FOR UPDATE', [DB::getPdo()->lastInsertId()]);
             }
+            Cabang::daftar((int) $c->id, (int) $p->branch_id);
             if ($c->member_id) {
                 throw ValidationException::withMessages(['customer_id' => "{$c->name} sudah menjadi member."]);
             }

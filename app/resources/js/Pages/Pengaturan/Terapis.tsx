@@ -8,23 +8,40 @@ import type { Paged, SharedProps } from '@/types';
 
 type Sel = { tipe: 'kerja' | 'libur' | 'cuti'; jam: string | null };
 type Jadwal = { weekday: number; start: string; end: string };
-type Libur = { date: string; kind: 'libur' | 'cuti'; reason: string | null };
+type Status = 'kerja' | 'libur' | 'cuti';
+type Tanggal = { date: string; kind: Status; start: string | null; end: string | null; reason: string | null };
 type Kategori = 'terapis' | 'cs';
-type Terapis = { id: number; name: string; phone: string | null; is_active: number; branch_id: number; category: Kategori; cells: Sel[]; jadwal: Jadwal[]; libur: Libur[] };
+type Terapis = { id: number; name: string; phone: string | null; is_active: number; branch_id: number; category: Kategori; cells: Sel[]; jadwal: Jadwal[]; tanggal: Tanggal[] };
 type Props = { therapists: Paged<Terapis>; branches: CabangOpt[]; cabang: number; kategori: Kategori; jumlah: Partial<Record<Kategori, number>>; days: string[]; today: string; prev: string; next: string };
 
 const HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 const SINGKAT = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 // 'YYYY-MM-DD' dibaca sebagai UTC supaya tidak bergeser oleh zona waktu browser
 const tgl = (s: string) => new Date(s + 'T00:00:00Z');
-const hariTgl = (s: string) => `${SINGKAT[(tgl(s).getUTCDay() + 6) % 7]}, ${String(tgl(s).getUTCDate()).padStart(2, '0')} ${BULAN[tgl(s).getUTCMonth()]} ${tgl(s).getUTCFullYear()}`;
+const geser = (s: string, n: number) => new Date(tgl(s).getTime() + n * 864e5).toISOString().slice(0, 10);
+const isoHari = (s: string) => ((tgl(s).getUTCDay() + 6) % 7) + 1;   // 1 = Senin ... 7 = Minggu
+const hariTgl = (s: string) => `${SINGKAT[isoHari(s) - 1]}, ${tgl(s).getUTCDate()} ${BULAN[tgl(s).getUTCMonth()]}`;
+const geserBulan = (ym: string, n: number) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);
 const rentang = (days: string[]) => {
     const a = tgl(days[0]), b = tgl(days[6]);
     return `${a.getUTCDate()}${a.getUTCMonth() !== b.getUTCMonth() ? ' ' + BULAN[a.getUTCMonth()] : ''} - ${b.getUTCDate()} ${BULAN[b.getUTCMonth()]} ${b.getUTCFullYear()}`;
 };
 const LABEL: Record<Kategori, string> = { terapis: 'Terapis', cs: 'CS' };
 const CHIP = { kerja: 'bg-pri-tint text-pri', libur: 'bg-[#EFEFEF] text-[#8C8C8C]', cuti: 'bg-[#FDE8E6] text-[#E5483B]' };
+
+// Tombol status di samping jam: Kerja | Libur | Cuti (sekali klik, warna sama dengan tabel jadwal)
+const PILIH: Record<Status, [string, string]> = { kerja: ['Kerja', 'bg-pri text-white'], libur: ['Libur', 'bg-[#5F5F5F] text-white'], cuti: ['Cuti', 'bg-[#E5483B] text-white'] };
+function StatusPilih({ nilai, opsi, onChange }: { nilai: Status; opsi: Status[]; onChange: (s: Status) => void }) {
+    return (
+        <div role="radiogroup" className="inline-flex rounded-full bg-[#EFEFEF] p-0.5">
+            {opsi.map((s) => (
+                <button type="button" role="radio" aria-checked={nilai === s} key={s} onClick={() => onChange(s)} className={`min-w-[58px] rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${nilai === s ? PILIH[s][1] : 'text-[#5F5F5F] hover:text-[#1F1A16]'}`}>{PILIH[s][0]}</button>
+            ))}
+        </div>
+    );
+}
 
 export default function TerapisPage({ therapists, branches, cabang, kategori, jumlah, days, today, prev, next }: Props) {
     const { can } = usePage<SharedProps>().props;
@@ -35,7 +52,7 @@ export default function TerapisPage({ therapists, branches, cabang, kategori, ju
     return (
         <KartuLayout
             title="Terapis & CS"
-            sub="Jam kerja mingguan dan libur per tanggal. CS dipilih sebagai CS bertugas di kasir dan mendapat komisi penjualan voucher dan Magic Card."
+            sub="Jam kerja mingguan, ditimpa jadwal per tanggal (tukar shift, libur, cuti). CS dipilih sebagai CS bertugas di kasir dan mendapat komisi penjualan voucher dan Magic Card."
             action={can.stafUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> {LABEL[kategori]} baru</Btn>}
         >
             <Head title="Terapis & CS" />
@@ -92,22 +109,39 @@ export default function TerapisPage({ therapists, branches, cabang, kategori, ju
 function TerapisForm({ terapis, branches, cabang, kategori, today, onClose }: { terapis: Terapis | null; branches: CabangOpt[]; cabang: number; kategori: Kategori; today: string; onClose: () => void }) {
     const { data, setData, post, put, processing, errors } = useForm({
         name: terapis?.name ?? '', phone: terapis?.phone ?? '', branch_id: String(terapis?.branch_id ?? cabang), category: terapis?.category ?? kategori, is_active: terapis ? !!terapis.is_active : true,
-        // 7 baris Senin..Minggu; terapis baru: Senin-Sabtu 10.00-18.00, Minggu libur
+        // baris Senin..Minggu (bisa dihapus/ditambah); terapis baru: Senin-Sabtu 10.00-18.00, Minggu libur
         jadwal: HARI.map((_, i) => {
             const j = terapis?.jadwal.find((x) => x.weekday === i + 1);
             return { weekday: i + 1, aktif: terapis ? !!j : i < 6, start: j?.start ?? '10:00', end: j?.end ?? '18:00' };
         }),
-        libur: (terapis?.libur ?? []).map((l) => ({ date: l.date, kind: l.kind, reason: l.reason ?? '' })),
+        // jadwal per tanggal (mendatang), menimpa mingguan
+        tanggal: (terapis?.tanggal ?? []).map((l) => ({ date: l.date, kind: l.kind, start: l.start ?? '10:00', end: l.end ?? '18:00', reason: l.reason ?? '' })),
     });
-    const [baru, setBaru] = useState<{ date: string; kind: 'libur' | 'cuti'; reason: string } | null>(null);
+    const [mode, setMode] = useState<'mingguan' | 'bulanan' | 'rentang'>('mingguan');
+    const [bulan, setBulan] = useState(today.slice(0, 7));
+    const [dari, setDari] = useState(today);
+    const [sampai, setSampai] = useState(geser(today, 6));
 
+    // ---- mingguan
     const hari = (i: number, patch: Partial<(typeof data.jadwal)[number]>) => setData('jadwal', data.jadwal.map((h, j) => (j === i ? { ...h, ...patch } : h)));
     const salin = () => setData('jadwal', data.jadwal.map((h) => (h.aktif ? { ...h, start: data.jadwal[0].start, end: data.jadwal[0].end } : h)));
-    const tambahLibur = () => {
-        if (!baru?.date || data.libur.some((l) => l.date === baru.date)) return;
-        setData('libur', [...data.libur, baru].sort((a, b) => a.date.localeCompare(b.date)));
-        setBaru(null);
+    // hari berikut yang belum ada: setelah baris terakhir, kalau tidak ada lagi ambil yang paling awal
+    const kosong = [1, 2, 3, 4, 5, 6, 7].filter((w) => !data.jadwal.some((h) => h.weekday === w));
+    const hariBaru = kosong.find((w) => w > (data.jadwal[data.jadwal.length - 1]?.weekday ?? 0)) ?? kosong[0];
+    const tambahHari = () => setData('jadwal', [...data.jadwal, { weekday: hariBaru, aktif: true, start: data.jadwal[0]?.start ?? '10:00', end: data.jadwal[0]?.end ?? '18:00' }].sort((a, b) => a.weekday - b.weekday));
+
+    // ---- per tanggal: Bulanan dan Rentang memakai data yang sama, hanya beda jendela tampilan
+    const [awal, akhir] = mode === 'bulanan' ? [`${bulan}-01`, geser(`${geserBulan(bulan, 1)}-01`, -1)] : [dari, sampai];
+    const terlihat = data.tanggal.map((t, i) => ({ ...t, i })).filter((t) => t.date >= awal && t.date <= akhir);
+    let tglBaru = terlihat.length ? geser(terlihat[terlihat.length - 1].date, 1) : awal < today ? today : awal;
+    while (data.tanggal.some((t) => t.date === tglBaru)) tglBaru = geser(tglBaru, 1);
+    const bisaTambahTgl = mode === 'rentang' || tglBaru <= akhir;   // Bulanan berhenti di akhir bulan; Rentang memperpanjang "s/d"
+    const tambahTanggal = () => {
+        const w = data.jadwal.find((h) => h.weekday === isoHari(tglBaru) && h.aktif);   // jam awal ikut jadwal mingguan hari itu
+        setData('tanggal', [...data.tanggal, { date: tglBaru, kind: 'kerja' as Status, start: w?.start ?? '10:00', end: w?.end ?? '18:00', reason: '' }].sort((a, b) => a.date.localeCompare(b.date)));
+        if (mode === 'rentang' && tglBaru > sampai) setSampai(tglBaru);
     };
+    const ubahTgl = (i: number, patch: Partial<(typeof data.tanggal)[number]>) => setData('tanggal', data.tanggal.map((t, j) => (j === i ? { ...t, ...patch } : t)));
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
         const opt = { preserveScroll: true, onSuccess: onClose };
@@ -115,9 +149,24 @@ function TerapisForm({ terapis, branches, cabang, kategori, today, onClose }: { 
     };
     const jam = 'h-9 w-28 rounded-lg border border-[#E4E4E4] px-2 text-center text-[13px] outline-none focus:border-pri disabled:bg-[#F7F7F7]';
     const err = (k: string) => errors[k as keyof typeof errors];
+    const jamDua = (start: string, end: string, set: (p: { start?: string; end?: string }) => void) => (
+        <div className="flex items-center gap-2">
+            <JamInput className={`${jam} !w-[62px]`} value={start} onChange={(v) => set({ start: v })} />
+            <span className="text-[#8C8C8C]">-</span>
+            <JamInput className={`${jam} !w-[62px]`} value={end} onChange={(v) => set({ end: v })} />
+        </div>
+    );
+    const baris = 'grid grid-cols-[96px_minmax(0,1fr)_auto_28px] items-center gap-3 rounded-xl px-3 py-2 odd:bg-[#F9F9F9]';
+    const hapus = (onClick: () => void) => <button type="button" aria-label="Hapus baris" onClick={onClick} className="grid size-7 place-items-center rounded-full text-[#8C8C8C] hover:bg-[#EEE] hover:text-[#E5483B]"><Icon name="close" className="size-4" /></button>;
+    const tambah = (label: string, onClick: () => void, disabled = false) => (
+        <button type="button" onClick={onClick} disabled={disabled} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-dashed border-[#C9D3F5] py-2.5 text-[13px] font-semibold text-pri hover:bg-pri-tint disabled:border-[#E4E4E4] disabled:text-[#B0B0B0] disabled:hover:bg-transparent">
+            <Icon name="plus" className="size-4" /> {label}
+        </button>
+    );
+    const navBtn = 'grid size-8 place-items-center rounded-full text-[16px] hover:bg-white disabled:opacity-30';
 
     return (
-        <Modal title={terapis ? `Edit ${LABEL[terapis.category]}` : `${LABEL[kategori]} baru`} sub={terapis ? `${terapis.name} · ${branches.find((b) => b.id === terapis.branch_id)?.name ?? ''}` : 'Jam kerja dan libur bisa diubah kapan saja'} onClose={onClose}>
+        <Modal lebar title={terapis ? `Edit ${LABEL[terapis.category]}` : `${LABEL[kategori]} baru`} sub={terapis ? `${terapis.name} · ${branches.find((b) => b.id === terapis.branch_id)?.name ?? ''}` : 'Jam kerja dan libur bisa diubah kapan saja'} onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Nama" error={errors.name}><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
@@ -136,53 +185,76 @@ function TerapisForm({ terapis, branches, cabang, kategori, today, onClose }: { 
                     </div>
                 </div>
 
-                <div className="border-t border-[#EEE] pt-3">
-                    <div className="mb-2 flex items-center justify-between"><span className="text-[15px] font-semibold">Jam kerja mingguan</span><button type="button" onClick={salin} className="text-[12px] font-semibold text-pri">Salin Senin ke semua</button></div>
-                    <div className="space-y-2">
-                        {data.jadwal.map((h, i) => (
-                            <div key={h.weekday}>
-                                <div className="grid grid-cols-[44px_72px_1fr] items-center">
-                                    <Toggle on={h.aktif} onChange={(v) => hari(i, { aktif: v })} />
-                                    <span className={`text-[13px] font-medium ${h.aktif ? '' : 'text-[#8C8C8C]'}`}>{HARI[i]}</span>
-                                    {h.aktif ? (
-                                        <div className="flex items-center gap-2">
-                                            <JamInput className={`${jam} !w-[70px] !text-left`} value={h.start} onChange={(v) => hari(i, { start: v })} />
-                                            <span className="text-[#8C8C8C]">-</span>
-                                            <JamInput className={`${jam} !w-[70px] !text-left`} value={h.end} onChange={(v) => hari(i, { end: v })} />
-                                        </div>
-                                    ) : <span className="text-[13px] text-[#8C8C8C]">Libur rutin</span>}
-                                </div>
-                                {err(`jadwal.${i}.end`) && <span className="ml-[116px] text-[12px] text-[#E5483B]">{err(`jadwal.${i}.end`)}</span>}
-                            </div>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="border-t border-[#EEE] pt-3">
-                    <div className="mb-2 flex items-center justify-between">
-                        <span className="text-[15px] font-semibold">Libur & cuti</span>
-                        <button type="button" onClick={() => setBaru(baru ? null : { date: '', kind: 'cuti', reason: '' })} className="rounded-full bg-pri-tint px-4 py-1.5 text-[12px] font-semibold text-pri">+ Tambah</button>
-                    </div>
-                    {baru && (
-                        <div className="mb-2 grid grid-cols-2 sm:grid-cols-[150px_100px_1fr_auto] gap-2">
-                            <input type="date" min={today} className="h-9 rounded-lg border border-[#E4E4E4] px-2 text-[13px]" value={baru.date} onChange={(e) => setBaru({ ...baru, date: e.target.value })} />
-                            <select className="h-9 rounded-lg border border-[#E4E4E4] px-2 text-[13px]" value={baru.kind} onChange={(e) => setBaru({ ...baru, kind: e.target.value as 'libur' | 'cuti' })}><option value="cuti">Cuti</option><option value="libur">Libur</option></select>
-                            <input placeholder="Alasan (opsional)" className="h-9 rounded-lg border border-[#E4E4E4] px-3 text-[13px]" value={baru.reason} onChange={(e) => setBaru({ ...baru, reason: e.target.value })} />
-                            <button type="button" onClick={tambahLibur} disabled={!baru.date} className="rounded-lg bg-pri px-4 text-[12px] font-semibold text-white disabled:opacity-50">Tambah</button>
+                <div className="border-t border-[#EEE] pt-4">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-[15px] font-semibold">Jadwal kerja</span>
+                        <div className="inline-flex rounded-full bg-[#F4F4F4] p-1">
+                            {([['mingguan', 'Mingguan'], ['bulanan', 'Bulanan'], ['rentang', 'Rentang tanggal']] as const).map(([k, l]) => (
+                                <button type="button" key={k} onClick={() => setMode(k)} className={`rounded-full px-4 py-1.5 text-[13px] ${mode === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>
+                            ))}
                         </div>
-                    )}
-                    <div className="max-h-36 space-y-2 overflow-y-auto">
-                        {data.libur.length === 0 && <p className="text-[13px] text-[#8C8C8C]">Tidak ada libur atau cuti mendatang.</p>}
-                        {data.libur.map((l, i) => (
-                            <div key={l.date} className="flex items-center gap-3 rounded-[10px] bg-[#F7F7F7] px-3 py-2 text-[13px]">
-                                <span className="w-36 font-semibold">{hariTgl(l.date)}</span>
-                                <Badge tone={l.kind === 'cuti' ? 'red' : 'grey'}>{l.kind === 'cuti' ? 'Cuti' : 'Libur'}</Badge>
-                                <span className="flex-1 truncate text-[#5F5F5F]">{l.reason}</span>
-                                <button type="button" aria-label="Hapus" onClick={() => setData('libur', data.libur.filter((_, j) => j !== i))} className="text-[#8C8C8C]"><Icon name="close" className="size-4" /></button>
-                            </div>
-                        ))}
                     </div>
-                    {Object.keys(errors).some((k) => k.startsWith('libur')) && <span className="text-[12px] text-[#E5483B]">Tanggal libur harus hari ini atau setelahnya dan tidak boleh ganda.</span>}
+
+                    {mode === 'mingguan' ? (
+                        <>
+                            <div className="mb-2 flex items-center justify-between text-[12px] text-[#8C8C8C]">
+                                <span>Pola dasar tiap minggu. Hari yang tidak ada di daftar dianggap libur rutin.</span>
+                                {data.jadwal.length > 1 && <button type="button" onClick={salin} className="font-semibold text-pri">Salin jam baris pertama ke semua</button>}
+                            </div>
+                            <div className="space-y-1">
+                                {data.jadwal.map((h, i) => (
+                                    <div key={h.weekday}>
+                                        <div className={baris}>
+                                            <span className={`text-[13px] font-semibold ${h.aktif ? '' : 'text-[#8C8C8C]'}`}>{HARI[h.weekday - 1]}</span>
+                                            {h.aktif ? jamDua(h.start, h.end, (p) => hari(i, p)) : <span className="text-[13px] text-[#8C8C8C]">Libur rutin</span>}
+                                            <StatusPilih nilai={h.aktif ? 'kerja' : 'libur'} opsi={['kerja', 'libur']} onChange={(s) => hari(i, { aktif: s === 'kerja' })} />
+                                            {hapus(() => setData('jadwal', data.jadwal.filter((_, j) => j !== i)))}
+                                        </div>
+                                        {err(`jadwal.${i}.end`) && <p className="ml-[108px] text-[12px] text-[#E5483B]">{err(`jadwal.${i}.end`)}</p>}
+                                    </div>
+                                ))}
+                                {data.jadwal.length === 0 && <p className="rounded-xl bg-[#F9F9F9] px-3 py-4 text-center text-[13px] text-[#8C8C8C]">Belum ada hari kerja. Semua hari dianggap libur.</p>}
+                            </div>
+                            {hariBaru && tambah(`Tambah hari ${HARI[hariBaru - 1]}`, tambahHari)}
+                        </>
+                    ) : (
+                        <>
+                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                {mode === 'bulanan' ? (
+                                    <div className="flex items-center rounded-full bg-[#F4F4F4] px-1.5">
+                                        <button type="button" aria-label="Bulan sebelumnya" className={navBtn} disabled={bulan <= today.slice(0, 7)} onClick={() => setBulan(geserBulan(bulan, -1))}>&lsaquo;</button>
+                                        <span className="w-36 text-center text-[13px] font-semibold">{BULAN_PANJANG[+bulan.slice(5, 7) - 1]} {bulan.slice(0, 4)}</span>
+                                        <button type="button" aria-label="Bulan berikutnya" className={navBtn} onClick={() => setBulan(geserBulan(bulan, 1))}>&rsaquo;</button>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-center gap-2 text-[13px]">
+                                        <span className="text-[#8C8C8C]">Dari</span>
+                                        <input type="date" min={today} value={dari} onChange={(e) => { setDari(e.target.value); if (e.target.value > sampai) setSampai(e.target.value); }} className="h-9 rounded-lg border border-[#E4E4E4] px-2 outline-none focus:border-pri" />
+                                        <span className="text-[#8C8C8C]">s/d</span>
+                                        <input type="date" min={dari} value={sampai} onChange={(e) => setSampai(e.target.value)} className="h-9 rounded-lg border border-[#E4E4E4] px-2 outline-none focus:border-pri" />
+                                    </div>
+                                )}
+                                <span className="text-[12px] text-[#8C8C8C]">Tanggal di sini menimpa jadwal mingguan. Yang tidak diisi ikut mingguan.</span>
+                            </div>
+                            <div className="max-h-[340px] space-y-1 overflow-y-auto">
+                                {terlihat.map((t) => (
+                                    <div key={t.date}>
+                                        <div className={baris}>
+                                            <span className="text-[13px] font-semibold">{hariTgl(t.date)}</span>
+                                            {t.kind === 'kerja'
+                                                ? jamDua(t.start, t.end, (p) => ubahTgl(t.i, p))
+                                                : <input placeholder={t.kind === 'cuti' ? 'Alasan cuti (opsional)' : 'Alasan libur (opsional)'} value={t.reason} onChange={(e) => ubahTgl(t.i, { reason: e.target.value })} className="h-9 w-full rounded-lg border border-[#E4E4E4] px-3 text-[13px] outline-none focus:border-pri" />}
+                                            <StatusPilih nilai={t.kind} opsi={['kerja', 'libur', 'cuti']} onChange={(s) => ubahTgl(t.i, { kind: s })} />
+                                            {hapus(() => setData('tanggal', data.tanggal.filter((_, j) => j !== t.i)))}
+                                        </div>
+                                        {(err(`tanggal.${t.i}.end`) || err(`tanggal.${t.i}.date`)) && <p className="ml-[108px] text-[12px] text-[#E5483B]">{err(`tanggal.${t.i}.end`) ?? 'Tanggal harus hari ini atau setelahnya dan tidak boleh ganda.'}</p>}
+                                    </div>
+                                ))}
+                                {terlihat.length === 0 && <p className="rounded-xl bg-[#F9F9F9] px-3 py-4 text-center text-[13px] text-[#8C8C8C]">Belum ada jadwal khusus {mode === 'bulanan' ? 'di bulan ini' : 'di rentang ini'}. Semua tanggal ikut jadwal mingguan.</p>}
+                            </div>
+                            {tambah(bisaTambahTgl ? `Tambah tanggal ${hariTgl(tglBaru)}` : 'Bulan ini sudah terisi sampai akhir', tambahTanggal, !bisaTambahTgl)}
+                        </>
+                    )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 pt-2">

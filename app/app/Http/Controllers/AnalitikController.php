@@ -90,6 +90,8 @@ class AnalitikController extends Controller
         return match ($fmt) {
             'tgl', 'tglp' => Jadwal::wib($v)->format('Y-m-d H:i'),
             'jam' => Jadwal::wib($v)->format('H:i'),
+            // sama dengan hpTampil di layar; berspasi supaya Excel membacanya sebagai teks, bukan angka 6,28E+12
+            'hp' => str_starts_with($v, '62') ? preg_replace('/^(\d{4})(\d{4})(\d+)$/', '$1 $2 $3', '0'.substr($v, 2)) : '+'.$v,
             default => $v,
         };
     }

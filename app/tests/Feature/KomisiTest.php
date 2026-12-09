@@ -260,6 +260,38 @@ class KomisiTest extends TestCase
         $this->get("/komisi?cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->where('kpi.komisi', 10000)->where('kpi.treatment', 0)->where('rincian.rows.0.item_type', 'product')->where('rincian.rows.0.commission_label', 'Rp 5.000/unit'));
     }
 
+    // Aturan produk berpenerima CS: hanya CS bertugas yang dapat, terapis 0; produk lain tetap aturan terapis
+    public function test_produk_dengan_penerima_cs(): void
+    {
+        $this->aturan(['scope' => 'product', 'type' => 'fixed', 'value' => 5000]);
+        $lain = DB::table('products')->insertGetId(['sku' => 'P-2', 'name' => 'Aroma Oil', 'unit' => 'pcs', 'price' => 50000, 'is_sellable' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($this->admin);
+        $this->post('/komisi/aturan', ['scope' => 'product', 'recipient' => 'cs', 'therapist_id' => $this->aya, 'item_id' => $this->produk, 'type' => 'fixed', 'value' => 25000])->assertSessionDoesntHaveErrors();
+        $r = DB::table('commission_rules')->orderByDesc('id')->first();
+        $this->assertSame(['cs', null], [$r->recipient, $r->therapist_id]);   // terapis diabaikan untuk penerima CS
+        $this->post('/komisi/aturan', ['scope' => 'product', 'recipient' => 'cs', 'item_id' => $this->produk, 'type' => 'fixed', 'value' => 1])->assertSessionHasErrors('item_id');   // duplikat
+
+        // beberapa produk dicentang = satu aturan per produk; satu bentrok = tidak ada yang tersimpan
+        $ketiga = DB::table('products')->insertGetId(['sku' => 'P-3', 'name' => 'Body Scrub', 'unit' => 'pcs', 'price' => 50000, 'is_sellable' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $n = DB::table('commission_rules')->count();
+        $this->post('/komisi/aturan', ['scope' => 'product', 'recipient' => 'cs', 'item_ids' => [$ketiga, $this->produk], 'type' => 'fixed', 'value' => 25000])->assertSessionHasErrors(['item_id' => 'Body Lotion: sudah ada aturan aktif untuk kombinasi cakupan, penerima, terapis, dan item ini. Ubah atau nonaktifkan aturan yang lama.']);
+        $this->assertSame($n, DB::table('commission_rules')->count());
+        $this->post('/komisi/aturan', ['scope' => 'product', 'recipient' => 'cs', 'item_ids' => [$ketiga, $ketiga], 'type' => 'fixed', 'value' => 25000])->assertSessionDoesntHaveErrors();
+        $this->assertSame($n + 1, DB::table('commission_rules')->count());   // centang ganda dihitung sekali
+
+        $this->actingAs($this->cs);
+        $sale = $this->jual(['type' => 'product', 'product_id' => $this->produk, 'therapist_id' => $this->aya, 'qty' => 2], 100000);
+        $i = DB::table('sale_items')->where('sale_id', $sale)->first();
+        $this->assertSame([0, 50000, 'Rp 25.000/unit'], [(int) $i->commission_amount, (int) $i->cs_commission_amount, $i->cs_commission_label]);
+        $sale = $this->jual(['type' => 'product', 'product_id' => $lain, 'therapist_id' => $this->aya, 'qty' => 1], 50000);
+        $i = DB::table('sale_items')->where('sale_id', $sale)->first();
+        $this->assertSame([5000, 0], [(int) $i->commission_amount, (int) $i->cs_commission_amount]);
+
+        $this->actingAs($this->admin);
+        $this->get("/komisi?cabang={$this->a}&peran=cs")->assertInertia(fn (Assert $p) => $p->where('kpi.komisi', 50000));
+        $this->get("/komisi?cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->where('kpi.komisi', 5000));
+    }
+
     public function test_ekspor_csv(): void
     {
         $sale = $this->jual($this->layanan($this->aya), 200000);

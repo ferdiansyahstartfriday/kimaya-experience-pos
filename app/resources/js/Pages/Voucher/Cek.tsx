@@ -12,7 +12,7 @@ type Detail = {
     asal: { jenis: 'Dijual'; invoice: string; sale_id: number } | { jenis: 'Gratis'; oleh: string; alasan: string | null };
     terbit: string; issuer: string; berlaku: string; pembeli: { name: string | null; phone: string | null };
     dibatalkan: { at: string; alasan: string | null } | null;
-    pakai: { id: number; tanggal: string; jam: string; branch: string; invoice: string; customer: string | null; amount: number; void: boolean }[];
+    pakai: { id: number; tanggal: string; jam: string; branch: string; invoice: string; customer: string | null; phone: string | null; amount: number; void: boolean }[];
     bisaBatal: boolean;
 };
 type Props = { kode: string; detail: Detail | null; galat: string | null; terakhir: { code: string; name: string; state: State }[] };
@@ -94,7 +94,7 @@ export default function Cek({ kode, detail: d, galat, terakhir }: Props) {
                                             <td className="whitespace-nowrap px-4 py-3">{p.tanggal} {p.jam}</td>
                                             <td className="px-4 py-3">{p.branch}</td>
                                             <td className="px-4 py-3"><Link href={`/customer/faktur/${p.id}`} className="font-semibold text-pri">{p.invoice}</Link>{p.void && <span className="ml-2 text-[11px] text-[#E5483B]">void, kode dikembalikan</span>}</td>
-                                            <td className="px-4 py-3">{p.customer ?? 'Umum'}</td>
+                                            <td className="px-4 py-3">{p.customer ?? 'Umum'}{p.phone && <div className="whitespace-nowrap text-[11px] text-[#8C8C8C]">{hpTampil(p.phone)}</div>}</td>
                                             <td className="px-4 py-3 font-semibold">{rp(p.amount)}</td>
                                         </tr>
                                     ))}

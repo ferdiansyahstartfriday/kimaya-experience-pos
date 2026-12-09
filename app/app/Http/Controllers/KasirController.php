@@ -119,7 +119,7 @@ class KasirController extends Controller
 
         return response()->json([
             'id' => $c->id, 'name' => $c->name, 'phone' => $c->phone, 'memberId' => $c->member_id, 'points' => $c->member_id ? Poin::saldo($id) : 0,
-            'lengkap' => (bool) ($c->phone && $c->birth_date), 'birthday' => $bday,
+            'lengkap' => (bool) ($c->phone && $c->birth_date), 'birthday' => $bday, 'vouchers' => Voucher::milik($id, $c->phone, true),
         ]);
     }
 
@@ -141,15 +141,18 @@ class KasirController extends Controller
         return back();
     }
 
-    // CS aktif di cabang + bertugas (jam sekarang masuk jam kerja hari ini, tidak libur/cuti). Kasir memakai yang bertugas sebagai pilihan awal.
+    // CS aktif di cabang + bertugas (jam sekarang masuk jam kerja hari ini). Jadwal per tanggal menimpa mingguan: libur/cuti = tidak bertugas, kerja = pakai jam tanggal itu.
     private function csCabang(int $cabang): array
     {
         $now = now(Jadwal::TZ);
+        $jam = $now->format('H:i:s');
 
         return array_map(fn ($r) => ['id' => (int) $r->id, 'name' => $r->name, 'bertugas' => (bool) $r->bertugas], DB::select("SELECT t.id, t.name,
-                EXISTS (SELECT 1 FROM therapist_schedules s WHERE s.therapist_id = t.id AND s.weekday = ? AND s.start_time <= ? AND s.end_time >= ?)
-                AND NOT EXISTS (SELECT 1 FROM therapist_leaves l WHERE l.therapist_id = t.id AND l.date = ?) AS bertugas
-            FROM therapists t WHERE t.branch_id = ? AND t.is_active = 1 AND t.category = 'cs' ORDER BY t.name", [$now->isoWeekday(), $now->format('H:i:s'), $now->format('H:i:s'), $now->toDateString(), $cabang]));
+                IF(l.kind IS NULL,
+                    EXISTS (SELECT 1 FROM therapist_schedules s WHERE s.therapist_id = t.id AND s.weekday = ? AND s.start_time <= ? AND s.end_time >= ?),
+                    l.kind = 'kerja' AND l.start_time <= ? AND l.end_time >= ?) AS bertugas
+            FROM therapists t LEFT JOIN therapist_leaves l ON l.therapist_id = t.id AND l.date = ?
+            WHERE t.branch_id = ? AND t.is_active = 1 AND t.category = 'cs' ORDER BY t.name", [$now->isoWeekday(), $jam, $jam, $jam, $jam, $now->toDateString(), $cabang]));
     }
 
     // Template voucher yang bisa dijual di cabang ini (katalog tab Voucher)

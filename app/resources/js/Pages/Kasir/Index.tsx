@@ -5,6 +5,7 @@ import { JamInput, Badge, Btn, Icon, InputRp, inputCls } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { hpTampil, num, rp, tglLokal } from '@/lib/format';
 import { CustomerForm } from '../Customer/Modals';
+import DaftarVoucher from '@/Components/VoucherMilik';
 import { nilaiTeks, TIPE } from '../Voucher/shared';
 import { PilihCabang, PilihLayanan } from './Modals';
 import { digit, pesanPertama, postJson, uang, type Bayar, type Cust, type Disc, type Hasil, type Layanan, type Line, type Metode, type Paket, type Props, type Varian } from './shared';
@@ -170,7 +171,7 @@ export default function Kasir(props: Props) {
     const opsiDiskon = (l: Line) => {
         const lain = lines.some((x) => x.key !== l.key && x.discount.kind === 'member');
         const ultah = cust?.birthday && !cust.birthday.claimed && l.type === 'service' && l.variant_id === cust.birthday.variantId && !lines.some((x) => x.key !== l.key && x.discount.kind === 'birthday');
-        const bebas = l.type !== 'membership' && !lain;
+        const bebas = !lain;
 
         return [
             { v: 'none', t: 'Tanpa diskon', off: false },
@@ -303,6 +304,13 @@ export default function Kasir(props: Props) {
                         </div>
                     )}
                     {cust?.birthday && !cust.birthday.claimed && <div className="mt-2 rounded-xl bg-[#FFF4D6] px-3 py-2 text-[12px] text-[#B7791F]">Benefit ulang tahun: {cust.birthday.treatment} gratis, berlaku s/d {tglLokal(cust.birthday.until)}.</div>}
+                    {/* voucher aktif milik customer; Pakai = isi kode ke baris Voucher di pembayaran (aturan sama dengan tombol + Voucher) */}
+                    {cust && cust.vouchers.length > 0 && (
+                        <div className="mt-2">
+                            <div className="mb-1 text-[12px] font-semibold text-[#5F5F5F]">Voucher aktif ({cust.vouchers.length})</div>
+                            <DaftarVoucher items={cust.vouchers} onPakai={metodeVoucher ? (code) => setVch({ code }) : undefined} pakaiOff={!!vch || !lines.length || adaMember} />
+                        </div>
+                    )}
 
                     <div className="mt-3 space-y-3">
                         {!lines.length && <div className="grid h-40 place-items-center text-center text-[13px] text-[#8C8C8C]">Keranjang kosong. Pilih layanan atau produk di kiri.</div>}
@@ -330,7 +338,7 @@ export default function Kasir(props: Props) {
                                     ))}
                                     {l.amount !== undefined && row('Nominal', <InputRp className={sel} value={l.amount} onChange={(v) => ubah(l.key, { amount: v })} placeholder={(() => { const g = voucher.find((x) => x.id === l.voucher_id); return g ? `${num(g.min ?? 0)} - ${num(g.max ?? 0)}` : ''; })()} />)}
                                     {l.type === 'membership' && row('Harga', <b className="text-right text-[15px]">{rp(member.price)}</b>)}
-                                    {(l.type === 'service' || l.type === 'product') && !l.paket && row('Diskon', (
+                                    {(l.type === 'service' || l.type === 'product' || l.type === 'membership') && !l.paket && row('Diskon', (
                                         <div>
                                             <select value={nilaiDiskon(l.discount)} onChange={(e) => ubah(l.key, { discount: pilihDiskon(e.target.value) })} className={`${sel} ${l.discount.kind === 'member' || l.discount.kind === 'birthday' ? 'text-[#2EAE74]' : ''}`}>
                                                 {opsiDiskon(l).map((o) => <option key={o.v} value={o.v} disabled={o.off}>{o.t}</option>)}

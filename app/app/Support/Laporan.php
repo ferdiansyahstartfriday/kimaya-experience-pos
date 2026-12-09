@@ -58,7 +58,7 @@ class Laporan
         'saldopoin' => ['Member & Poin', 'Saldo poin', self::AO, 'rentang'],
         'ulangtahun' => ['Member & Poin', 'Klaim ulang tahun', self::SEMUA, 'rentang'],
         'koreksi' => ['Staf', 'Koreksi komisi per faktur', ['admin'], 'rentang'],
-        'komisi' => ['Staf', 'Laporan komisi', self::AO, 'rentang', '/komisi'],
+        'komisi' => ['Staf', 'Laporan komisi', ['admin'], 'rentang', '/komisi'],   // /komisi bukan menu Owner (config/permissions.php), jadi tautannya hanya untuk Admin
     ];
 
     // Katalog untuk satu role, dikelompokkan per kategori (urutan kategori mengikuti KATALOG)
@@ -126,15 +126,15 @@ class Laporan
     // Baris daftar faktur (dipakai harian, rentang, daftar faktur)
     private static function fakturBagian(string $judul, string $where, array $bind, bool $lengkap, bool $status = false, bool $aksi = false): array
     {
-        $kolom = [['invoice_no', 'Faktur', 'faktur'], $lengkap ? ['sold_at', 'Tanggal', 'tgl'] : ['sold_at', 'Jam', 'jam'], ['customer', 'Customer']];
+        $kolom = [['invoice_no', 'Faktur', 'faktur'], $lengkap ? ['sold_at', 'Tanggal', 'tgl'] : ['sold_at', 'Jam', 'jam'], ['customer', 'Customer'], ['phone', 'No HP', 'hp']];
         $lengkap && $kolom[] = ['cabang', 'Cabang'];
         $kolom[] = ['metode', 'Metode'];
         $kolom[] = ['grand_total', 'Total', 'rpb'];
         $status && $kolom[] = ['status', 'Status', 'status'];
         $aksi && $kolom[] = ['aksi', 'Aksi', 'struk'];
 
-        return ['judul' => $judul, 'noun' => 'faktur', 'cariPh' => 'Cari faktur atau customer', 'cari' => ['s.invoice_no', 'c.name'], 'kolom' => $kolom,
-            'select' => "s.id AS sale_id, s.invoice_no, s.sold_at, COALESCE(c.name, 'Umum') AS customer, b.name AS cabang, ".self::METODE.' AS metode, s.grand_total, s.status',
+        return ['judul' => $judul, 'noun' => 'faktur', 'cariPh' => 'Cari faktur, nama, atau HP', 'cari' => ['s.invoice_no', 'c.name', 'c.phone'], 'kolom' => $kolom,
+            'select' => "s.id AS sale_id, s.invoice_no, s.sold_at, COALESCE(c.name, 'Umum') AS customer, c.phone, b.name AS cabang, ".self::METODE.' AS metode, s.grand_total, s.status',
             'from' => 'FROM sales s JOIN branches b ON b.id = s.branch_id LEFT JOIN customers c ON c.id = s.customer_id', 'where' => $where, 'bind' => $bind, 'order' => 's.sold_at DESC, s.id DESC'];
     }
 
@@ -305,8 +305,8 @@ class Laporan
 
         return [
             'kpi' => [['Faktur di-void', $k->n, 'num', 'periode ini'], ['Nilai di-void', $k->total, 'rp', 'total faktur'], ['Refund menunggu', (int) $k->tunggu, 'num', 'uang belum dikembalikan'], ['Sudah refund', (int) $k->refund, 'num', 'uang sudah dikembalikan']],
-            'bagian' => [['judul' => 'Faktur di-void', 'kolom' => [['invoice_no', 'Faktur', 'faktur'], ['sold_at', 'Tanggal', 'tgl'], ['customer', 'Customer'], ['cabang', 'Cabang'], ['grand_total', 'Total', 'rp'], ['alasan', 'Alasan'], ['refund', 'Refund'], ['oleh', 'Di-void oleh']], 'cari' => ['s.invoice_no', 'c.name'],
-                'select' => "s.id AS sale_id, s.invoice_no, s.sold_at, COALESCE(c.name, 'Umum') AS customer, b.name AS cabang, s.grand_total, r.reason AS alasan, CASE s.refund_status WHEN 'none' THEN '-' WHEN 'pending' THEN 'Menunggu' ELSE 'Sudah refund' END AS refund, u.name AS oleh",
+            'bagian' => [['judul' => 'Faktur di-void', 'kolom' => [['invoice_no', 'Faktur', 'faktur'], ['sold_at', 'Tanggal', 'tgl'], ['customer', 'Customer'], ['phone', 'No HP', 'hp'], ['cabang', 'Cabang'], ['grand_total', 'Total', 'rp'], ['alasan', 'Alasan'], ['refund', 'Refund'], ['oleh', 'Di-void oleh']], 'cari' => ['s.invoice_no', 'c.name', 'c.phone'],
+                'select' => "s.id AS sale_id, s.invoice_no, s.sold_at, COALESCE(c.name, 'Umum') AS customer, c.phone, b.name AS cabang, s.grand_total, r.reason AS alasan, CASE s.refund_status WHEN 'none' THEN '-' WHEN 'pending' THEN 'Menunggu' ELSE 'Sudah refund' END AS refund, u.name AS oleh",
                 'from' => "FROM sales s JOIN branches b ON b.id = s.branch_id LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN sale_requests r ON r.sale_id = s.id AND r.status = 'approved' LEFT JOIN users u ON u.id = r.decided_by",
                 'where' => $w, 'bind' => $b, 'order' => 's.sold_at DESC']],
         ];
@@ -395,8 +395,8 @@ class Laporan
 
         return [
             'kpi' => [['Kode terjual', $k->n, 'num', 'faktur selesai'], ['Nilai penjualan', $k->total, 'rp', 'harga jual voucher']],
-            'bagian' => [['judul' => 'Voucher terjual', 'kolom' => [['invoice_no', 'Faktur', 'faktur'], ['sold_at', 'Tanggal', 'tgl'], ['customer', 'Customer'], ['voucher', 'Voucher', 'txt', 'code'], ['cabang', 'Cabang'], ['price', 'Nilai', 'rp']], 'cari' => ['s.invoice_no', 'c.name', 'vc.name', 'vc.code'],
-                'select' => "s.id AS sale_id, s.invoice_no, s.sold_at, COALESCE(c.name, 'Umum') AS customer, vc.name AS voucher, vc.code, b.name AS cabang, vc.price",
+            'bagian' => [['judul' => 'Voucher terjual', 'kolom' => [['invoice_no', 'Faktur', 'faktur'], ['sold_at', 'Tanggal', 'tgl'], ['customer', 'Customer'], ['phone', 'No HP', 'hp'], ['voucher', 'Voucher', 'txt', 'code'], ['cabang', 'Cabang'], ['price', 'Nilai', 'rp']], 'cari' => ['s.invoice_no', 'c.name', 'c.phone', 'vc.name', 'vc.code'],
+                'select' => "s.id AS sale_id, s.invoice_no, s.sold_at, COALESCE(c.name, 'Umum') AS customer, c.phone, vc.name AS voucher, vc.code, b.name AS cabang, vc.price",
                 'from' => 'FROM voucher_codes vc JOIN sales s ON s.id = vc.sale_id JOIN branches b ON b.id = s.branch_id LEFT JOIN customers c ON c.id = s.customer_id', 'where' => $w, 'bind' => $b, 'order' => 's.sold_at DESC, vc.id']],
         ];
     }
@@ -428,8 +428,8 @@ class Laporan
 
         return [
             'kpi' => [['Kode aktif', $k->n, 'num', 'belum dipakai, belum kedaluwarsa'], ['Nilai belum terpakai', $k->total, 'rp', 'harga jual kode yang dijual + sisa saldo Gift'], ['Saldo Gift beredar', $k->gift, 'rp', 'sisa saldo Gift Voucher, dijual dan gratis']],
-            'bagian' => [['judul' => 'Kode aktif', 'kolom' => [['code', 'Kode'], ['voucher', 'Voucher'], ['expires_on', 'Berlaku sampai', 'tgld'], ['asal', 'Asal'], ['pemilik', 'Pemilik'], ['price', 'Nilai', 'rp']], 'cari' => ['vc.code', 'vc.name', 'vc.recipient_name', 'cu.name'],
-                'select' => "vc.code, vc.name AS voucher, vc.expires_on, IF(vc.source = 'sold', 'Dijual', 'Gratis') AS asal, COALESCE(vc.recipient_name, cu.name, '-') AS pemilik, COALESCE(vc.balance, vc.price) AS price",
+            'bagian' => [['judul' => 'Kode aktif', 'kolom' => [['code', 'Kode'], ['voucher', 'Voucher'], ['expires_on', 'Berlaku sampai', 'tgld'], ['asal', 'Asal'], ['pemilik', 'Pemilik'], ['phone', 'No HP', 'hp'], ['price', 'Nilai', 'rp']], 'cari' => ['vc.code', 'vc.name', 'vc.recipient_name', 'cu.name', 'vc.recipient_phone', 'cu.phone'],
+                'select' => "vc.code, vc.name AS voucher, vc.expires_on, IF(vc.source = 'sold', 'Dijual', 'Gratis') AS asal, COALESCE(vc.recipient_name, cu.name, '-') AS pemilik, COALESCE(vc.recipient_phone, cu.phone) AS phone, COALESCE(vc.balance, vc.price) AS price",
                 'from' => $from, 'where' => $w, 'bind' => $b, 'order' => 'vc.expires_on, vc.id']],
         ];
     }
@@ -451,8 +451,8 @@ class Laporan
             'bagian' => [
                 ['judul' => 'Alasan terbanyak', 'kolom' => [['alasan', 'Alasan'], ['n', 'Agenda', 'numbar']],
                     'select' => "COALESCE(r.name, '(tanpa alasan)') AS alasan, COUNT(*) AS n", 'from' => 'FROM appointments a LEFT JOIN cancellation_reasons r ON r.id = a.cancel_reason_id', 'where' => $w, 'bind' => $b, 'group' => 'GROUP BY r.id, r.name', 'order' => 'n DESC'],
-                ['judul' => 'Daftar agenda', 'kolom' => [['number', 'No agenda'], ['start_at', 'Tanggal', 'tgl'], ['customer', 'Customer'], ['layanan', 'Layanan'], ['cabang', 'Cabang'], ['status', 'Status'], ['alasan', 'Alasan'], ['oleh', 'Dibatalkan oleh']], 'cari' => ['a.number', 'c.name'],
-                    'select' => 'a.number, a.start_at, c.name AS customer, '.self::LAYANAN.' AS layanan, b.name AS cabang, '.self::STATUS_AGENDA." AS status, COALESCE(r.name, '-') AS alasan, COALESCE(u.name, '-') AS oleh",
+                ['judul' => 'Daftar agenda', 'kolom' => [['number', 'No agenda'], ['start_at', 'Tanggal', 'tgl'], ['customer', 'Customer'], ['phone', 'No HP', 'hp'], ['layanan', 'Layanan'], ['cabang', 'Cabang'], ['status', 'Status'], ['alasan', 'Alasan'], ['oleh', 'Dibatalkan oleh']], 'cari' => ['a.number', 'c.name', 'c.phone'],
+                    'select' => 'a.number, a.start_at, c.name AS customer, c.phone, '.self::LAYANAN.' AS layanan, b.name AS cabang, '.self::STATUS_AGENDA." AS status, COALESCE(r.name, '-') AS alasan, COALESCE(u.name, '-') AS oleh",
                     'from' => 'FROM appointments a JOIN branches b ON b.id = a.branch_id JOIN customers c ON c.id = a.customer_id LEFT JOIN cancellation_reasons r ON r.id = a.cancel_reason_id LEFT JOIN users u ON u.id = a.cancelled_by', 'where' => $w, 'bind' => $b, 'order' => 'a.start_at DESC'],
             ],
         ];
@@ -470,8 +470,8 @@ class Laporan
         return [
             'kpi' => [['Total agenda', array_sum($n), 'num', 'semua status'], ['Selesai', $n['done'] ?? 0, 'num', 'sudah dibayar'], ['Terkonfirmasi', ($n['booked'] ?? 0) + ($n['arrived'] ?? 0) + ($n['in_progress'] ?? 0), 'num', 'belum selesai'], ['Batal / tidak datang', ($n['cancelled'] ?? 0) + ($n['no_show'] ?? 0), 'num', 'tidak jadi']],
             'filter' => ['Semua status', $status],
-            'bagian' => [['judul' => 'Daftar agenda', 'kolom' => [['number', 'No agenda'], ['start_at', 'Tanggal & jam', 'tgl'], ['customer', 'Customer'], ['layanan', 'Layanan'], ['terapis', 'Terapis'], ['cabang', 'Cabang'], ['sumber', 'Sumber'], ['status', 'Status'], ['nilai', 'Nilai', 'rp']], 'cari' => ['a.number', 'c.name'],
-                'select' => 'a.number, a.start_at, c.name AS customer, '.self::LAYANAN." AS layanan, (SELECT GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') FROM appointment_items i JOIN therapists t ON t.id = i.therapist_id WHERE i.appointment_id = a.id) AS terapis, b.name AS cabang, CASE a.source WHEN 'walk_in' THEN 'Walk-in' WHEN 'phone' THEN 'Telepon' WHEN 'wa' THEN 'WhatsApp' ELSE 'Lainnya' END AS sumber, ".self::STATUS_AGENDA.' AS status, (SELECT CAST(SUM(v.base_price) AS SIGNED) FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id WHERE i.appointment_id = a.id) AS nilai',
+            'bagian' => [['judul' => 'Daftar agenda', 'kolom' => [['number', 'No agenda'], ['start_at', 'Tanggal & jam', 'tgl'], ['customer', 'Customer'], ['phone', 'No HP', 'hp'], ['layanan', 'Layanan'], ['terapis', 'Terapis'], ['cabang', 'Cabang'], ['sumber', 'Sumber'], ['status', 'Status'], ['nilai', 'Nilai', 'rp']], 'cari' => ['a.number', 'c.name', 'c.phone'],
+                'select' => 'a.number, a.start_at, c.name AS customer, c.phone, '.self::LAYANAN." AS layanan, (SELECT GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') FROM appointment_items i JOIN therapists t ON t.id = i.therapist_id WHERE i.appointment_id = a.id) AS terapis, b.name AS cabang, CASE a.source WHEN 'walk_in' THEN 'Walk-in' WHEN 'phone' THEN 'Telepon' WHEN 'wa' THEN 'WhatsApp' ELSE 'Lainnya' END AS sumber, ".self::STATUS_AGENDA.' AS status, (SELECT CAST(SUM(v.base_price) AS SIGNED) FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id WHERE i.appointment_id = a.id) AS nilai',
                 'from' => 'FROM appointments a JOIN branches b ON b.id = a.branch_id JOIN customers c ON c.id = a.customer_id', 'where' => $w.$filter, 'bind' => [...$b, ...($filter ? [$c->filter] : [])], 'order' => 'a.start_at DESC']],
         ];
     }
@@ -486,7 +486,7 @@ class Laporan
 
         return [
             'kpi' => [['Pelanggan berbelanja', $k->n, 'num', 'di periode ini'], ['Total belanja', $k->total, 'rp', 'faktur selesai']],
-            'bagian' => [['judul' => 'Pembelanja teratas', 'ket' => 'Maksimal 200 pelanggan', 'maks' => 200, 'kolom' => [['nama', 'Pelanggan'], ['phone', 'Telepon', 'hp'], ['faktur', 'Faktur', 'num'], ['total', 'Total belanja', 'rp'], ['terakhir', 'Kunjungan terakhir', 'tgl']], 'cari' => ['c.name', 'c.phone'],
+            'bagian' => [['judul' => 'Pembelanja teratas', 'ket' => 'Maksimal 200 pelanggan', 'maks' => 200, 'kolom' => [['nama', 'Pelanggan'], ['phone', 'No HP', 'hp'], ['faktur', 'Faktur', 'num'], ['total', 'Total belanja', 'rp'], ['terakhir', 'Kunjungan terakhir', 'tgl']], 'cari' => ['c.name', 'c.phone'],
                 'select' => 'c.name AS nama, c.phone, COUNT(*) AS faktur, CAST(SUM(s.grand_total) AS SIGNED) AS total, MAX(s.sold_at) AS terakhir',
                 'from' => 'FROM sales s JOIN customers c ON c.id = s.customer_id', 'where' => $w, 'bind' => $b, 'group' => 'GROUP BY c.id, c.name, c.phone', 'order' => 'total DESC, c.id']],
         ];
@@ -501,7 +501,7 @@ class Laporan
 
         return [
             'kpi' => [['Pelanggan aktif', $k->n, 'num', 'berbelanja di periode ini'], ['Baru', $k->baru, 'num', 'belanja pertama di periode ini'], ['Kembali', $k->n - $k->baru, 'num', 'sudah pernah belanja sebelumnya']],
-            'bagian' => [['judul' => 'Retensi pelanggan', 'kolom' => [['nama', 'Pelanggan'], ['phone', 'Telepon', 'hp'], ['pertama', 'Belanja pertama', 'tgl'], ['status', 'Status'], ['faktur', 'Faktur', 'num'], ['total', 'Total', 'rp']], 'cari' => ['c.name', 'c.phone'],
+            'bagian' => [['judul' => 'Retensi pelanggan', 'kolom' => [['nama', 'Pelanggan'], ['phone', 'No HP', 'hp'], ['pertama', 'Belanja pertama', 'tgl'], ['status', 'Status'], ['faktur', 'Faktur', 'num'], ['total', 'Total', 'rp']], 'cari' => ['c.name', 'c.phone'],
                 'select' => "c.name AS nama, c.phone, f.pertama, IF(f.pertama >= '{$c->a}', 'Baru', 'Kembali') AS status, COUNT(*) AS faktur, CAST(SUM(s.grand_total) AS SIGNED) AS total",
                 'from' => $from, 'where' => $w, 'bind' => $b, 'group' => 'GROUP BY c.id, c.name, c.phone, f.pertama', 'order' => 'total DESC, c.id']],
         ];
@@ -519,8 +519,8 @@ class Laporan
 
         return [
             'kpi' => [['Member baru', $n, 'num', 'jadi member di periode ini']],
-            'bagian' => [['judul' => 'Member baru', 'kolom' => [['member_id', 'Member ID'], ['nama', 'Nama'], ['member_since', 'Jadi member', 'tgl'], ['cabang', 'Cabang'], ['penjual', 'Penjual']], 'cari' => ['c.name', 'c.member_id'],
-                'select' => "c.member_id, c.name AS nama, c.member_since, COALESCE(b.name, '-') AS cabang, COALESCE(t.name, '-') AS penjual",
+            'bagian' => [['judul' => 'Member baru', 'kolom' => [['member_id', 'Member ID'], ['nama', 'Nama'], ['phone', 'No HP', 'hp'], ['member_since', 'Jadi member', 'tgl'], ['cabang', 'Cabang'], ['penjual', 'Penjual']], 'cari' => ['c.name', 'c.member_id', 'c.phone'],
+                'select' => "c.member_id, c.name AS nama, c.phone, c.member_since, COALESCE(b.name, '-') AS cabang, COALESCE(t.name, '-') AS penjual",
                 'from' => $from, 'where' => $w, 'bind' => $b, 'order' => 'c.member_since DESC, c.id DESC']],
         ];
     }
@@ -554,10 +554,10 @@ class Laporan
             ],
             'tata' => ['3fr', '2fr'],
             'bagian' => [
-                ['judul' => 'Saldo per member', 'noun' => 'member', 'pilih' => 'member', 'terpilih' => $id, 'cariPh' => 'Cari nama atau Member ID',
-                    'kolom' => [['nama', 'Member', 'b', 'member_id'], ['saldo', 'Saldo', 'bnum'], ['dapat', 'Didapat', 'plus'], ['tukar', 'Ditukar', 'minus'], ['rupiah', 'Nilai', 'rp']], 'cari' => ['c.name', 'c.member_id'],
-                    'select' => "c.id, c.name AS nama, c.member_id, CAST(SUM(l.points) AS SIGNED) AS saldo, CAST(SUM(CASE WHEN l.type = 'earn' AND l.created_at >= '{$c->a}' AND l.created_at < '{$c->b}' THEN l.points ELSE 0 END) AS SIGNED) AS dapat, CAST(SUM(CASE WHEN l.type = 'redeem' AND l.created_at >= '{$c->a}' AND l.created_at < '{$c->b}' THEN -l.points ELSE 0 END) AS SIGNED) AS tukar, CAST(FLOOR(GREATEST(SUM(l.points), 0) / $step) * $nilai AS SIGNED) AS rupiah",
-                    'from' => $from, 'where' => $w, 'bind' => $cb, 'group' => 'GROUP BY c.id, c.name, c.member_id', 'order' => 'saldo DESC, c.id'],
+                ['judul' => 'Saldo per member', 'noun' => 'member', 'pilih' => 'member', 'terpilih' => $id, 'cariPh' => 'Cari nama, Member ID, atau HP',
+                    'kolom' => [['nama', 'Member', 'b', 'member_id'], ['phone', 'No HP', 'hp'], ['saldo', 'Saldo', 'bnum'], ['dapat', 'Didapat', 'plus'], ['tukar', 'Ditukar', 'minus'], ['rupiah', 'Nilai', 'rp']], 'cari' => ['c.name', 'c.member_id', 'c.phone'],
+                    'select' => "c.id, c.name AS nama, c.member_id, c.phone, CAST(SUM(l.points) AS SIGNED) AS saldo, CAST(SUM(CASE WHEN l.type = 'earn' AND l.created_at >= '{$c->a}' AND l.created_at < '{$c->b}' THEN l.points ELSE 0 END) AS SIGNED) AS dapat, CAST(SUM(CASE WHEN l.type = 'redeem' AND l.created_at >= '{$c->a}' AND l.created_at < '{$c->b}' THEN -l.points ELSE 0 END) AS SIGNED) AS tukar, CAST(FLOOR(GREATEST(SUM(l.points), 0) / $step) * $nilai AS SIGNED) AS rupiah",
+                    'from' => $from, 'where' => $w, 'bind' => $cb, 'group' => 'GROUP BY c.id, c.name, c.member_id, c.phone', 'order' => 'saldo DESC, c.id'],
                 ['judul' => 'Riwayat poin', 'tipe' => 'riwayat', 'ket' => $m ? "{$m->name} · {$m->member_id} · saldo ".number_format($m->saldo, 0, ',', '.').' poin' : 'Belum ada member', 'rows' => $riwayat,
                     'catatan' => "Tukar kelipatan $step poin = Rp ".number_format($nilai, 0, ',', '.').'. Penyesuaian manual wajib alasan dan tercatat di audit log.', 'kolom' => []],
             ],
@@ -571,8 +571,8 @@ class Laporan
 
         return [
             'kpi' => [['Klaim ulang tahun', $n, 'num', 'treatment gratis, faktur selesai']],
-            'bagian' => [['judul' => 'Klaim', 'kolom' => [['member_id', 'Member ID'], ['nama', 'Member'], ['sold_at', 'Tanggal klaim', 'tgl'], ['cabang', 'Cabang'], ['invoice_no', 'Faktur', 'faktur']], 'cari' => ['c.name', 'c.member_id', 's.invoice_no'],
-                'select' => 'c.member_id, c.name AS nama, s.sold_at, b.name AS cabang, s.id AS sale_id, s.invoice_no',
+            'bagian' => [['judul' => 'Klaim', 'kolom' => [['member_id', 'Member ID'], ['nama', 'Member'], ['phone', 'No HP', 'hp'], ['sold_at', 'Tanggal klaim', 'tgl'], ['cabang', 'Cabang'], ['invoice_no', 'Faktur', 'faktur']], 'cari' => ['c.name', 'c.member_id', 'c.phone', 's.invoice_no'],
+                'select' => 'c.member_id, c.name AS nama, c.phone, s.sold_at, b.name AS cabang, s.id AS sale_id, s.invoice_no',
                 'from' => 'FROM birthday_claims bc JOIN customers c ON c.id = bc.customer_id JOIN sales s ON s.id = bc.sale_id JOIN branches b ON b.id = s.branch_id', 'where' => $w, 'bind' => $b, 'order' => 's.sold_at DESC']],
         ];
     }

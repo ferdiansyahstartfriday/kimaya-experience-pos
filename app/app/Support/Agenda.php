@@ -121,6 +121,7 @@ class Agenda
                 Nomor::buat('AG-'.$kode.'-'.now(Jadwal::TZ)->format('ymd')), $cabang, $customer, $rows[0]['start'], $user->id,
             ]);
             $id = (int) DB::getPdo()->lastInsertId();
+            Cabang::daftar($customer, $cabang);
             self::simpanItems($id, $rows);
             self::catat($id, 'booked', $user->id);
             self::catat($id, 'arrived', $user->id);

@@ -3,14 +3,14 @@ import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
 import { Badge, Pager, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
-import { num, rp, rpRingkas, tglPendek } from '@/lib/format';
+import { hpTampil, num, rp, rpRingkas, tglPendek } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 import { Kpi } from '../Voucher/shared';
 
 type Peran = 'terapis' | 'cs';
 // CS (tanpa izin rinci) hanya menerima nama + total komisi; kolom lain tidak dikirim server
 type Staf = { id: number; name: string; is_active: number; branch: string; komisi: number; treatment?: number; voucher?: number; member?: number; omzet?: number };
-type Baris = { id: number; item_name: string; item_type: 'service' | 'product' | 'membership' | 'voucher'; qty: number; net_amount: number; commission_amount: number; commission_label: string | null; commission_corrected: number; sale_id: number; invoice_no: string; sold_at: string; customer: string | null };
+type Baris = { phone?: string | null; id: number; item_name: string; item_type: 'service' | 'product' | 'membership' | 'voucher'; qty: number; net_amount: number; commission_amount: number; commission_label: string | null; commission_corrected: number; sale_id: number; invoice_no: string; sold_at: string; customer: string | null };
 type Props = {
     branches: CabangOpt[]; cabang: number; dari: string; sampai: string; peran: Peran;
     kpi: { komisi: number; omzet?: number; treatment?: number; aktif?: number; voucher?: number; member?: number };
@@ -103,7 +103,7 @@ export default function Komisi({ branches, cabang, dari, sampai, peran, kpi, sta
                                                 <div className="text-[14px] font-semibold">{r.qty > 1 ? `${r.qty}x ` : ''}{r.item_name}{r.item_type === 'product' ? ' (produk)' : ''}</div>
                                                 <b className="shrink-0 text-[14px]">{rp(r.commission_amount)}</b>
                                             </div>
-                                            <div className="text-[11px] text-[#8C8C8C]"><Link href={`/customer/faktur/${r.sale_id}`} className="hover:text-pri">{r.invoice_no}</Link> &middot; {tglPendek(r.sold_at)}{r.customer ? ` · ${r.customer}` : ''}</div>
+                                            <div className="text-[11px] text-[#8C8C8C]"><Link href={`/customer/faktur/${r.sale_id}`} className="hover:text-pri">{r.invoice_no}</Link> &middot; {tglPendek(r.sold_at)}{r.customer ? ` · ${r.customer}${r.phone ? ` · ${hpTampil(r.phone)}` : ''}` : ''}</div>
                                             <div className="mt-1 flex items-center justify-between text-[12px]">
                                                 <span>Dasar {rp(r.net_amount)}{r.commission_label ? ` · ${r.commission_label}` : ''}</span>
                                                 <span className="flex gap-1">

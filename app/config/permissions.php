@@ -3,12 +3,12 @@
 // Satu-satunya peta izin: sidebar dan middleware `akses:<kunci>` membaca file ini.
 // Urutan = urutan sidebar (keputusan user 24 Nov). Mengubah akses cukup di sini.
 // Owner (keputusan user 27 Nov): hanya memantau, yaitu Beranda dan Analitik. Tidak ada menu lain dan tidak ada aksi tulis.
-// Kasir dan Agenda khusus CS (keputusan user 27 Nov, membalik 26 Nov): Admin mengurus data master, bukan operasional depan.
+// Kasir khusus CS (keputusan user 27 Nov): Admin tidak menutup transaksi. Agenda: CS (cabangnya) + Admin pusat (semua cabang, keputusan user 8 Des); tombol Bayar tetap hanya CS.
 return [
     'menus' => [
         'beranda'    => ['label' => 'Beranda',    'path' => '/',           'roles' => ['cs', 'admin', 'owner']],
         'kasir'      => ['label' => 'Kasir',      'path' => '/kasir',      'roles' => ['cs']],
-        'agenda'     => ['label' => 'Agenda',     'path' => '/agenda',     'roles' => ['cs']],
+        'agenda'     => ['label' => 'Agenda',     'path' => '/agenda',     'roles' => ['cs', 'admin']],
         'voucher'    => ['label' => 'Voucher',    'path' => '/voucher',    'roles' => ['cs', 'admin']],
         'toko'       => ['label' => 'Toko Online', 'path' => '/toko',      'roles' => ['cs', 'admin']],   // CS hanya cabangnya, Admin semua cabang
         'produk'     => ['label' => 'Produk',     'path' => '/produk',     'roles' => ['cs', 'admin']],
@@ -41,7 +41,7 @@ return [
         'opname' => ['cs', 'admin'],   // CS hanya di cabangnya sendiri
         'customer_ubah' => ['cs', 'admin'],  // tambah/ubah customer
         'customer_hapus' => ['admin'],       // hapus, gabung duplikat, sesuaikan poin
-        'agenda_ubah' => ['cs'],             // buat/ubah agenda, atur libur terapis
+        'agenda_ubah' => ['cs', 'admin'],    // buat/ubah agenda, ganti status, atur libur terapis (CS hanya cabangnya)
         'sale_ajukan' => ['cs', 'admin'],    // ajukan void/refund dari detail faktur (CS hanya di cabangnya)
         'sale_putuskan' => ['admin'],          // setujui/tolak void & refund, tandai refund selesai (Owner hanya memantau, 27 Nov)
         'voucher_lihat' => ['admin'],           // tab Template dan Kode voucher; CS hanya Cek Voucher

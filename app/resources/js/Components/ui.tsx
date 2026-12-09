@@ -18,9 +18,9 @@ export const Badge = ({ tone, children }: { tone: keyof typeof BADGE; children: 
     <span className={`inline-block whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold ${BADGE[tone]}`}>{children}</span>
 );
 
-export const Modal = ({ title, sub, onClose, children }: { title: string; sub?: string; onClose: () => void; children: ReactNode }) => (
+export const Modal = ({ title, sub, onClose, children, lebar }: { title: string; sub?: string; onClose: () => void; children: ReactNode; lebar?: boolean }) => (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[#1F1A1699] p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        <div className="w-full max-w-[640px] rounded-3xl bg-white p-5 sm:p-7">
+        <div className={`w-full ${lebar ? 'max-w-[860px]' : 'max-w-[640px]'} rounded-3xl bg-white p-5 sm:p-7`}>
             <div className="flex items-start justify-between">
                 <div>
                     <h2 className="text-[20px] font-semibold">{title}</h2>

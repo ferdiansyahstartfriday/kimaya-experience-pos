@@ -1,3 +1,4 @@
+import type { VoucherMilik } from '@/Components/VoucherMilik';
 import { num } from '@/lib/format';
 
 export type Varian = { id: number; durasi: number; price: number; pilihan: { id: number; name: string; stok: number; unit: string }[] };   // pilihan = bahan pilihan layanan ini (dipilih di Agenda, bukan di kasir)
@@ -5,7 +6,7 @@ export type Layanan = { id: number; name: string; kategori: string; variants: Va
 export type Produk = { id: number; name: string; sku: string; price: number; unit: string; stok: number };
 export type Metode = { id: number; name: string; type: 'cash' | 'qris' | 'edc' | 'transfer' | 'point' };
 export type Diskon = { id: number; name: string; type: 'percent' | 'nominal'; value: number };
-export type Cust = { id: number; name: string; phone: string | null; memberId: string | null; points: number; lengkap: boolean; birthday: { variantId: number; treatment: string | null; until: string; claimed: boolean } | null };
+export type Cust = { id: number; name: string; phone: string | null; memberId: string | null; points: number; lengkap: boolean; birthday: { variantId: number; treatment: string | null; until: string; claimed: boolean } | null; vouchers: VoucherMilik[] };
 
 // Diskon satu baris (atau transaksi) persis seperti yang dikirim ke server
 export type Disc = { kind: 'none' | 'member' | 'birthday' | 'preset' | 'manual'; type_id?: number; mode?: 'percent' | 'nominal'; value?: number; reason?: string };

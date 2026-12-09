@@ -64,6 +64,27 @@ class CustomerTest extends TestCase
         $this->postJson('/customer/cepat', $this->form(['phone' => '8123456789']))->assertForbidden();   // Owner hanya melihat
     }
 
+    // Cabang daftar: CS = cabangnya; Admin = kosong lalu terisi cabang transaksi/agenda pertama, tidak tertimpa transaksi berikutnya
+    public function test_cabang_daftar_customer(): void
+    {
+        $sby = DB::table('branches')->insertGetId(['code' => 'SBY', 'name' => 'Kimaya Surabaya', 'created_at' => now(), 'updated_at' => now()]);
+        $mlg = DB::table('branches')->insertGetId(['code' => 'MLG', 'name' => 'Kimaya Malang', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs(User::factory()->create(['role' => 'cs', 'branch_id' => $mlg]));
+        $cs = $this->postJson('/customer/cepat', $this->form())->json('id');
+        $this->assertSame($mlg, (int) DB::table('customers')->where('id', $cs)->value('branch_id'));
+
+        $this->as('admin');
+        $adm = $this->postJson('/customer/cepat', $this->form(['phone' => '8123456789']))->json('id');
+        $this->assertNull(DB::table('customers')->where('id', $adm)->value('branch_id'));
+
+        \App\Support\Cabang::daftar($adm, $sby);
+        \App\Support\Cabang::daftar($adm, $mlg);
+        \App\Support\Cabang::daftar($cs, $sby);
+        $this->assertSame($sby, (int) DB::table('customers')->where('id', $adm)->value('branch_id'));
+        $this->assertSame($mlg, (int) DB::table('customers')->where('id', $cs)->value('branch_id'));
+    }
+
     // ---------- Phone & Member (tanpa HTTP)
 
     public function test_normalisasi_hp(): void

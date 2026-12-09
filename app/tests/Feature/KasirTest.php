@@ -395,6 +395,17 @@ class KasirTest extends TestCase
         $this->assertSame(0, Poin::saldo($this->cust));   // Magic Card bukan layanan: tanpa poin
     }
 
+    public function test_magic_card_bisa_diskon_manual_untuk_kol(): void
+    {
+        $kol = ['type' => 'membership', 'discount' => ['kind' => 'manual', 'mode' => 'percent', 'value' => 100, 'reason' => 'KOL']];
+        $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'items' => [$kol], 'payments' => []])->assertRedirect()->assertSessionDoesntHaveErrors();
+
+        $i = DB::table('sale_items')->first();
+        $this->assertSame([100000, 0, 'manual', 'KOL'], [(int) $i->discount, (int) $i->net_amount, $i->discount_kind, $i->discount_reason]);
+        $this->assertSame(0, (int) DB::table('sales')->value('grand_total'));
+        $this->assertNotNull(DB::table('customers')->where('id', $this->cust)->value('member_id'));   // tetap jadi member
+    }
+
     public function test_member_tidak_bisa_beli_magic_card_lagi(): void
     {
         $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [['type' => 'membership']]])->assertStatus(422);

@@ -82,41 +82,13 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        // terapis contoh: [cabang, nama, HP, aktif, jam per hari Senin..Minggu (A = 10-18, B = 12-21, null = libur rutin)]
-        $A = ['10:00', '18:00'];
-        $B = ['12:00', '21:00'];
-        foreach ([
-            ['SBY', 'Laila', '0812 3001 1122', true, [$A, $A, $A, $A, $A, $B, null]],
-            ['SBY', 'Rika', '0813 4455 2211', true, [$B, null, $B, $B, $B, $B, $A]],
-            ['SBY', 'Sinta', '0857 2233 9900', true, [$A, $A, $A, $A, $A, null, $B]],
-            ['SBY', 'Dewi Ayu', '0812 9988 1234', true, [null, $A, $A, $A, $A, $A, $B]],
-            ['SBY', 'Wulan', '0878 6655 4433', true, [$B, $B, $B, $B, null, $B, $B]],
-            ['SBY', 'Tari', '0821 3344 5566', false, [null, null, null, null, null, null, null]],
-            ['SBY', 'Maya', '0812 1100 2233', true, [$A, $A, $A, $A, $A, null, null]],
-            ['SBY', 'Citra', '0812 7788 9900', true, [$B, $B, $B, null, $B, $B, $B]],
-            ['MLG', 'Putri', '0812 5566 7788', true, [$A, $A, $A, $A, $A, $B, null]],
-        ] as [$code, $name, $phone, $active, $week]) {
-            DB::table('therapists')->updateOrInsert(['name' => $name], ['branch_id' => DB::table('branches')->where('code', $code)->value('id'), 'phone' => $phone, 'is_active' => $active, 'created_at' => now(), 'updated_at' => now()]);
-            $tid = DB::table('therapists')->where('name', $name)->value('id');
-            DB::table('therapist_schedules')->where('therapist_id', $tid)->delete();
-            foreach ($week as $i => $jam) {
-                if ($jam && $active) {
-                    DB::table('therapist_schedules')->insert(['therapist_id' => $tid, 'weekday' => $i + 1, 'start_time' => $jam[0], 'end_time' => $jam[1]]);
-                }
-            }
-        }
-        foreach ([['Sinta', '2026-11-26', 'cuti', 'Acara keluarga'], ['Laila', '2026-12-04', 'cuti', 'Acara keluarga'], ['Rika', '2026-12-08', 'libur', 'Tukar shift dengan Laila']] as [$name, $date, $kind, $reason]) {
-            DB::table('therapist_leaves')->updateOrInsert(['therapist_id' => DB::table('therapists')->where('name', $name)->value('id'), 'date' => $date], ['kind' => $kind, 'reason' => $reason]);
-        }
+        $this->staf();
 
         $id = fn (string $code) => DB::table('branches')->where('code', $code)->value('id');
 
         foreach ([
             ['Admin Kimaya', 'admin@kimaya.test', 'admin', null, true],
             ['Owner Kimaya', 'owner@kimaya.test', 'owner', null, true],
-            ['Nadia Putri', 'cs@kimaya.test', 'cs', $id('SBY'), true],
-            ['Fajar Ramadhan', 'fajar@kimaya.test', 'cs', $id('MLG'), true],
-            ['Putu Ari', 'putu@kimaya.test', 'cs', $id('DPS'), true],
             ['Yuni Kartika', 'yuni@kimaya.test', 'cs', $id('SBY'), false],
         ] as [$name, $email, $role, $branch, $active]) {
             User::updateOrCreate(['email' => $email], ['name' => $name, 'password' => 'password', 'role' => $role, 'branch_id' => $branch, 'is_active' => $active]);
@@ -229,7 +201,15 @@ class DatabaseSeeder extends Seeder
                 DB::table('voucher_template_branches')->insert(['template_id' => $id, 'branch_id' => $c]);
             }
             if ($harga === null) {
-                Voucher::terbit($id, 2, ['source' => 'free', 'user_id' => $admin, 'recipient_name' => 'Hendra Saputra', 'recipient_phone' => '6285711002299', 'reason' => 'Kompensasi keterlambatan']);
+                Voucher::terbit($id, 2, ['source' => 'free', 'user_id' => $admin, 'recipient_name' => 'Hendra Saputra', 'recipient_phone' => '6287812905531', 'reason' => 'Kompensasi keterlambatan']);
+            }
+        }
+        // voucher yang dibeli Rina di kasir (satu sudah dipakai): tampil di profil Customer dan panel Kasir
+        $rina = DB::table('customers')->where('name', 'Rina Wijaya')->value('id');
+        foreach (['Gift Voucher 200K', 'Free Balinese 60'] as $i => $n) {
+            $kode = Voucher::terbit(DB::table('voucher_templates')->where('name', $n)->value('id'), 1, ['source' => 'sold', 'user_id' => $admin, 'customer_id' => $rina])[0];
+            if ($i) {
+                DB::table('voucher_codes')->where('code', $kode)->update(['status' => 'used']);
             }
         }
     }
@@ -250,7 +230,7 @@ class DatabaseSeeder extends Seeder
         foreach ([
             [0, '10:00', 'Andre Gunawan', 'done', 'walk_in', [['Traditional 90', 'Laila']], null],
             [0, '11:00', 'Maya Lestari', 'done', 'phone', [['Lymphatic 90', 'Dewi Ayu']], null],
-            [0, '13:00', 'Rina Wijaya', 'arrived', 'walk_in', [['Traditional 90', 'Rika'], ['Body Scrub 60', 'Rika']], null],
+            [0, '13:00', 'Rina Wijaya', 'arrived', 'walk_in', [['Traditional 90', 'Citra'], ['Body Scrub 60', 'Citra']], null],
             [0, '14:00', 'Hendra Saputra', 'in_progress', 'wa', [['Balinese 90', 'Laila']], null],
             [0, '15:00', 'Wulan Sari', 'booked', 'phone', [['Creambath 45', 'Wulan']], null],
             [0, '15:30', 'Clara Santoso', 'cancelled', 'wa', [['Hot Stone 90', 'Dewi Ayu']], null],
@@ -275,11 +255,11 @@ class DatabaseSeeder extends Seeder
             foreach ($layanan as [$v, $terapis]) {
                 $vid = $varian($v);
                 $akhir = $t->copy()->addMinutes(DB::table('service_variants')->where('id', $vid)->value('duration_min'));
-                // layanan yang punya pilihan produk: ambil pilihan pertama
-                $bahan = DB::table('service_materials as m')->join('service_variants as sv', 'sv.service_id', '=', 'm.service_id')->where('sv.id', $vid)->where('m.is_choice', 1)->orderBy('m.product_id')->pluck('m.product_id');   // 2+ bahan pilihan = agenda membawa pilihan pertama
+                // bahan pilihan diisi saat Mulai dikerjakan: agenda yang sudah dikerjakan/selesai membawa pilihan pertama, booked/hadir masih kosong
+                $bahan = DB::table('service_materials as m')->join('service_variants as sv', 'sv.service_id', '=', 'm.service_id')->where('sv.id', $vid)->where('m.is_choice', 1)->orderBy('m.product_id')->pluck('m.product_id');
                 DB::table('appointment_items')->insert([
                     'appointment_id' => $id, 'variant_id' => $vid, 'therapist_id' => DB::table('therapists')->where('name', $terapis)->value('id'),
-                    'options' => $bahan->count() > 1 ? json_encode([['product_id' => $bahan[0]]]) : null, 'start_at' => $t->toDateTimeString(), 'end_at' => $akhir->toDateTimeString(),
+                    'options' => $bahan->count() > 1 && ($urut[$status] ?? 0) >= 2 ? json_encode([['product_id' => $bahan[0]]]) : null, 'start_at' => $t->toDateTimeString(), 'end_at' => $akhir->toDateTimeString(),
                 ]);
                 $t = $akhir;
             }
@@ -291,6 +271,71 @@ class DatabaseSeeder extends Seeder
             if ($status === 'cancelled') {
                 DB::table('appointment_logs')->insert(['appointment_id' => $id, 'status' => 'cancelled', 'user_id' => $cs, 'created_at' => \Carbon\Carbon::parse($mulai)->subHour()]);
             }
+        }
+    }
+
+    // Terapis + staf CS + akun CS per cabang. Idempotent: aman dijalankan ulang tanpa reset DB (php artisan tinker: (new Database\Seeders\DatabaseSeeder)->staf()).
+    public function staf(): void
+    {
+        // terapis contoh: [cabang, nama, HP, aktif, jam per hari Senin..Minggu (A = 10-18, B = 12-21, null = libur rutin)]
+        $A = ['10:00', '18:00'];
+        $B = ['12:00', '21:00'];
+        foreach ([
+            ['SBY', 'Laila', '0812 3001 1122', true, [$A, $A, $A, $A, $A, $B, null]],
+            ['SBY', 'Rika', '0813 4455 2211', true, [$B, null, $B, $B, $B, $B, $A]],
+            ['SBY', 'Sinta', '0857 2233 9900', true, [$A, $A, $A, $A, $A, null, $B]],
+            ['SBY', 'Dewi Ayu', '0812 9988 1234', true, [null, $A, $A, $A, $A, $A, $B]],
+            ['SBY', 'Wulan', '0878 6655 4433', true, [$B, $B, $B, $B, null, $B, $B]],
+            ['SBY', 'Tari', '0821 3344 5566', false, [null, null, null, null, null, null, null]],
+            ['SBY', 'Maya', '0812 1100 2233', true, [$A, $A, $A, $A, $A, null, null]],
+            ['SBY', 'Citra', '0812 7788 9900', true, [$B, $B, $B, null, $B, $B, $B]],
+            ['MLG', 'Putri', '0812 5566 7788', true, [$A, $A, $A, $A, $A, $B, null]],
+            ['MLG', 'Anisa', '0812 5566 1201', true, [$B, $B, null, $B, $B, $A, $A]],
+            ['MLG', 'Rani', '0813 5566 1202', true, [null, $A, $A, $A, $A, $B, $B]],
+            ['DPS', 'Komang Sari', '0812 3601 1301', true, [$A, $A, $A, $A, $A, $B, null]],
+            ['DPS', 'Ni Luh Ayu', '0813 3601 1302', true, [$B, $B, $B, null, $B, $B, $A]],
+            ['DPS', 'Kadek Wati', '0857 3601 1303', true, [null, $A, $A, $A, $A, $A, $B]],
+            ['JKS', 'Fitri', '0812 2101 1401', true, [$A, $A, $A, $A, $A, null, $B]],
+            ['JKS', 'Melati', '0813 2101 1402', true, [$B, null, $B, $B, $B, $B, $A]],
+            ['JKS', 'Indah', '0878 2101 1403', true, [$A, $A, null, $A, $A, $B, $B]],
+            ['BDG', 'Euis', '0812 2201 1501', true, [$A, $A, $A, $A, $A, $B, null]],
+            ['BDG', 'Lilis', '0813 2201 1502', true, [null, $B, $B, $B, $B, $B, $A]],
+            ['BDG', 'Asih', '0857 2201 1503', true, [$B, $A, $A, null, $A, $A, $B]],
+            ['YGY', 'Ratna', '0812 2741 1601', true, [$A, $A, $A, $A, null, $B, $B]],
+            ['YGY', 'Sekar', '0813 2741 1602', true, [$B, $B, null, $B, $B, $A, $A]],
+            ['YGY', 'Endah', '0857 2741 1603', true, [$A, null, $A, $A, $A, $B, $B]],
+            ['SMG', 'Novi', '0812 2451 1701', true, [$A, $A, $A, $A, $A, null, $B]],
+            ['SMG', 'Yanti', '0813 2451 1702', true, [$B, $B, $B, null, $B, $B, $A]],
+            ['SMG', 'Rosa', '0857 2451 1703', true, [null, $A, $A, $A, $A, $B, $B]],
+            ['SDA', 'Wati', '0812 3171 1801', true, [$A, $A, $A, $A, $A, $B, null]],
+            ['SDA', 'Dina', '0813 3171 1802', true, [$B, null, $B, $B, $B, $A, $A]],
+            ['SDA', 'Mega', '0857 3171 1803', true, [$A, $A, null, $A, $A, $B, $B]],
+        ] as [$code, $name, $phone, $active, $week]) {
+            DB::table('therapists')->updateOrInsert(['name' => $name], ['branch_id' => DB::table('branches')->where('code', $code)->value('id'), 'phone' => $phone, 'is_active' => $active, 'created_at' => now(), 'updated_at' => now()]);
+            $tid = DB::table('therapists')->where('name', $name)->value('id');
+            DB::table('therapist_schedules')->where('therapist_id', $tid)->delete();
+            foreach ($week as $i => $jam) {
+                if ($jam && $active) {
+                    DB::table('therapist_schedules')->insert(['therapist_id' => $tid, 'weekday' => $i + 1, 'start_time' => $jam[0], 'end_time' => $jam[1]]);
+                }
+            }
+        }
+        // staf CS (wajib dipilih di Kasir sebagai CS bertugas) + akun login CS cabangnya (nama sama, sandi `password`), masuk tiap hari 09-21
+        foreach ([
+            ['SBY', 'Nadia Putri', '0812 4400 1100', 'cs@kimaya.test'], ['MLG', 'Fajar Ramadhan', '0812 4400 2200', 'fajar@kimaya.test'], ['DPS', 'Putu Ari', '0812 4400 3300', 'putu@kimaya.test'],
+            ['JKS', 'Rizky Amelia', '0812 4400 4400', 'rizky@kimaya.test'], ['BDG', 'Dian Pratiwi', '0812 4400 5500', 'dian@kimaya.test'], ['YGY', 'Galih Saputro', '0812 4400 6600', 'galih@kimaya.test'],
+            ['SMG', 'Hana Safitri', '0812 4400 7700', 'hana@kimaya.test'], ['SDA', 'Bayu Wicaksono', '0812 4400 8800', 'bayu@kimaya.test'],
+        ] as [$code, $name, $phone, $email]) {
+            User::updateOrCreate(['email' => $email], ['name' => $name, 'password' => 'password', 'role' => 'cs', 'branch_id' => DB::table('branches')->where('code', $code)->value('id'), 'is_active' => true]);
+            DB::table('therapists')->updateOrInsert(['name' => $name], ['branch_id' => DB::table('branches')->where('code', $code)->value('id'), 'category' => 'cs', 'phone' => $phone, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            $tid = DB::table('therapists')->where('name', $name)->value('id');
+            DB::table('therapist_schedules')->where('therapist_id', $tid)->delete();
+            foreach (range(1, 7) as $d) {
+                DB::table('therapist_schedules')->insert(['therapist_id' => $tid, 'weekday' => $d, 'start_time' => '09:00', 'end_time' => '21:00']);
+            }
+        }
+        foreach ([['Sinta', '2026-11-26', 'cuti', 'Acara keluarga'], ['Laila', '2026-12-04', 'cuti', 'Acara keluarga'], ['Rika', '2026-12-08', 'libur', 'Tukar shift dengan Laila']] as [$name, $date, $kind, $reason]) {
+            DB::table('therapist_leaves')->updateOrInsert(['therapist_id' => DB::table('therapists')->where('name', $name)->value('id'), 'date' => $date], ['kind' => $kind, 'reason' => $reason]);
         }
     }
 }

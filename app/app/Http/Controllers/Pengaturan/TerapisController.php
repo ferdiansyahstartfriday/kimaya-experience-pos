@@ -34,7 +34,7 @@ class TerapisController extends Controller
             $jadwal = collect(DB::select("SELECT therapist_id, weekday, start_time, end_time FROM therapist_schedules WHERE therapist_id IN ($in)"))->groupBy('therapist_id');
             // dari yang paling awal antara hari ini dan awal minggu: cukup untuk sel minggu ini dan daftar libur mendatang di form
             $dari = min($today, $minggu)->toDateString();
-            $libur = collect(DB::select("SELECT therapist_id, date, kind, reason FROM therapist_leaves WHERE therapist_id IN ($in) AND date >= ? ORDER BY date", [$dari]))->groupBy('therapist_id');
+            $libur = collect(DB::select("SELECT therapist_id, date, kind, start_time, end_time, reason FROM therapist_leaves WHERE therapist_id IN ($in) AND date >= ? ORDER BY date", [$dari]))->groupBy('therapist_id');
         }
 
         $hari = array_map(fn ($i) => $minggu->addDays($i)->toDateString(), range(0, 6));
@@ -43,10 +43,11 @@ class TerapisController extends Controller
             $lb = ($libur[$t->id] ?? collect())->keyBy('date');
 
             $cells = array_map(function ($tgl) use ($jd, $lb) {
-                if ($l = $lb[$tgl] ?? null) {
+                $l = $lb[$tgl] ?? null;   // jadwal per tanggal menimpa mingguan
+                if ($l && $l->kind !== 'kerja') {
                     return ['tipe' => $l->kind, 'jam' => null];
                 }
-                $j = $jd[CarbonImmutable::parse($tgl)->isoWeekday()] ?? null;
+                $j = $l ?: ($jd[CarbonImmutable::parse($tgl)->isoWeekday()] ?? null);
 
                 return $j ? ['tipe' => 'kerja', 'jam' => substr($j->start_time, 0, 5).'-'.substr($j->end_time, 0, 5)] : ['tipe' => 'libur', 'jam' => null];
             }, $hari);
@@ -55,7 +56,9 @@ class TerapisController extends Controller
                 ...(array) $t,
                 'cells' => $cells,
                 'jadwal' => $jd->map(fn ($j) => ['weekday' => (int) $j->weekday, 'start' => substr($j->start_time, 0, 5), 'end' => substr($j->end_time, 0, 5)])->values(),
-                'libur' => ($libur[$t->id] ?? collect())->filter(fn ($l) => $l->date >= $today->toDateString())->map(fn ($l) => ['date' => $l->date, 'kind' => $l->kind, 'reason' => $l->reason])->values(),
+                'tanggal' => ($libur[$t->id] ?? collect())->filter(fn ($l) => $l->date >= $today->toDateString())->map(fn ($l) => [
+                    'date' => $l->date, 'kind' => $l->kind, 'start' => $l->start_time ? substr($l->start_time, 0, 5) : null, 'end' => $l->end_time ? substr($l->end_time, 0, 5) : null, 'reason' => $l->reason,
+                ])->values(),
             ];
         }, $data['rows']);
 
@@ -97,7 +100,7 @@ class TerapisController extends Controller
         return back();
     }
 
-    // Jadwal diganti utuh. Libur: hanya yang mendatang (>= hari ini) diganti, riwayat lama tetap utuh.
+    // Jadwal mingguan diganti utuh. Jadwal per tanggal: hanya yang mendatang (>= hari ini) diganti, riwayat lama tetap utuh.
     private function simpanJadwal(int $id, array $d): void
     {
         DB::delete('DELETE FROM therapist_schedules WHERE therapist_id = ?', [$id]);
@@ -105,8 +108,8 @@ class TerapisController extends Controller
             DB::insert('INSERT INTO therapist_schedules (therapist_id, weekday, start_time, end_time) VALUES (?, ?, ?, ?)', [$id, $j['weekday'], $j['start'], $j['end']]);
         }
         DB::delete('DELETE FROM therapist_leaves WHERE therapist_id = ? AND date >= ?', [$id, CarbonImmutable::now(self::TZ)->toDateString()]);
-        foreach ($d['libur'] as $l) {
-            DB::insert('INSERT INTO therapist_leaves (therapist_id, date, kind, reason) VALUES (?, ?, ?, ?)', [$id, $l['date'], $l['kind'], $l['reason'] ?: null]);
+        foreach ($d['tanggal'] as $l) {
+            DB::insert('INSERT INTO therapist_leaves (therapist_id, date, kind, start_time, end_time, reason) VALUES (?, ?, ?, ?, ?, ?)', [$id, $l['date'], $l['kind'], $l['start'], $l['end'], $l['reason']]);
         }
     }
 
@@ -119,15 +122,17 @@ class TerapisController extends Controller
             'branch_id' => 'required|exists:branches,id',
             'category' => 'nullable|in:terapis,cs',   // kosong = terapis
             'is_active' => 'boolean',
-            'jadwal' => 'required|array|size:7',
+            'jadwal' => 'present|array|max:7',   // hari yang tidak dikirim / tidak aktif = libur rutin
             'jadwal.*.weekday' => 'required|integer|between:1,7|distinct',
             'jadwal.*.aktif' => 'boolean',
             'jadwal.*.start' => 'nullable|date_format:H:i',
             'jadwal.*.end' => 'nullable|date_format:H:i',
-            'libur' => 'array',
-            'libur.*.date' => "required|date_format:Y-m-d|after_or_equal:$hariIni|distinct",
-            'libur.*.kind' => 'required|in:libur,cuti',
-            'libur.*.reason' => 'nullable|string|max:255',
+            'tanggal' => 'array',   // jadwal per tanggal (Bulanan/Rentang), menimpa mingguan
+            'tanggal.*.date' => "required|date_format:Y-m-d|after_or_equal:$hariIni|distinct",
+            'tanggal.*.kind' => 'required|in:kerja,libur,cuti',
+            'tanggal.*.start' => 'nullable|date_format:H:i',
+            'tanggal.*.end' => 'nullable|date_format:H:i',
+            'tanggal.*.reason' => 'nullable|string|max:255',
         ]);
 
         $u = $request->user();
@@ -146,9 +151,19 @@ class TerapisController extends Controller
             $jadwal[] = ['weekday' => (int) $j['weekday'], 'start' => $j['start'], 'end' => $j['end']];
         }
 
+        // kerja wajib berjam; libur/cuti tanpa jam
+        $tanggal = [];
+        foreach ($d['tanggal'] ?? [] as $i => $l) {
+            $kerja = $l['kind'] === 'kerja';
+            if ($kerja && (empty($l['start']) || empty($l['end']) || $l['end'] <= $l['start'])) {
+                throw ValidationException::withMessages(["tanggal.$i.end" => 'Jam selesai harus setelah jam mulai.']);
+            }
+            $tanggal[] = ['date' => $l['date'], 'kind' => $l['kind'], 'start' => $kerja ? $l['start'] : null, 'end' => $kerja ? $l['end'] : null, 'reason' => trim((string) ($l['reason'] ?? '')) ?: null];
+        }
+
         return [
             'name' => trim($d['name']), 'phone' => trim((string) ($d['phone'] ?? '')) ?: null, 'branch_id' => (int) $d['branch_id'], 'category' => $d['category'] ?? 'terapis',
-            'is_active' => (int) ($d['is_active'] ?? 1), 'jadwal' => $jadwal, 'libur' => $d['libur'] ?? [],
+            'is_active' => (int) ($d['is_active'] ?? 1), 'jadwal' => $jadwal, 'tanggal' => $tanggal,
         ];
     }
 

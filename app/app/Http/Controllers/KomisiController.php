@@ -15,7 +15,7 @@ use Inertia\Inertia;
 
 // Menu Komisi, logika seperti Kimaya Reserve: satu laporan dua peran.
 //  - Terapis: komisi layanan/produk (snapshot sale_items.commission_amount, terapis di baris).
-//  - CS: komisi penjualan voucher dan Magic Card (snapshot sale_items.cs_commission_amount, CS bertugas di sales.cs_id).
+//  - CS: komisi penjualan voucher, Magic Card, dan produk ber-aturan penerima CS (snapshot sale_items.cs_commission_amount, CS bertugas di sales.cs_id).
 // Admin melihat semuanya + rincian, aturan, ekspor. CS hanya cabangnya dan hanya total komisi per orang (jumlah item dan omzet
 // tidak dikirim supaya persen tidak bisa dihitung balik). Faktur void tidak dihitung. Mengubah aturan tidak mengubah transaksi lama.
 // Koreksi komisi terapis per baris faktur ada di FakturController::koreksiKomisi.
@@ -61,9 +61,9 @@ class KomisiController extends Controller
         $rincian = ['rows' => [], 'total' => 0, 'page' => 1, 'per' => 10];
         if ($terpilih) {
             $rincian = $peran === 'cs'
-                ? Page::of('i.id, i.item_name, i.item_type, i.qty, i.net_amount, i.cs_commission_amount AS commission_amount, i.cs_commission_label AS commission_label, 0 AS commission_corrected, s.id AS sale_id, s.invoice_no, s.sold_at, c.name AS customer',
+                ? Page::of('i.id, i.item_name, i.item_type, i.qty, i.net_amount, i.cs_commission_amount AS commission_amount, i.cs_commission_label AS commission_label, 0 AS commission_corrected, s.id AS sale_id, s.invoice_no, s.sold_at, c.name AS customer, c.phone',
                     $this->dasarCs().' AND s.cs_id = ?', [...$bind, $terpilih->id], 's.sold_at DESC, i.id DESC', (int) $request->query('dpage', 1), null, 'dpage')
-                : Page::of('i.id, i.item_name, i.item_type, i.qty, i.net_amount, i.commission_amount, i.commission_label, i.commission_corrected, s.id AS sale_id, s.invoice_no, s.sold_at, c.name AS customer',
+                : Page::of('i.id, i.item_name, i.item_type, i.qty, i.net_amount, i.commission_amount, i.commission_label, i.commission_corrected, s.id AS sale_id, s.invoice_no, s.sold_at, c.name AS customer, c.phone',
                     $this->dasar().' AND i.therapist_id = ?', [...$bind, $terpilih->id], 's.sold_at DESC, i.id DESC', (int) $request->query('dpage', 1), null, 'dpage');
         }
 
@@ -103,7 +103,7 @@ class KomisiController extends Controller
     {
         $cari = trim((string) $request->query('q'));
         $q = "%$cari%";
-        $dasar = "FROM (SELECT r.id, r.scope, r.therapist_id, r.item_id, r.type, r.value, r.note, r.is_active, t.name AS therapist,
+        $dasar = "FROM (SELECT r.id, r.scope, r.recipient, r.therapist_id, r.item_id, r.type, r.value, r.note, r.is_active, t.name AS therapist,
                 CASE r.scope WHEN 'service' THEN (SELECT CONCAT(v.name, ' - ', REPLACE(br.name, 'Kimaya Experience ', '')) FROM service_variants v JOIN services s ON s.id = v.service_id JOIN branches br ON br.id = s.branch_id WHERE v.id = r.item_id) WHEN 'product' THEN (SELECT p.name FROM products p WHERE p.id = r.item_id) END AS item_name
             FROM commission_rules r LEFT JOIN therapists t ON t.id = r.therapist_id) r WHERE (? = '' OR r.therapist LIKE ? OR r.item_name LIKE ? OR r.note LIKE ?)";
 
@@ -124,9 +124,15 @@ class KomisiController extends Controller
 
     public function store(Request $request)
     {
-        $d = $this->validated($request);
-        DB::insert('INSERT INTO commission_rules (scope, therapist_id, item_id, type, value, note, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, NOW(), NOW())', [$d['scope'], $d['therapist_id'], $d['item_id'], $d['type'], $d['value'], $d['note']]);
-        Audit::catat($request->user()->id, 'komisi.aturan_tambah', 'commission_rules', (int) DB::getPdo()->lastInsertId(), null, $d);
+        // produk: beberapa produk dicentang sekaligus (item_ids) = satu aturan per produk, semua atau tidak sama sekali
+        $ids = $request->input('scope') === 'product' ? array_values(array_unique((array) $request->input('item_ids', []))) : [];
+        DB::transaction(function () use ($request, $ids) {
+            foreach ($ids ?: [$request->input('item_id')] as $item) {
+                $d = $this->validated($request->merge(['item_id' => $item]));
+                DB::insert('INSERT INTO commission_rules (scope, recipient, therapist_id, item_id, type, value, note, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())', [$d['scope'], $d['recipient'], $d['therapist_id'], $d['item_id'], $d['type'], $d['value'], $d['note']]);
+                Audit::catat($request->user()->id, 'komisi.aturan_tambah', 'commission_rules', (int) DB::getPdo()->lastInsertId(), null, $d);
+            }
+        });
 
         return back();
     }
@@ -137,7 +143,7 @@ class KomisiController extends Controller
         $lama = DB::table('commission_rules')->where('id', $id)->first();
         abort_unless($lama, 404);
         $d = $this->validated($request, $id);
-        DB::update('UPDATE commission_rules SET scope = ?, therapist_id = ?, item_id = ?, type = ?, value = ?, note = ?, is_active = ?, updated_at = NOW() WHERE id = ?', [$d['scope'], $d['therapist_id'], $d['item_id'], $d['type'], $d['value'], $d['note'], $d['is_active'], $id]);
+        DB::update('UPDATE commission_rules SET scope = ?, recipient = ?, therapist_id = ?, item_id = ?, type = ?, value = ?, note = ?, is_active = ?, updated_at = NOW() WHERE id = ?', [$d['scope'], $d['recipient'], $d['therapist_id'], $d['item_id'], $d['type'], $d['value'], $d['note'], $d['is_active'], $id]);
         Audit::catat($request->user()->id, 'komisi.aturan_ubah', 'commission_rules', $id, (array) $lama, $d);
 
         return back();
@@ -147,6 +153,7 @@ class KomisiController extends Controller
     {
         $in = $request->validate([
             'scope' => 'required|in:service,product,membership,voucher',
+            'recipient' => 'nullable|in:terapis,cs',
             'therapist_id' => 'nullable|integer|exists:therapists,id',
             'item_id' => 'nullable|integer',
             'type' => 'required|in:percent,fixed',
@@ -160,14 +167,17 @@ class KomisiController extends Controller
         if ($item && ! DB::table($in['scope'] === 'service' ? 'service_variants' : 'products')->where('id', $item)->exists()) {
             throw ValidationException::withMessages(['item_id' => 'Item tidak ditemukan.']);
         }
-        $terapis = $mc ? null : ($in['therapist_id'] ?? null);
+        // produk boleh dibayarkan ke CS bertugas (tanpa terapis); layanan selalu terapis
+        $penerima = $mc || ($in['scope'] === 'product' && ($in['recipient'] ?? '') === 'cs') ? 'cs' : 'terapis';
+        $terapis = $penerima === 'cs' ? null : ($in['therapist_id'] ?? null);
         $aktif = $id ? (int) ($in['is_active'] ?? 1) : 1;
-        // dua aturan AKTIF dengan cakupan, terapis, dan item sama akan rebutan, jadi ditolak
-        if ($aktif && DB::selectOne('SELECT 1 AS x FROM commission_rules WHERE is_active = 1 AND scope = ? AND therapist_id <=> ? AND item_id <=> ? AND id <> ?', [$in['scope'], $terapis, $item, (int) $id])) {
-            throw ValidationException::withMessages(['item_id' => 'Sudah ada aturan aktif untuk kombinasi cakupan, terapis, dan item ini. Ubah atau nonaktifkan aturan yang lama.']);
+        // dua aturan AKTIF dengan cakupan, (penerima produk), terapis, dan item sama akan rebutan, jadi ditolak
+        if ($aktif && DB::selectOne("SELECT 1 AS x FROM commission_rules WHERE is_active = 1 AND scope = ? AND (scope <> 'product' OR recipient = ?) AND therapist_id <=> ? AND item_id <=> ? AND id <> ?", [$in['scope'], $penerima, $terapis, $item, (int) $id])) {
+            $nama = $in['scope'] === 'product' && $item ? DB::table('products')->where('id', $item)->value('name').': ' : '';
+            throw ValidationException::withMessages(['item_id' => ucfirst($nama.'sudah ada aturan aktif untuk kombinasi cakupan, penerima, terapis, dan item ini. Ubah atau nonaktifkan aturan yang lama.')]);
         }
 
-        return ['scope' => $in['scope'], 'therapist_id' => $terapis, 'item_id' => $item, 'type' => $in['type'], 'value' => (int) $in['value'],
+        return ['scope' => $in['scope'], 'recipient' => $penerima, 'therapist_id' => $terapis, 'item_id' => $item, 'type' => $in['type'], 'value' => (int) $in['value'],
             'note' => trim((string) ($in['note'] ?? '')) ?: null, 'is_active' => $aktif];
     }
 
@@ -199,10 +209,10 @@ class KomisiController extends Controller
             WHERE s.status = 'completed' AND s.branch_id = ? AND s.sold_at >= ? AND s.sold_at < ? AND i.item_type <> 'voucher'";
     }
 
-    // Baris komisi CS: penjualan voucher dan Magic Card pada faktur selesai yang punya CS bertugas
+    // Baris komisi CS: penjualan voucher, Magic Card, dan produk yang komisinya ke CS, pada faktur selesai yang punya CS bertugas
     private function dasarCs(): string
     {
         return "FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN therapists t ON t.id = s.cs_id LEFT JOIN customers c ON c.id = s.customer_id
-            WHERE s.status = 'completed' AND s.branch_id = ? AND s.sold_at >= ? AND s.sold_at < ? AND i.item_type IN ('voucher', 'membership')";
+            WHERE s.status = 'completed' AND s.branch_id = ? AND s.sold_at >= ? AND s.sold_at < ? AND (i.item_type IN ('voucher', 'membership') OR i.cs_commission_amount > 0)";
     }
 }

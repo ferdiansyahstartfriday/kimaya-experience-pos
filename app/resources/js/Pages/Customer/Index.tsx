@@ -6,11 +6,13 @@ import AppLayout from '@/Layouts/AppLayout';
 import { hpTampil, num, rp, rpRingkas, tglLokal, tglSaja } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 import { AdjustPoin, CustomerForm, Gabung, type Cust } from './Modals';
+import DaftarVoucher, { type VoucherMilik } from '@/Components/VoucherMilik';
 
-type Row = Cust & { id: number; points: number; last_visit: string | null; total_sales: number };
+type Row = Cust & { id: number; branch: string | null; points: number; last_visit: string | null; total_sales: number };
 type Profil = Cust & {
-    id: number; points: number; points_rp: number; created_at: string; member_since: string | null; zenwel_visits: number; zenwel_total_sales: number; total_sales: number;
+    id: number; branch: string | null; points: number; points_rp: number; created_at: string; member_since: string | null; zenwel_visits: number; zenwel_total_sales: number; total_sales: number;
     birthday: { start: string; until: string; treatment: string | null; claimed: boolean } | null;
+    vouchers: VoucherMilik[];
 };
 type Props = { customers: Paged<Row>; selected: Profil | null; total: number; filter: { q: string; tab: string | null } };
 
@@ -44,15 +46,16 @@ export default function CustomerIndex({ customers, selected, total, filter }: Pr
                         </div>
                     </div>
                     <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
-                        <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Customer</Th><Th className="!px-3">Member</Th><Th className="!px-3">Poin</Th><Th className="!px-3">Kunjungan terakhir</Th><Th className="!px-3">Total belanja</Th><Th className="!px-3">Aksi</Th></tr></thead>
+                        <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Customer</Th><Th className="!px-3">Cabang daftar</Th><Th className="!px-3">Member</Th><Th className="!px-3">Poin</Th><Th className="!px-3">Kunjungan terakhir</Th><Th className="!px-3">Total belanja</Th><Th className="!px-3">Aksi</Th></tr></thead>
                         <tbody>
-                            {customers.rows.length === 0 && <tr><td colSpan={7} className="px-4 py-10 text-center text-[#8C8C8C]">Tidak ada customer yang cocok.</td></tr>}
+                            {customers.rows.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-[#8C8C8C]">Tidak ada customer yang cocok.</td></tr>}
                             {customers.rows.map((c, i) => {
                                 const on = selected?.id === c.id;
                                 return (
                                     <tr key={c.id} onClick={() => pilih(c.id)} className={`cursor-pointer ${on ? 'bg-pri-tint' : zebra(i)}`}>
                                         <td className={`px-3 py-3 text-[#8C8C8C] ${on ? 'border-l-4 border-pri' : ''}`}>{(customers.page - 1) * customers.per + i + 1}</td>
                                         <td className="whitespace-nowrap px-3 py-3"><div className="text-[14px] font-semibold">{c.name}</div><div className="text-[12px] text-[#8C8C8C]">{hpTampil(c.phone)}</div></td>
+                                        <td className="min-w-[110px] px-3 py-3 text-[#5F5F5F]">{c.branch ?? '-'}</td>
                                         <td className="px-3 py-3">{c.member_id ? <Badge tone="gold">Member</Badge> : <span className="text-[#8C8C8C]">-</span>}</td>
                                         <td className="px-3 py-3">{c.member_id ? num(c.points) : <span className="text-[#8C8C8C]">-</span>}</td>
                                         <td className="whitespace-nowrap px-3 py-3 text-[#5F5F5F]">{c.last_visit ? tglSaja(c.last_visit) : '-'}</td>
@@ -106,6 +109,7 @@ function Detail({ c, onEdit, onModal }: { c: Profil; onEdit: () => void; onModal
                 </div>
             </div>
             <div className="mt-3 text-[13px] text-[#5F5F5F]">{info}</div>
+            <div className="text-[12px] text-[#8C8C8C]">Cabang daftar: {c.branch ?? '-'}</div>
             {c.member_id && <div className="text-[12px] text-[#8C8C8C]">Member sejak {c.member_since ? tglSaja(c.member_since) : '-'} · {c.member_id}</div>}
 
             <div className="mt-4 grid grid-cols-3 gap-3">
@@ -130,6 +134,9 @@ function Detail({ c, onEdit, onModal }: { c: Profil; onEdit: () => void; onModal
                     <span className={`shrink-0 text-[12px] font-semibold ${c.birthday.claimed ? 'text-[#2EAE74]' : 'text-[#B7791F]'}`}>{c.birthday.claimed ? 'Sudah diklaim' : 'Belum diklaim'}</span>
                 </div>
             )}
+
+            <div className="mt-4 text-[13px] font-semibold text-[#5F5F5F]">Voucher{c.vouchers.length > 0 && ` (${c.vouchers.filter((v) => v.status === 'active').length} aktif)`}</div>
+            <div className="mt-1">{c.vouchers.length ? <DaftarVoucher items={c.vouchers} /> : <p className="text-[13px] text-[#8C8C8C]">Belum punya voucher.</p>}</div>
 
             <div className="mt-4 text-[13px] font-semibold text-[#5F5F5F]">Catatan</div>
             <div className="mt-1 whitespace-pre-wrap rounded-2xl bg-[#F8F8F8] px-4 py-3 text-[13px]">{c.notes || <span className="text-[#8C8C8C]">Belum ada catatan.</span>}</div>

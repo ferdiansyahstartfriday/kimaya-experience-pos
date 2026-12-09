@@ -2,15 +2,15 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { Badge, Btn, inputCls, Pager, Th, zebra } from '@/Components/ui';
 import KartuLayout from '@/Layouts/KartuLayout';
-import { rp, tglPendek } from '@/lib/format';
+import { hpTampil, rp, tglPendek } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 
 type Req = {
     id: number; sale_id: number; type: 'void' | 'refund'; reason: string; status: 'pending' | 'approved' | 'rejected'; requested_at: string; decided_at: string | null;
-    invoice_no: string; sold_at: string; grand_total: number; refund_status: 'none' | 'pending' | 'refunded'; branch: string; customer: string | null; requester: string; requester_role: string;
+    invoice_no: string; sold_at: string; grand_total: number; refund_status: 'none' | 'pending' | 'refunded'; branch: string; customer: string | null; phone: string | null; requester: string; requester_role: string;
 };
 type Detail = {
-    id: number; invoice_no: string; sale_id: number; type: 'void' | 'refund'; status: Req['status']; reason: string; customer: string | null; items: string[];
+    id: number; invoice_no: string; sale_id: number; type: 'void' | 'refund'; status: Req['status']; reason: string; customer: string | null; phone: string | null; items: string[];
     payments: { name: string; amount: number }[]; decision_note: string | null; refund_status: Req['refund_status']; refunded_at: string | null; refund_method: string | null; dampak: string[];
 };
 type Props = { requests: Paged<Req>; tab: 'menunggu' | 'disetujui' | 'ditolak'; selected: Detail | null; jumlah: Record<string, number>; metode: { id: number; name: string }[] };
@@ -47,7 +47,7 @@ export default function PersetujuanPage({ requests, tab, selected, jumlah, metod
                             <td className="px-4 py-3.5 text-[#8C8C8C]">{(requests.page - 1) * requests.per + i + 1}</td>
                             <td className="px-4 py-3.5"><Link href={`/customer/faktur/${r.sale_id}`} onClick={(e) => e.stopPropagation()} className="font-semibold text-pri">{r.invoice_no}</Link><div className="text-[11px] text-[#8C8C8C]">{tglPendek(r.sold_at)}</div></td>
                             <td className="px-4 py-3.5">{r.branch.replace(/^Kimaya Experience /, '')}</td>
-                            <td className="px-4 py-3.5">{r.customer ?? 'Umum'}</td>
+                            <td className="px-4 py-3.5">{r.customer ?? 'Umum'}{r.phone && <div className="whitespace-nowrap text-[11px] text-[#8C8C8C]">{hpTampil(r.phone)}</div>}</td>
                             <td className="px-4 py-3.5 font-semibold">{rp(r.grand_total)}</td>
                             <td className="px-4 py-3.5">{TIPE[r.type]}</td>
                             <td className="px-4 py-3.5">{r.requester} ({ROLE[r.requester_role]})<div className="text-[11px] text-[#8C8C8C]">{tglPendek(r.requested_at)}</div></td>
@@ -61,7 +61,7 @@ export default function PersetujuanPage({ requests, tab, selected, jumlah, metod
             {selected && (
                 <div className="mt-5 rounded-2xl bg-[#F7F7F7] p-5">
                     <div className="flex items-center gap-3"><h3 className="text-[18px] font-semibold">{selected.invoice_no}</h3>{TIPE[selected.type]}</div>
-                    <div className="mt-1 text-[13px] text-[#8C8C8C]">{selected.customer ?? 'Umum'} &middot; {selected.items.join(', ')} &middot; dibayar {selected.payments.map((p) => `${p.name} ${rp(p.amount)}`).join(' + ')}</div>
+                    <div className="mt-1 text-[13px] text-[#8C8C8C]">{selected.customer ?? 'Umum'}{selected.phone && ` · ${hpTampil(selected.phone)}`} &middot; {selected.items.join(', ')} &middot; dibayar {selected.payments.map((p) => `${p.name} ${rp(p.amount)}`).join(' + ')}</div>
 
                     <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
                         <div>

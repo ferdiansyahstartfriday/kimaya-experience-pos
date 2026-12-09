@@ -39,11 +39,12 @@ class AgendaController extends Controller
         $hari = Carbon::parse($tgl, Jadwal::TZ);
         $namaCabang = collect($branches)->firstWhere('id', $cabang)->name ?? '';
 
+        // jam hari itu: jadwal per tanggal (kerja/libur/cuti) menimpa jadwal mingguan
         $terapis = array_map(fn ($t) => [
             'id' => $t->id, 'name' => $t->name, 'aktif' => (bool) $t->is_active,
             'tipe' => $t->kind ?? ($t->start_time ? 'kerja' : 'libur'), 'alasan' => $t->reason,
-            'mulai' => $t->kind || ! $t->start_time ? null : $this->menit($t->start_time), 'selesai' => $t->kind || ! $t->start_time ? null : $this->menit($t->end_time),
-        ], DB::select('SELECT t.id, t.name, t.is_active, s.start_time, s.end_time, l.kind, l.reason FROM therapists t
+            'mulai' => ($m = $t->kind ? $t->l_mulai : $t->start_time) ? $this->menit($m) : null, 'selesai' => ($s = $t->kind ? $t->l_selesai : $t->end_time) ? $this->menit($s) : null,
+        ], DB::select('SELECT t.id, t.name, t.is_active, s.start_time, s.end_time, l.kind, l.reason, l.start_time AS l_mulai, l.end_time AS l_selesai FROM therapists t
             LEFT JOIN therapist_schedules s ON s.therapist_id = t.id AND s.weekday = ?
             LEFT JOIN therapist_leaves l ON l.therapist_id = t.id AND l.date = ?
             WHERE t.branch_id = ? AND t.category = \'terapis\' AND (t.is_active = 1 OR EXISTS (SELECT 1 FROM appointment_items i WHERE i.therapist_id = t.id AND i.start_at >= ? AND i.start_at < ?))
@@ -118,6 +119,7 @@ class AgendaController extends Controller
                 Nomor::buat('AG-'.$kode.'-'.now(Jadwal::TZ)->format('ymd')), $cabang, $d['customer_id'], $rows[0]['start'], 'booked', $d['source'], trim((string) ($d['notes'] ?? '')) ?: null, $request->user()->id,
             ]);
             $id = (int) DB::getPdo()->lastInsertId();
+            Cabang::daftar((int) $d['customer_id'], $cabang);
             Agenda::simpanItems($id, $rows);
             Agenda::catat($id, 'booked', $request->user()->id);
 
@@ -308,7 +310,7 @@ class AgendaController extends Controller
         ]);
         $this->terapisCabang($request, (int) $d['therapist_id']);
 
-        DB::insert('INSERT INTO therapist_leaves (therapist_id, date, kind, reason) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE kind = VALUES(kind), reason = VALUES(reason)', [$d['therapist_id'], $d['date'], $d['kind'], trim((string) ($d['reason'] ?? '')) ?: null]);
+        DB::insert('INSERT INTO therapist_leaves (therapist_id, date, kind, reason) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE kind = VALUES(kind), reason = VALUES(reason), start_time = NULL, end_time = NULL', [$d['therapist_id'], $d['date'], $d['kind'], trim((string) ($d['reason'] ?? '')) ?: null]);
         Audit::catat($request->user()->id, 'terapis.libur', 'therapist_leaves', (int) $d['therapist_id'], null, $d);
 
         return back();

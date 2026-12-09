@@ -31,4 +31,12 @@ class Cabang
 
         return $id && DB::table('branches')->where('id', $id)->exists() ? $id : null;
     }
+
+    // Cabang daftar customer yang belum punya (dibuat Admin / app member) = cabang transaksi atau agenda pertamanya
+    public static function daftar(?int $customer, int $cabang): void
+    {
+        if ($customer) {
+            DB::update('UPDATE customers SET branch_id = ? WHERE id = ? AND branch_id IS NULL', [$cabang, $customer]);
+        }
+    }
 }

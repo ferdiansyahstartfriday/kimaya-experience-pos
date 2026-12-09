@@ -57,10 +57,12 @@ class Jadwal
 
         $mulai = self::wib($startUtc);
         $selesai = self::wib($endUtc);
-        if ($cuti = DB::selectOne('SELECT kind FROM therapist_leaves WHERE therapist_id = ? AND date = ?', [$therapist, $mulai->toDateString()])) {
-            return $cuti->kind;
+        // jadwal per tanggal menimpa mingguan: libur/cuti, atau kerja dengan jam tanggal itu
+        $tanggal = DB::selectOne('SELECT kind, start_time, end_time FROM therapist_leaves WHERE therapist_id = ? AND date = ?', [$therapist, $mulai->toDateString()]);
+        if ($tanggal && $tanggal->kind !== 'kerja') {
+            return $tanggal->kind;
         }
-        $jam = DB::selectOne('SELECT start_time, end_time FROM therapist_schedules WHERE therapist_id = ? AND weekday = ?', [$therapist, $mulai->isoWeekday()]);
+        $jam = $tanggal ?: DB::selectOne('SELECT start_time, end_time FROM therapist_schedules WHERE therapist_id = ? AND weekday = ?', [$therapist, $mulai->isoWeekday()]);
         if (! $jam) {
             return 'libur';
         }

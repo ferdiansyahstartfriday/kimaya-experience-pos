@@ -233,8 +233,8 @@ class AnalitikTest extends TestCase
         $sale = $this->jual($this->layanan(), 200000);
         $inv = DB::table('sales')->where('id', $sale)->value('invoice_no');
         $csv = str_replace('"', '', $this->actingAs($this->admin)->get('/analitik/rentang/ekspor?dari=2026-11-01&sampai=2026-11-30')->assertDownload('rentang-2026-11-01-2026-11-30.csv')->streamedContent());
-        $this->assertStringStartsWith("\xEF\xBB\xBFLaporan rentang tanggal - Daftar faktur\nFaktur;Tanggal;Customer;Cabang;Metode;Total", $csv);
-        $this->assertStringContainsString("$inv;2026-11-26 10:00;Sari Test;Kimaya A;Tunai;200000", $csv);
+        $this->assertStringStartsWith("\xEF\xBB\xBFLaporan rentang tanggal - Daftar faktur\nFaktur;Tanggal;Customer;No HP;Cabang;Metode;Total", $csv);
+        $this->assertStringContainsString("$inv;2026-11-26 10:00;Sari Test;0812 3456 7890;Kimaya A;Tunai;200000", $csv);   // HP berspasi = teks di Excel
     }
 
     public function test_saldo_poin_dengan_riwayat_member_terpilih(): void
