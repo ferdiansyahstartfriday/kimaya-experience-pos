@@ -64,3 +64,12 @@ Untuk `vouchersales`, `voucherredemption`, dan `voucheroutstandingbalance` pakai
 4. Cek di aplikasi (login admin): Voucher > Cek voucher dengan satu kode tiap jenis (Service aktif, Gift aktif, terpakai, refund, kedaluwarsa); Kasir > masukkan kode Service dengan layanan yang cocok (harus bisa dipakai, tampil "sisa Nx"); profil pelanggan > daftar voucher.
 5. Jalankan ulang impor yang sama sekali lagi: tidak boleh ada pelanggan/voucher bertambah dan sisa voucher tidak naik.
 6. Baru di VPS: backup DB, impor dengan akun terbatas (lihat atas), baca rekonsiliasi.
+
+## Pelanggan dan staf (`zenwel:master`)
+
+Untuk ekspor halaman **Customers** dan **Staffs** Zenwel (bukan laporan): `php artisan zenwel:master --pelanggan="<Customers.csv>" --lama="<Customers ekspor sebelumnya>" --staf="<staffs.csv>" --cabang=SBY [--dry-run]`.
+
+- Pelanggan dicocokkan lewat ID Zenwel, lalu HP. Berlaku untuk semua cabang (`branch_id` kosong) dan bukan member Kimaya Reserve (`member_id` tidak diisi); Membership ID Zenwel dan Note masuk ke catatan pelanggan.
+- Pelanggan baru dapat saldo poin awal (`migration`). Pelanggan lama: dengan `--lama`, selisih poin (baru dikurangi lama) dicatat sebagai `adjust` satu kali per perubahan; tanpa `--lama` poin tidak disentuh. HP yang bentrok dengan pelanggan lain dikosongkan.
+- Staf dicocokkan lewat nama di cabang `--cabang`: yang sudah ada hanya dilengkapi HP-nya (status TIDAK diubah, selisih status dengan Zenwel dilaporkan), yang belum ada dibuat sebagai terapis (aktif bila Appointments = enabled dan belum ada tanggal akhir kerja). "Kimaya Spa" (akun generik) dilewati.
+- Aman diulang. `--dry-run` membatalkan semua perubahan.
