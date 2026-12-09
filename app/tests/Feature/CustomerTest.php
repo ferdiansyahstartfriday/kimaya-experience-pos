@@ -298,7 +298,8 @@ class CustomerTest extends TestCase
 
     public function test_semua_tabel_ber_customer_id_sudah_terdaftar_untuk_gabung_duplikat(): void
     {
-        $tabel = collect(DB::select("SELECT DISTINCT table_name AS t FROM information_schema.columns WHERE table_schema = DATABASE() AND column_name = 'customer_id'"))->pluck('t')->all();
+        // raw_* = arsip teks CSV Zenwel, bukan referensi pelanggan
+        $tabel = collect(DB::select("SELECT DISTINCT table_name AS t FROM information_schema.columns WHERE table_schema = DATABASE() AND column_name = 'customer_id' AND table_name NOT LIKE 'raw\\_%'"))->pluck('t')->all();
         $this->assertEqualsCanonicalizing(CustomerController::REFERENSI, $tabel, 'Tabel baru dengan customer_id harus ditambah ke CustomerController::REFERENSI.');
     }
 
