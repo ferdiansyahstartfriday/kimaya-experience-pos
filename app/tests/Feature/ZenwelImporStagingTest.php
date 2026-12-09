@@ -34,32 +34,32 @@ class ZenwelImporStagingTest extends TestCase
 
     public function test_muat_file_reguler_dan_berblok_lalu_idempotent(): void
     {
-        $this->artisan('zenwel:impor', ['root' => dirname($this->dir)])->assertSuccessful();
+        $this->artisan('zenwel:impor', ['root' => dirname($this->dir), '--tahap' => 'staging'])->assertSuccessful();
         $this->assertSame(3, DB::table('raw_tipscollected')->count());   // baris Total ikut diarsip
         $this->assertSame('Nabila', DB::table('raw_tipscollected')->where('row_no', 2)->value('staff_name'));
         $this->assertSame('kimaya surabaya', DB::table('raw_tipscollected')->value('branch'));
         $this->assertSame(1, DB::table('raw_staff_attendance')->count());     // judul blok dan baris kosong tidak ikut
         $this->assertNull(DB::table('raw_staff_attendance')->value('clcok_out'));   // sel kosong = NULL
 
-        $this->artisan('zenwel:impor', ['root' => dirname($this->dir)])->assertSuccessful();
+        $this->artisan('zenwel:impor', ['root' => dirname($this->dir), '--tahap' => 'staging'])->assertSuccessful();
         $this->assertSame(3, DB::table('raw_tipscollected')->count());   // impor ulang tidak menggandakan
     }
 
     public function test_file_menyusut_tidak_meninggalkan_baris_lama(): void
     {
-        $this->artisan('zenwel:impor', ['root' => dirname($this->dir)])->assertSuccessful();
+        $this->artisan('zenwel:impor', ['root' => dirname($this->dir), '--tahap' => 'staging'])->assertSuccessful();
         file_put_contents("$this->dir/tipscollected (2026-01-01 2026-12-31).csv", "Date,Invoice No,Location,Staff Name,Amount\n2026-01-05,4218,Kimaya SPA Surabaya,Nabila,35000.00\n");
-        $this->artisan('zenwel:impor', ['root' => dirname($this->dir)])->assertSuccessful();
+        $this->artisan('zenwel:impor', ['root' => dirname($this->dir), '--tahap' => 'staging'])->assertSuccessful();
         $this->assertSame(1, DB::table('raw_tipscollected')->count());
     }
 
     public function test_dry_run_tidak_menulis_dan_file_tak_dikenal_gagal(): void
     {
-        $this->artisan('zenwel:impor', ['root' => dirname($this->dir), '--dry-run' => true])->assertSuccessful();
+        $this->artisan('zenwel:impor', ['root' => dirname($this->dir), '--tahap' => 'staging', '--dry-run' => true])->assertSuccessful();
         $this->assertSame(0, DB::table('raw_tipscollected')->count());
 
         file_put_contents("$this->dir/laporanbaru (2026-01-01 2026-12-31).csv", "A,B\n1,2\n");
-        $this->artisan('zenwel:impor', ['root' => dirname($this->dir), '--branch' => 'surabaya'])->assertFailed();
+        $this->artisan('zenwel:impor', ['root' => dirname($this->dir), '--tahap' => 'staging', '--branch' => 'surabaya'])->assertFailed();
         $this->assertSame(3, DB::table('raw_tipscollected')->count());   // file lain tetap termuat
     }
 }

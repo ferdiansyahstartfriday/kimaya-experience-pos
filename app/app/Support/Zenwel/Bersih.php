@@ -39,6 +39,11 @@ class Bersih
 
     public function __construct(private string $cab, private Closure $log) {}
 
+    public function idCabang(): int
+    {
+        return $this->cabangId;
+    }
+
     public function jalankan(bool $dry): array
     {
         $kerja = function () {

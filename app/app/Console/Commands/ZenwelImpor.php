@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Support\Zenwel\Bersih;
+use App\Support\Zenwel\Rekon;
 use App\Support\Zenwel\Staging;
 use Illuminate\Console\Command;
 
@@ -56,8 +57,10 @@ class ZenwelImpor extends Command
             }
             if ($tahap !== 'staging') {
                 try {
-                    $stat = (new Bersih($nama, fn ($m) => $this->catat($m)))->jalankan($dry);
+                    $bersih = new Bersih($nama, fn ($m) => $this->catat($m));
+                    $stat = $bersih->jalankan($dry);
                     $this->catat('ringkasan: '.json_encode($stat, JSON_UNESCAPED_UNICODE));
+                    $dry || $this->catat('laporan rekonsiliasi: '.(new Rekon($nama, $bersih->idCabang(), $stat))->tulis());   // dry-run di-rollback, tak ada yang dibandingkan
                 } catch (\Throwable $e) {
                     $gagal++;
                     $this->catat("GAGAL lapisan 2 ($nama): ".$e->getMessage(), 'error');
