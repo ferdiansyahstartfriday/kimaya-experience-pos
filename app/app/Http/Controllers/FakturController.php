@@ -89,6 +89,7 @@ class FakturController extends Controller
             'komisi' => $cs ? [] : array_values(array_filter($items, fn ($i) => $i->therapist && $i->commission_amount > 0)),
             // terapis cabang faktur untuk Koreksi komisi (baris voucher tidak berkomisi)
             'terapisCabang' => $cs ? [] : DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'terapis' ORDER BY name", [$s->branch_id]),
+            'tips' => DB::select('SELECT t.name, x.amount FROM sale_tips x JOIN therapists t ON t.id = x.therapist_id WHERE x.sale_id = ? ORDER BY x.id', [$id]),
             'riwayat' => $riwayat, 'vouchers' => $kodeJual,
             'pengajuan' => $pengajuan ? end($pengajuan) : null,   // pengajuan terakhir menentukan tombol di layar
         ]);
@@ -102,8 +103,11 @@ class FakturController extends Controller
         $u = $request->user();
 
         DB::transaction(function () use ($id, $item, $d, $u) {
-            $s = DB::selectOne('SELECT id, branch_id, status, invoice_no FROM sales WHERE id = ? FOR UPDATE', [$id]);
+            $s = DB::selectOne('SELECT id, branch_id, status, origin, invoice_no FROM sales WHERE id = ? FOR UPDATE', [$id]);
             abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
+            if ($s->origin === 'zenwel') {
+                throw ValidationException::withMessages(['commission_amount' => 'Faktur riwayat Zenwel tidak bisa dikoreksi.']);
+            }
             if ($s->status !== 'completed') {
                 throw ValidationException::withMessages(['commission_amount' => 'Faktur void tidak bisa dikoreksi.']);
             }
@@ -135,8 +139,11 @@ class FakturController extends Controller
         $u = $request->user();
 
         DB::transaction(function () use ($id, $d, $u) {
-            $s = DB::selectOne('SELECT id, branch_id, status, invoice_no FROM sales WHERE id = ? FOR UPDATE', [$id]);
+            $s = DB::selectOne('SELECT id, branch_id, status, origin, invoice_no FROM sales WHERE id = ? FOR UPDATE', [$id]);
             abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
+            if ($s->origin === 'zenwel') {
+                throw ValidationException::withMessages(['type' => 'Faktur riwayat Zenwel tidak bisa di-void atau di-refund.']);
+            }
             if ($s->status !== 'completed') {
                 throw ValidationException::withMessages(['type' => 'Faktur ini sudah void.']);
             }

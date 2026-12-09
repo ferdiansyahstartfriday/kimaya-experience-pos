@@ -21,8 +21,8 @@ class CustomerController extends Controller
     // Tabel yang menyimpan customer_id; gabung duplikat memindahkan semuanya. Tabel baru (agenda, penjualan) WAJIB ditambah di sini
     // (CustomerTest memeriksa otomatis dari skema).
     // Riwayat belanja = ringkasan Zenwel (transaksi lama tidak dimigrasi) + faktur lunas di aplikasi ini.
-    private const TOTAL = "CAST(c.zenwel_total_sales + COALESCE((SELECT SUM(s.grand_total) FROM sales s WHERE s.customer_id = c.id AND s.status = 'completed'), 0) AS SIGNED)";
-    private const KUNJUNGAN_AKHIR = "NULLIF(GREATEST(COALESCE(c.zenwel_last_visit_at, '1970-01-01'), COALESCE((SELECT MAX(s.sold_at) FROM sales s WHERE s.customer_id = c.id AND s.status = 'completed'), '1970-01-01')), '1970-01-01')";
+    private const TOTAL = "CAST(c.zenwel_total_sales + COALESCE((SELECT SUM(s.grand_total) FROM sales s WHERE s.customer_id = c.id AND s.status = 'completed' AND s.origin = 'pos'), 0) AS SIGNED)";
+    private const KUNJUNGAN_AKHIR = "NULLIF(GREATEST(COALESCE(c.zenwel_last_visit_at, '1970-01-01'), COALESCE((SELECT MAX(s.sold_at) FROM sales s WHERE s.customer_id = c.id AND s.status = 'completed' AND s.origin = 'pos'), '1970-01-01')), '1970-01-01')";
 
     public const REFERENSI = ['point_ledger', 'birthday_claims', 'appointments', 'sales', 'voucher_codes', 'shop_orders', 'member_accounts'];
 

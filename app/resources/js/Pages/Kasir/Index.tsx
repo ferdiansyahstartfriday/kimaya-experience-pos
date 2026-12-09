@@ -7,8 +7,9 @@ import { hpTampil, num, rp, tglLokal } from '@/lib/format';
 import { CustomerForm } from '../Customer/Modals';
 import DaftarVoucher from '@/Components/VoucherMilik';
 import { nilaiTeks, TIPE } from '../Voucher/shared';
+import Kas from './Kas';
 import { PilihCabang, PilihLayanan } from './Modals';
-import { digit, pesanPertama, postJson, uang, type Bayar, type Cust, type Disc, type Hasil, type Layanan, type Line, type Metode, type Paket, type Props, type Varian } from './shared';
+import { digit, pesanPertama, postJson, uang, type Bayar, type Cust, type Disc, type Hasil, type Layanan, type Line, type Metode, type Paket, type Props, type Tip, type Varian } from './shared';
 
 const key = () => Math.random().toString(36).slice(2);
 const sel = 'h-10 w-full rounded-xl border border-[#E4E4E4] bg-white px-3 text-[13px] outline-none focus:border-pri';
@@ -34,6 +35,7 @@ export default function Kasir(props: Props) {
     const [cust, setCust] = useState<Cust | null>(null);
     const [trx, setTrx] = useState<Disc>({ kind: 'none' });
     const [bayar, setBayar] = useState<Bayar[]>([]);
+    const [tips, setTips] = useState<Tip[]>([]);   // tip per terapis, dibayar bersama tagihan
     const [note, setNote] = useState('');
     // CS bertugas (komisi penjualan voucher dan Magic Card): awalnya CS yang sedang jam kerja; satu-satunya CS langsung terpilih
     const [csId, setCsId] = useState(() => String((cs.find((c) => c.bertugas) ?? (cs.length === 1 ? cs[0] : null))?.id ?? ''));
@@ -48,6 +50,7 @@ export default function Kasir(props: Props) {
     const [toast, setToast] = useState('');
     const [cari, setCari] = useState('');
     const [custBaru, setCustBaru] = useState(false);
+    const [kas, setKas] = useState(false);
     const [hasilCari, setHasilCari] = useState<{ id: number; name: string; phone: string | null; member_id: string | null }[]>([]);
 
     const eligible = (id?: number) => !!id && member.varian.includes(id);
@@ -136,6 +139,7 @@ export default function Kasir(props: Props) {
             method_id: b.method_id, amount: Number(b.amount), tendered: b.type === 'cash' && b.tendered ? Number(b.tendered) : undefined,
             points: b.type === 'point' ? Math.round((Number(b.amount) / poin.redeem_value) * poin.redeem_step) : undefined,
         }))],
+        tips: tips.filter((t) => t.therapist_id || Number(t.amount) > 0).map((t) => ({ therapist_id: Number(t.therapist_id) || null, amount: Number(t.amount) || 0 })),
     });
     const sidik = JSON.stringify(body());
     useEffect(() => {
@@ -208,7 +212,9 @@ export default function Kasir(props: Props) {
         <AppLayout
             title="Kasir"
             subtitle={`${cabang?.name ?? 'Pilih cabang'} · ${hariIni()}`}
-            action={branches.length > 0 && cabang && <select value={cabang.id} onChange={(e) => router.post('/kasir/cabang', { branch_id: Number(e.target.value) }, { onSuccess: () => window.location.reload() })} className="h-12 rounded-full bg-white px-5 text-[14px] outline-none">{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
+            action={branches.length > 0 && cabang
+                ? <select value={cabang.id} onChange={(e) => router.post('/kasir/cabang', { branch_id: Number(e.target.value) }, { onSuccess: () => window.location.reload() })} className="h-12 rounded-full bg-white px-5 text-[14px] outline-none">{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+                : <button type="button" onClick={() => setKas(true)} className="flex h-12 items-center gap-2 rounded-full bg-white px-5 text-[14px] font-semibold text-[#2B2B2B] hover:text-pri"><Icon name="cash" className="size-5" />Kas masuk/keluar</button>}
         >
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
                 {/* ---------- katalog */}
@@ -364,6 +370,31 @@ export default function Kasir(props: Props) {
                         <div className="flex items-center justify-between pt-1"><b className="text-[16px]">Total</b><b className="text-[24px]">{rp(hasil?.grand_total ?? 0)}</b></div>
                         {!!hasil?.points_earned && <div className="text-right text-[12px] text-[#2EAE74]">Poin didapat +{num(hasil.points_earned)}</div>}
 
+                        {/* tip terapis: opsional, di luar tagihan (tanpa pajak, poin, komisi), ikut dibayar */}
+                        {lines.length > 0 && (
+                            <div className="mt-2 rounded-xl bg-[#F8F8F8] p-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[12px] font-semibold">Tip terapis <span className="font-normal text-[#8C8C8C]">(opsional)</span></span>
+                                    <button type="button" disabled={tips.length >= terapis.length} onClick={() => {
+                                        const dipakai = tips.map((t) => t.therapist_id);
+                                        const usul = lines.find((l) => l.therapist_id && !dipakai.includes(String(l.therapist_id)))?.therapist_id;
+                                        setTips((x) => [...x, { key: key(), therapist_id: usul ? String(usul) : '', amount: '' }]);
+                                    }} className="text-[12px] font-semibold text-pri disabled:text-[#B5B5B5]">+ Tambah tip</button>
+                                </div>
+                                {tips.map((t) => (
+                                    <div key={t.key} className="mt-2 flex items-center gap-2">
+                                        <select value={t.therapist_id} onChange={(e) => setTips((x) => x.map((y) => (y.key === t.key ? { ...y, therapist_id: e.target.value } : y)))} className={`${sel} min-w-0 flex-1`}>
+                                            <option value="">Pilih terapis</option>
+                                            {terapis.map((tr) => <option key={tr.id} value={tr.id} disabled={tips.some((y) => y.key !== t.key && y.therapist_id === String(tr.id))}>{tr.name}</option>)}
+                                        </select>
+                                        <div className="w-32 shrink-0"><InputRp className={sel} value={t.amount} onChange={(v) => setTips((x) => x.map((y) => (y.key === t.key ? { ...y, amount: v } : y)))} placeholder="Nominal" /></div>
+                                        <button type="button" aria-label="Hapus tip" onClick={() => setTips((x) => x.filter((y) => y.key !== t.key))} className="text-[#8C8C8C]"><Icon name="close" className="size-4" /></button>
+                                    </div>
+                                ))}
+                                {!!hasil?.tip_total && <div className="mt-2 flex justify-between border-t border-[#E4E4E4] pt-2 text-[13px]"><span>Tagihan + tip</span><b>{rp(hasil.grand_total + hasil.tip_total)}</b></div>}
+                            </div>
+                        )}
+
                         {lines.length > 0 && (
                             <div className="flex items-center gap-2 pt-2">
                                 <span className="w-24 shrink-0 text-[#8C8C8C]">Diskon transaksi</span>
@@ -458,6 +489,7 @@ export default function Kasir(props: Props) {
 
             {pilih && <PilihLayanan layanan={pilih} onClose={() => setPilih(null)} onTambah={(v, o) => { tambahLayanan(pilih, v, o); setPilih(null); }} />}
             {!cabang && <PilihCabang branches={branches} />}
+            {kas && <Kas onClose={() => setKas(false)} />}
             {custBaru && <CustomerForm cust={null} onClose={() => setCustBaru(false)} onSaved={(c) => { setCustBaru(false); ambilCust(c.id).then(pasangCust); }} />}
             {scan && <ScanKode onClose={() => setScan(false)} onKode={(k) => { setScan(false); setVch({ code: k.toUpperCase() }); }} />}
             {toast && <div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#2EAE74] px-6 py-3 text-[14px] text-white shadow-lg">{toast}</div>}

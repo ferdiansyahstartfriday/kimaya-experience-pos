@@ -74,7 +74,7 @@ class SettlementController extends Controller
                 DB::insert('INSERT INTO settlement_lines (settlement_id, payment_method_id, tx_count, system_total, actual_total, note) VALUES (?, ?, ?, ?, ?, ?)', [$id, ...$b]);
             }
             [$a, $z] = Jadwal::rentang($d['tgl']);
-            DB::update("UPDATE sale_payments p JOIN sales s ON s.id = p.sale_id SET p.settlement_id = ? WHERE s.status = 'completed' AND s.branch_id = ? AND s.sold_at >= ? AND s.sold_at < ? AND p.settlement_id IS NULL", [$id, $cabang, $a, $z]);
+            DB::update("UPDATE sale_payments p JOIN sales s ON s.id = p.sale_id SET p.settlement_id = ? WHERE s.status = 'completed' AND s.origin = 'pos' AND s.branch_id = ? AND s.sold_at >= ? AND s.sold_at < ? AND p.settlement_id IS NULL", [$id, $cabang, $a, $z]);
             Audit::catat($u->id, 'settlement.simpan', 'settlements', $id, null, ['tanggal' => $d['tgl'], 'selisih' => array_sum(array_map(fn ($b) => $b[3] === null ? 0 : $b[3] - $b[2], $baris))]);
         });
 
@@ -102,7 +102,7 @@ class SettlementController extends Controller
             'cetak' => now(Jadwal::TZ)->format('Y-m-d H:i:s'),
             // pembayaran yang masuk setelah settlement disimpan tidak ikut terkunci
             'susulan' => DB::selectOne("SELECT COUNT(*) AS n, CAST(COALESCE(SUM(p.amount), 0) AS SIGNED) AS total FROM sale_payments p JOIN sales s ON s.id = p.sale_id
-                WHERE s.status = 'completed' AND s.branch_id = ? AND s.sold_at >= ? AND s.sold_at < ? AND p.settlement_id IS NULL", [$s->branch_id, $a, $z]),
+                WHERE s.status = 'completed' AND s.origin = 'pos' AND s.branch_id = ? AND s.sold_at >= ? AND s.sold_at < ? AND p.settlement_id IS NULL", [$s->branch_id, $a, $z]),
         ]);
     }
 

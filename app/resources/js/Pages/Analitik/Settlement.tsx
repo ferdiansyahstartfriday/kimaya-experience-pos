@@ -11,7 +11,7 @@ type Metode = { id: number; name: string; type: string; n: number; total: number
 type Trx = { jam: string; faktur: string; ref: string | null; jumlah: number };
 type Rekap = {
     uang: Metode[]; info: Metode[]; rincian: Record<number, Trx[]>;
-    ringkasan: { faktur: number; subtotal: number; diskon: number; pajak_sc: number; kode_unik: number; total: number };
+    ringkasan: { faktur: number; subtotal: number; diskon: number; pajak_sc: number; kode_unik: number; total: number; kas_masuk: number; kas_keluar: number };
 };
 type Props = {
     branches: CabangOpt[]; cabang: number; tgl: string | null; rekap: Rekap | null; bisaSimpan: boolean; moota: number | null;
@@ -150,6 +150,7 @@ function Form({ tgl, rekap, simpan, moota, errors }: { tgl: string; rekap: Rekap
                 </tbody>
             </table>
             </div>
+            {(r.kas_masuk > 0 || r.kas_keluar > 0) && <p className="mt-3 rounded-xl bg-pri-tint px-4 py-2 text-[12px] text-pri">Total sistem Tunai sudah termasuk kas masuk {rp(r.kas_masuk)} dan kas keluar {rp(r.kas_keluar)} yang dicatat di Kasir.</p>}
 
             <div className="mt-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] items-start gap-4">
                 <div className="rounded-2xl bg-[#F7F7F7] p-4 text-[13px]">

@@ -19,7 +19,8 @@ class Penjualan
     // $items[]: type (service|product|membership), variant_id / product_id, qty, therapist_id, options[], discount{kind,type_id,mode,value,reason}
     // $trx: diskon transaksi {kind: preset|manual, ...} atau null. $bayar[]: method_id, amount, tendered, reference, points
     // $bahanNanti = transaksi baru dari kasir: bahan pilihan boleh kosong, dipilih nanti di Agenda (stok dipotong saat itu)
-    public static function hitung(int $cabang, ?int $customerId, array $items, ?array $trx = null, array $bayar = [], bool $bahanNanti = false): array
+    // $tips[]: therapist_id, amount. Tip di luar tagihan (tanpa pajak, poin, komisi), wajib dibayar dengan uang bersama tagihan.
+    public static function hitung(int $cabang, ?int $customerId, array $items, ?array $trx = null, array $bayar = [], bool $bahanNanti = false, array $tips = []): array
     {
         $b = DB::selectOne('SELECT * FROM branches WHERE id = ?', [$cabang]);
         $cust = $customerId ? DB::selectOne('SELECT id, name, phone, birth_date, member_id FROM customers WHERE id = ?', [$customerId]) : null;
@@ -64,8 +65,10 @@ class Penjualan
         // ---- pembayaran
         $voucher = null;
         $pay = self::pembayaran($bayar, $cabang, $member, $cust, $poin, $masalah, $lines, ['batas' => $grand - $nilaiVoucher, 'barang' => $base - $nilaiVoucher, 'kartu' => ($k = array_sum(array_map(fn ($l) => $l['type'] === 'membership' ? $l['net'] : 0, $lines))) ? self::total($k, $b)[2] : 0], $voucher);
+        $tip = self::tip($tips, $cabang);
+        $tipTotal = array_sum(array_column($tip, 'amount'));
         $dibayar = array_sum(array_column($pay, 'amount'));
-        $sisa = $grand - $dibayar;
+        $sisa = $grand + $tipTotal - $dibayar;
         $poinDipakai = array_sum(array_column($pay, 'points_used'));
         $pakaiGift = $voucher && ! $voucher['error'] && $voucher['type'] === 'gift';   // dibayar Gift Voucher: tanpa poin (keputusan pemilik)
         $dapat = ! $pakaiGift && $member && $poin['enabled'] && $nilaiLayanan >= $poin['min_transaction'] && ($poinDipakai === 0 || $poin['earn_on_redeem'])
@@ -80,13 +83,16 @@ class Penjualan
         if ($voucher && $voucher['error']) {
             $masalah[] = 'Voucher tidak bisa dipakai: '.explode("\n", $voucher['error'])[0];
         }
+        if ($tipTotal && array_sum(array_map(fn ($p) => in_array($p['type'], ['voucher', 'point'], true) ? $p['amount'] : 0, $pay)) > $grand) {
+            $masalah[] = 'Tip harus dibayar dengan uang, bukan voucher atau poin.';
+        }
 
         return [
             'lines' => $lines, 'subtotal' => $subtotal, 'discount_total' => $diskon,
             'service_percent' => $b->service_enabled ? (float) $b->service_percent : 0.0, 'service_total' => $svc,
             'tax_percent' => $b->tax_enabled ? (float) $b->tax_percent : 0.0, 'tax_total' => $tax,
             'price_mode' => $b->price_mode, 'grand_total' => $grand,
-            'payments' => $pay, 'paid' => $dibayar, 'remaining' => $sisa,
+            'tips' => $tip, 'tip_total' => $tipTotal, 'payments' => $pay, 'paid' => $dibayar, 'remaining' => $sisa,
             'change' => array_sum(array_map(fn ($p) => max(0, ($p['tendered'] ?? 0) - $p['amount']), $pay)),
             'points_earned' => $dapat, 'points_used' => $poinDipakai, 'member' => $member, 'voucher' => $voucher, 'problems' => array_values(array_unique($masalah)),
         ];
@@ -115,7 +121,7 @@ class Penjualan
                 $custId = (int) $agenda->customer_id;   // pelanggan agenda yang menentukan, bukan kiriman browser
             }
 
-            $r = self::hitung($cabang, $custId, $in['items'] ?? [], $in['trx'] ?? null, $in['payments'] ?? [], self::bahanNanti($in));
+            $r = self::hitung($cabang, $custId, $in['items'] ?? [], $in['trx'] ?? null, $in['payments'] ?? [], self::bahanNanti($in), $in['tips'] ?? []);
             if ($r['problems']) {
                 throw ValidationException::withMessages(['problems' => $r['problems'][0]]);
             }
@@ -123,12 +129,15 @@ class Penjualan
             $cs = self::csBertugas($cabang, $in['cs_id'] ?? null);
             $b = DB::selectOne('SELECT code FROM branches WHERE id = ?', [$cabang]);
             $invoice = Nomor::buat('KE-'.$b->code.'-'.now(Jadwal::TZ)->format('ymd'));
-            DB::insert('INSERT INTO sales (invoice_no, branch_id, customer_id, appointment_id, cashier_id, cs_id, subtotal, discount_total, service_percent, service_total, tax_percent, tax_total, price_mode, grand_total, status, refund_status, note, sold_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'completed\', \'none\', ?, ?, NOW(), NOW())', [
+            DB::insert('INSERT INTO sales (invoice_no, branch_id, customer_id, appointment_id, cashier_id, cs_id, subtotal, discount_total, service_percent, service_total, tax_percent, tax_total, price_mode, grand_total, tip_total, status, refund_status, note, sold_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'completed\', \'none\', ?, ?, NOW(), NOW())', [
                 $invoice, $cabang, $custId, $agenda->id ?? null, $user->id, $cs, $r['subtotal'], $r['discount_total'], $r['service_percent'], $r['service_total'],
-                $r['tax_percent'], $r['tax_total'], $r['price_mode'], $r['grand_total'], trim((string) ($in['note'] ?? '')) ?: null, now()->toDateTimeString(),
+                $r['tax_percent'], $r['tax_total'], $r['price_mode'], $r['grand_total'], $r['tip_total'], trim((string) ($in['note'] ?? '')) ?: null, now()->toDateTimeString(),
             ]);
             $sale = (int) DB::getPdo()->lastInsertId();
+            foreach ($r['tips'] as $t) {
+                DB::insert('INSERT INTO sale_tips (sale_id, therapist_id, amount) VALUES (?, ?, ?)', [$sale, $t['therapist_id'], $t['amount']]);
+            }
             Cabang::daftar($custId, $cabang);
 
             foreach ($r['lines'] as $l) {
@@ -311,6 +320,9 @@ class Penjualan
             $s = DB::selectOne('SELECT * FROM sales WHERE id = ? FOR UPDATE', [$id]);
             if (! $s || $s->status !== 'completed') {
                 throw ValidationException::withMessages(['sale' => 'Faktur ini sudah void atau tidak ditemukan.']);
+            }
+            if ($s->origin === 'zenwel') {   // riwayat impor: stok, poin, dan voucher-nya tidak pernah dibukukan POS, jadi tidak bisa dibalik
+                throw ValidationException::withMessages(['sale' => 'Faktur riwayat Zenwel tidak bisa di-void.']);
             }
             DB::update("UPDATE sales SET status = 'void', updated_at = NOW() WHERE id = ?", [$id]);
 
@@ -602,6 +614,29 @@ class Penjualan
     }
 
     // ---------------------------------------------------------------- total dan pembayaran
+
+    // Tip per terapis: terapis aktif cabang ini, satu baris per terapis, nominal > 0
+    private static function tip(array $tips, int $cabang): array
+    {
+        $out = [];
+        foreach (array_values($tips) as $j => $t) {
+            $id = (int) ($t['therapist_id'] ?? 0);
+            $amount = (int) ($t['amount'] ?? 0);
+            $nama = DB::selectOne("SELECT name FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1 AND category = 'terapis'", [$id, $cabang])?->name;
+            if (! $nama) {
+                throw ValidationException::withMessages(["tips.$j.therapist_id" => 'Pilih terapis penerima tip dari cabang ini.']);
+            }
+            if ($amount < 1) {
+                throw ValidationException::withMessages(["tips.$j.amount" => "Isi nominal tip untuk $nama."]);
+            }
+            if (isset($out[$id])) {
+                throw ValidationException::withMessages(["tips.$j.therapist_id" => "$nama sudah ada di daftar tip."]);
+            }
+            $out[$id] = ['therapist_id' => $id, 'name' => $nama, 'amount' => $amount];
+        }
+
+        return array_values($out);
+    }
 
     // Service charge dan pajak per cabang. exclusive: ditambahkan di atas; inclusive: dipecah dari harga tanpa mengubah total.
     // Pajak dihitung dari (dasar + service). Hasil [service, pajak, grand total].

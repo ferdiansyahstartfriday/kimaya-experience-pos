@@ -1,4 +1,4 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
@@ -58,6 +58,7 @@ export default function TerapisPage({ therapists, branches, cabang, kategori, ju
             <Head title="Terapis & CS" />
             <div className="mb-4 inline-flex rounded-full bg-[#F4F4F4] p-1">
                 {(['terapis', 'cs'] as const).map((k) => <button key={k} onClick={() => visit({ kategori: k === 'terapis' ? null : k })} className={`rounded-full px-5 py-1.5 text-[13px] ${kategori === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{LABEL[k]} ({jumlah[k] ?? 0})</button>)}
+                <Link href={`/terapis/kehadiran?cabang=${cabang}`} className="rounded-full px-5 py-1.5 text-[13px] text-[#5F5F5F]">Kehadiran</Link>
             </div>
             <div className="mb-4 flex items-center gap-3">
                 <select value={cabang} onChange={(e) => visit({ cabang: e.target.value })} className="h-10 rounded-full bg-[#F4F4F4] px-5 text-[13px] font-medium outline-none">

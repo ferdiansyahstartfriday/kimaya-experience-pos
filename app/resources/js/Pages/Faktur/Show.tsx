@@ -11,12 +11,13 @@ import type { SharedProps } from '@/types';
 
 type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; mulai: string | null; selesai: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; therapist_id: number | null; commission_amount: number; commission_label: string | null; commission_corrected: number };
 type Props = {
-    sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; branch_address: string | null; cashier: string; cs: string | null; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number };
+    sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; branch_address: string | null; cashier: string; cs: string | null; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number; tip_total: number; origin: 'pos' | 'zenwel' };
     items: Item[]; customer: { id: number; name: string; member_id: string | null } | null;
     payments: { name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null; voucher_name: string | null; voucher_balance: number | null }[];
     poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
     pengajuan: { type: 'void' | 'refund'; status: 'pending' | 'approved' | 'rejected' } | null;
     terapisCabang: { id: number; name: string }[];
+    tips: { name: string; amount: number }[];
     vouchers: { code: string; name: string; nominal: number | null; syarat: string | null; berlaku: string; cabang: string; state: State; wa: string | null }[];
 };
 
@@ -78,7 +79,7 @@ function Ajukan({ saleId, onClose }: { saleId: number; onClose: () => void }) {
     );
 }
 
-export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers, terapisCabang }: Props) {
+export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers, terapisCabang, tips }: Props) {
     const { can, auth } = usePage<SharedProps>().props;
     const role = auth.user?.role;
     const [ajukan, setAjukan] = useState(false);
@@ -88,7 +89,8 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
     const pctSvc = Number(sale.service_percent), pctTax = Number(sale.tax_percent);
     const adaMember = items.some((i) => i.discount_kind === 'member');
     // Koreksi komisi: semua baris selain voucher (termasuk yang belum punya terapis); tanpa izin: hanya yang berkomisi
-    const bisaKoreksi = can.komisiKoreksi && lunas;
+    const zenwel = sale.origin === 'zenwel';   // riwayat impor Zenwel: hanya dibaca
+    const bisaKoreksi = can.komisiKoreksi && lunas && !zenwel;
     const barisKomisi = bisaKoreksi ? items.filter((i) => i.item_type !== 'voucher') : komisi;
     // voucher yang dipakai memotong tagihan: tampil sebagai "Dikurangi voucher", sisanya dibayar dengan metode lain
     const potong = payments.filter((p) => p.type === 'voucher');
@@ -99,8 +101,8 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
         <AppLayout
             title={`Faktur ${sale.invoice_no}`}
             back={customer && role !== 'owner' ? { href: `/customer?id=${customer.id}`, label: customer.name } : role === 'cs' ? { href: '/kasir', label: 'Kasir' } : { href: '/analitik', label: 'Analitik' }}
-            subtitle={<span className="flex items-center gap-2"><Badge tone={lunas ? 'green' : 'red'}>{lunas ? 'Lunas' : 'Void'}</Badge>{menunggu && <Badge tone="gold">Menunggu persetujuan {pengajuan!.type}</Badge>}{sale.refund_status === 'pending' && <Badge tone="gold">Refund menunggu uang kembali</Badge>}{sale.refund_status === 'refunded' && <Badge tone="green">Refund selesai</Badge>}{tgl(sale.sold_at)} &middot; {sale.branch} &middot; dibuat oleh {sale.cashier}{sale.cs ? ` · CS bertugas ${sale.cs}` : ''}</span>}
-            action={<>{lunas && can.saleAjukan && !menunggu && <Btn tone="line" className="!border-0 !bg-[#FDE8E6] !text-[#E5483B]" onClick={() => setAjukan(true)}>Ajukan void</Btn>}<Btn onClick={() => window.print()}>Cetak struk</Btn></>}
+            subtitle={<span className="flex items-center gap-2"><Badge tone={lunas ? 'green' : 'red'}>{lunas ? 'Lunas' : 'Void'}</Badge>{zenwel && <Badge tone="grey">Riwayat Zenwel</Badge>}{menunggu && <Badge tone="gold">Menunggu persetujuan {pengajuan!.type}</Badge>}{sale.refund_status === 'pending' && <Badge tone="gold">Refund menunggu uang kembali</Badge>}{sale.refund_status === 'refunded' && <Badge tone="green">Refund selesai</Badge>}{tgl(sale.sold_at)} &middot; {sale.branch} &middot; dibuat oleh {sale.cashier}{sale.cs ? ` · CS bertugas ${sale.cs}` : ''}</span>}
+            action={<>{lunas && can.saleAjukan && !menunggu && !zenwel && <Btn tone="line" className="!border-0 !bg-[#FDE8E6] !text-[#E5483B]" onClick={() => setAjukan(true)}>Ajukan void</Btn>}<Btn onClick={() => window.print()}>Cetak struk</Btn></>}
         >
 
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_440px] items-start gap-6">
@@ -136,6 +138,12 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                             {pctTax > 0 && <div className="flex justify-between"><span>Pajak {pctTax}%{sale.price_mode === 'inclusive' && ' (termasuk)'}</span><span>{rp(sale.tax_total)}</span></div>}
                             {sale.unique_code > 0 && <div className="flex justify-between"><span>Kode unik</span><span>{rp(sale.unique_code)}</span></div>}
                             <div className="flex items-center justify-between border-t border-[#E4E4E4] pt-3"><b className="text-[15px]">Total</b><b className="text-[24px]">{rp(sale.grand_total)}</b></div>
+                            {sale.tip_total > 0 && (
+                                <div className="border-t border-[#E4E4E4] pt-2">
+                                    {tips.map((t, i) => <div key={i} className="flex justify-between text-[#5F5F5F]"><span>Tip {t.name}</span><span>{rp(t.amount)}</span></div>)}
+                                    <div className="mt-1 flex justify-between font-semibold"><span>Dibayar (total + tip)</span><span>{rp(sale.grand_total + sale.tip_total)}</span></div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </section>
@@ -234,6 +242,8 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                     {pctTax > 0 && <div className="flex justify-between"><span>Pajak {pctTax}%</span><span>{num(sale.tax_total)}</span></div>}
                     {sale.unique_code > 0 && <div className="flex justify-between"><span>Kode unik</span><span>{num(sale.unique_code)}</span></div>}
                     <div className="flex justify-between text-[13px] font-bold"><span>Total</span><span>{num(sale.grand_total)}</span></div>
+                    {tips.map((t, i) => <div key={i} className="flex justify-between"><span>Tip {t.name}</span><span>{num(t.amount)}</span></div>)}
+                    {sale.tip_total > 0 && <div className="flex justify-between font-bold"><span>Total + tip</span><span>{num(sale.grand_total + sale.tip_total)}</span></div>}
                 </div>
                 <div className="mt-2 space-y-1 border-t border-dashed border-black pt-2">
                     {potong.map((p, i) => <div key={`v${i}`}><div className="flex justify-between"><span>Dikurangi voucher</span><span>-{num(p.amount)}</span></div><div>{p.voucher_name} ({p.reference})</div>{p.voucher_balance !== null && <div>Sisa saldo {num(p.voucher_balance)}</div>}</div>)}

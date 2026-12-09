@@ -72,7 +72,7 @@ class KasirController extends Controller
     {
         $d = $this->bentuk($request);
 
-        return $this->hasil(Penjualan::hitung($this->cabang($request->user()), $d['customer_id'], $d['items'], $d['trx'], $d['payments'], Penjualan::bahanNanti($d)));
+        return $this->hasil(Penjualan::hitung($this->cabang($request->user()), $d['customer_id'], $d['items'], $d['trx'], $d['payments'], Penjualan::bahanNanti($d), $d['tips']));
     }
 
     public function bayar(Request $request)
@@ -182,7 +182,9 @@ class KasirController extends Controller
             'trx' => 'nullable|array', 'trx.kind' => 'nullable|in:none,preset,manual', 'trx.type_id' => 'nullable|integer', 'trx.mode' => 'nullable|in:percent,nominal', 'trx.value' => 'nullable|integer|min:0|max:1000000000', 'trx.reason' => 'nullable|string|max:255',
             'payments' => 'nullable|array|max:10', 'payments.*.method_id' => 'required|integer', 'payments.*.amount' => 'nullable|integer|min:0|max:1000000000',
             'payments.*.tendered' => 'nullable|integer|min:0|max:1000000000', 'payments.*.points' => 'nullable|integer|min:0|max:10000000', 'payments.*.reference' => 'nullable|string|max:100', 'payments.*.code' => 'nullable|string|max:40',
+            'tips' => 'nullable|array|max:10', 'tips.*.therapist_id' => 'nullable|integer', 'tips.*.amount' => 'nullable|integer|min:0|max:100000000',
         ]);
+        $d['tips'] = $d['tips'] ?? [];
         $d['items'] = $d['items'] ?? [];
         $d['payments'] = $d['payments'] ?? [];
         $d['trx'] = $d['trx'] ?? null;

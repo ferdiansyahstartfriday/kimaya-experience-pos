@@ -248,6 +248,7 @@ class AgendaController extends Controller
     {
         $a = $this->milik($request, $id);
         abort_if(in_array($a->status, ['cancelled', 'no_show'], true), 422, 'Agenda ini sudah dibatalkan.');
+        abort_if($a->origin === 'zenwel' && $a->status === 'done', 422, 'Agenda riwayat Zenwel yang sudah selesai tidak bisa diubah.');
         $d = $request->validate(['mulai' => 'required|date_format:H:i', 'selesai' => 'required|date_format:H:i|after:mulai'], ['selesai.after' => 'Jam selesai harus sesudah jam mulai.']);
 
         DB::transaction(function () use ($request, $id, $item, $d) {
@@ -396,7 +397,7 @@ class AgendaController extends Controller
             return null;
         }
         $c = DB::selectOne('SELECT notes, member_id, zenwel_visits FROM customers WHERE id = ?', [$a->customer_id]);
-        $selesai = (int) DB::selectOne("SELECT COUNT(*) AS n FROM appointments WHERE customer_id = ? AND status = 'done' AND id <> ?", [$a->customer_id, $id])->n;
+        $selesai = (int) DB::selectOne("SELECT COUNT(*) AS n FROM appointments WHERE customer_id = ? AND status = 'done' AND origin = 'pos' AND id <> ?", [$a->customer_id, $id])->n;
 
         // pilihan bahan per layanan (hanya yang 2+), dipakai pop-up Mulai dikerjakan
         $pilihan = collect(DB::select('SELECT m.service_id, p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.is_choice = 1 ORDER BY p.name'))->groupBy('service_id')->filter(fn ($g) => $g->count() > 1);
