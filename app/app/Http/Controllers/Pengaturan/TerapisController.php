@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pengaturan;
 
 use App\Http\Controllers\Controller;
+use App\Support\Audit;
 use App\Support\Cabang;
 use App\Support\Page;
 use Carbon\CarbonImmutable;
@@ -20,7 +21,10 @@ class TerapisController extends Controller
     public function index(Request $request)
     {
         $today = CarbonImmutable::now(self::TZ)->startOfDay();
+        $bulanan = $request->query('tampilan') === 'bulan';   // Jam Kerja: Minggu (7 hari) atau Bulan (semua tanggal sebulan), seperti Zenwel
         $minggu = $this->senin((string) $request->query('minggu'), $today);
+        $bulan = $this->awalBulan((string) $request->query('bulan'), $today);
+        $hari = $bulanan ? array_map(fn ($i) => $bulan->addDays($i)->toDateString(), range(0, $bulan->daysInMonth - 1)) : array_map(fn ($i) => $minggu->addDays($i)->toDateString(), range(0, 6));
 
         [$branches, $cabang] = Cabang::pilih($request);   // CS: hanya cabangnya
 
@@ -32,12 +36,11 @@ class TerapisController extends Controller
         if ($ids) {
             $in = implode(',', array_map('intval', $ids));
             $jadwal = collect(DB::select("SELECT therapist_id, weekday, start_time, end_time FROM therapist_schedules WHERE therapist_id IN ($in)"))->groupBy('therapist_id');
-            // dari yang paling awal antara hari ini dan awal minggu: cukup untuk sel minggu ini dan daftar libur mendatang di form
-            $dari = min($today, $minggu)->toDateString();
+            // dari yang paling awal antara hari ini dan awal tampilan: cukup untuk sel tampilan ini dan daftar libur mendatang di form
+            $dari = min($today->toDateString(), $hari[0]);
             $libur = collect(DB::select("SELECT therapist_id, date, kind, start_time, end_time, reason FROM therapist_leaves WHERE therapist_id IN ($in) AND date >= ? ORDER BY date", [$dari]))->groupBy('therapist_id');
         }
 
-        $hari = array_map(fn ($i) => $minggu->addDays($i)->toDateString(), range(0, 6));
         $data['rows'] = array_map(function ($t) use ($jadwal, $libur, $hari, $today) {
             $jd = ($jadwal[$t->id] ?? collect())->keyBy('weekday');
             $lb = ($libur[$t->id] ?? collect())->keyBy('date');
@@ -55,6 +58,7 @@ class TerapisController extends Controller
             return (object) [
                 ...(array) $t,
                 'cells' => $cells,
+                'alasan' => array_map(fn ($tgl) => $lb[$tgl]->reason ?? null, $hari),
                 'jadwal' => $jd->map(fn ($j) => ['weekday' => (int) $j->weekday, 'start' => substr($j->start_time, 0, 5), 'end' => substr($j->end_time, 0, 5)])->values(),
                 'tanggal' => ($libur[$t->id] ?? collect())->filter(fn ($l) => $l->date >= $today->toDateString())->map(fn ($l) => [
                     'date' => $l->date, 'kind' => $l->kind, 'start' => $l->start_time ? substr($l->start_time, 0, 5) : null, 'end' => $l->end_time ? substr($l->end_time, 0, 5) : null, 'reason' => $l->reason,
@@ -70,8 +74,11 @@ class TerapisController extends Controller
             'jumlah' => collect(DB::select('SELECT category, COUNT(*) AS n FROM therapists WHERE branch_id = ? GROUP BY category', [$cabang]))->pluck('n', 'category'),
             'days' => $hari,
             'today' => $today->toDateString(),
-            'prev' => $minggu->subWeek()->toDateString(),
-            'next' => $minggu->addWeek()->toDateString(),
+            'tab' => $request->query('tab') === 'staf' ? 'staf' : 'jam',   // Jam Kerja (grid ala Zenwel) atau Anggota Staf (daftar)
+            'tampilan' => $bulanan ? 'bulan' : 'minggu',
+            'bulan' => $bulan->format('Y-m'),
+            'prev' => $bulanan ? $bulan->subMonth()->format('Y-m') : $minggu->subWeek()->toDateString(),
+            'next' => $bulanan ? $bulan->addMonth()->format('Y-m') : $minggu->addWeek()->toDateString(),
         ]);
     }
 
@@ -98,6 +105,44 @@ class TerapisController extends Controller
         });
 
         return back();
+    }
+
+    // Ubah satu sel di grid Jam Kerja: jadwal satu tanggal (kerja berjam / libur / cuti) menimpa pola mingguan. Hanya hari ini dan mendatang.
+    public function jadwalTanggal(Request $request, int $id)
+    {
+        $this->stafBoleh($request, $id);
+        $d = $request->validate([
+            'date' => 'required|date_format:Y-m-d|after_or_equal:'.CarbonImmutable::now(self::TZ)->toDateString(), 'kind' => 'required|in:kerja,libur,cuti',
+            'start' => 'nullable|date_format:H:i', 'end' => 'nullable|date_format:H:i', 'reason' => 'nullable|string|max:255',
+        ]);
+        $kerja = $d['kind'] === 'kerja';
+        if ($kerja && (empty($d['start']) || empty($d['end']) || $d['end'] <= $d['start'])) {
+            throw ValidationException::withMessages(['end' => 'Jam selesai harus setelah jam mulai.']);
+        }
+        DB::insert('INSERT INTO therapist_leaves (therapist_id, date, kind, start_time, end_time, reason) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE kind = VALUES(kind), start_time = VALUES(start_time), end_time = VALUES(end_time), reason = VALUES(reason)',
+            [$id, $d['date'], $d['kind'], $kerja ? $d['start'] : null, $kerja ? $d['end'] : null, trim((string) ($d['reason'] ?? '')) ?: null]);
+        Audit::catat($request->user()->id, 'terapis.jadwal_tanggal', 'therapist_leaves', $id, null, $d);
+
+        return back();
+    }
+
+    // Kembalikan satu tanggal ke pola mingguan
+    public function hapusJadwalTanggal(Request $request, int $id)
+    {
+        $this->stafBoleh($request, $id);
+        $d = $request->validate(['date' => 'required|date_format:Y-m-d|after_or_equal:'.CarbonImmutable::now(self::TZ)->toDateString()]);
+        DB::delete('DELETE FROM therapist_leaves WHERE therapist_id = ? AND date = ?', [$id, $d['date']]);
+        Audit::catat($request->user()->id, 'terapis.jadwal_tanggal_hapus', 'therapist_leaves', $id, $d, null);
+
+        return back();
+    }
+
+    // CS hanya boleh mengatur staf cabangnya sendiri
+    private function stafBoleh(Request $request, int $id): void
+    {
+        $q = DB::table('therapists')->where('id', $id);
+        $request->user()->role === 'cs' && $q->where('branch_id', $request->user()->branch_id);
+        abort_unless($q->exists(), 404);
     }
 
     // Jadwal mingguan diganti utuh. Jadwal per tanggal: hanya yang mendatang (>= hari ini) diganti, riwayat lama tetap utuh.
@@ -165,6 +210,16 @@ class TerapisController extends Controller
             'name' => trim($d['name']), 'phone' => trim((string) ($d['phone'] ?? '')) ?: null, 'branch_id' => (int) $d['branch_id'], 'category' => $d['category'] ?? 'terapis',
             'is_active' => (int) ($d['is_active'] ?? 1), 'jadwal' => $jadwal, 'tanggal' => $tanggal,
         ];
+    }
+
+    // ?bulan=YYYY-MM -> tanggal 1 bulan itu; tidak valid -> bulan ini
+    private function awalBulan(string $param, CarbonImmutable $today): CarbonImmutable
+    {
+        try {
+            return CarbonImmutable::createFromFormat('!Y-m', $param, self::TZ)->startOfMonth();
+        } catch (\Throwable) {
+            return $today->startOfMonth();
+        }
     }
 
     // ?minggu= tanggal apa saja -> Senin pada minggu itu; tidak valid -> minggu ini

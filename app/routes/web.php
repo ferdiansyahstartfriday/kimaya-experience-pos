@@ -138,6 +138,8 @@ Route::middleware('auth')->group(function () {
     Route::middleware('akses:staf_ubah')->group(function () {
         Route::post('terapis', [TerapisController::class, 'store']);
         Route::put('terapis/{id}', [TerapisController::class, 'update'])->whereNumber('id');
+        Route::put('terapis/{id}/jadwal-tanggal', [TerapisController::class, 'jadwalTanggal'])->whereNumber('id');
+        Route::delete('terapis/{id}/jadwal-tanggal', [TerapisController::class, 'hapusJadwalTanggal'])->whereNumber('id');
     });
 
     // ---- Customer: lihat = CS + Admin + Owner; tambah/ubah = CS + Admin; hapus, gabung, poin manual = Admin

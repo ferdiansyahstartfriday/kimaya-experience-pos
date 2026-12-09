@@ -196,4 +196,54 @@ class TerapisTest extends TestCase
 
         $this->as('owner')->post('/terapis', $this->body(['name' => 'Owner']))->assertForbidden();
     }
+
+    public function test_tampilan_bulan_memuat_semua_tanggal_dan_navigasi_bulan(): void
+    {
+        $this->as('admin')->post('/terapis', $this->body());
+        $id = DB::table('therapists')->value('id');
+        DB::table('therapist_leaves')->insert(['therapist_id' => $id, 'date' => '2026-12-16', 'kind' => 'cuti', 'reason' => 'Acara keluarga']);
+
+        $this->get('/terapis?cabang='.$this->a.'&tampilan=bulan&bulan=2026-12')->assertInertia(fn ($p) => $p
+            ->where('tampilan', 'bulan')->where('bulan', '2026-12')->has('days', 31)
+            ->where('days.0', '2026-12-01')->where('days.30', '2026-12-31')
+            ->where('therapists.rows.0.cells.15', ['tipe' => 'cuti', 'jam' => null])   // 16 Des
+            ->where('therapists.rows.0.alasan.15', 'Acara keluarga')
+            ->where('prev', '2026-11')->where('next', '2027-01'));
+        $this->get('/terapis?tampilan=bulan&bulan=ngawur')->assertOk();   // tidak valid: bulan ini
+    }
+
+    public function test_ubah_dan_kembalikan_satu_sel_jadwal_tanggal(): void
+    {
+        $this->as('admin')->post('/terapis', $this->body());
+        $id = DB::table('therapists')->value('id');
+        $besok = $this->hari(1);
+
+        $this->put("/terapis/$id/jadwal-tanggal", ['date' => $besok, 'kind' => 'kerja', 'start' => '13:00', 'end' => '22:00'])->assertSessionHasNoErrors();
+        $this->assertSame('13:00:00', DB::table('therapist_leaves')->where(['therapist_id' => $id, 'date' => $besok])->value('start_time'));
+
+        $this->put("/terapis/$id/jadwal-tanggal", ['date' => $besok, 'kind' => 'cuti', 'reason' => 'Sakit']);   // timpa: jam dikosongkan
+        $baris = DB::table('therapist_leaves')->where(['therapist_id' => $id, 'date' => $besok])->first();
+        $this->assertSame(['cuti', null, 'Sakit'], [$baris->kind, $baris->start_time, $baris->reason]);
+
+        $this->put("/terapis/$id/jadwal-tanggal", ['date' => $besok, 'kind' => 'kerja', 'start' => '18:00', 'end' => '10:00'])->assertSessionHasErrors('end');
+        $this->put("/terapis/$id/jadwal-tanggal", ['date' => $this->hari(-1), 'kind' => 'libur'])->assertSessionHasErrors('date');   // lampau ditolak
+
+        $this->delete("/terapis/$id/jadwal-tanggal", ['date' => $besok]);
+        $this->assertSame(0, DB::table('therapist_leaves')->where('therapist_id', $id)->count());
+    }
+
+    public function test_cs_ubah_sel_hanya_staf_cabangnya_dan_owner_ditolak(): void
+    {
+        $this->as('admin')->post('/terapis', $this->body());
+        $this->post('/terapis', $this->body(['name' => 'Cabang B', 'branch_id' => $this->b]));
+        [$sendiri, $lain] = [DB::table('therapists')->where('branch_id', $this->a)->value('id'), DB::table('therapists')->where('branch_id', $this->b)->value('id')];
+        $isi = ['date' => $this->hari(1), 'kind' => 'libur'];
+
+        $this->actingAs(User::factory()->create(['role' => 'cs', 'branch_id' => $this->a]));
+        $this->put("/terapis/$sendiri/jadwal-tanggal", $isi)->assertSessionHasNoErrors();
+        $this->put("/terapis/$lain/jadwal-tanggal", $isi)->assertNotFound();
+        $this->delete("/terapis/$lain/jadwal-tanggal", ['date' => $this->hari(1)])->assertNotFound();
+
+        $this->as('owner')->put("/terapis/$sendiri/jadwal-tanggal", $isi)->assertForbidden();
+    }
 }

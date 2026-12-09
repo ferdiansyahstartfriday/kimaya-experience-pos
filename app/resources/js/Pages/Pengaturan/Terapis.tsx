@@ -1,4 +1,4 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
@@ -11,8 +11,8 @@ type Jadwal = { weekday: number; start: string; end: string };
 type Status = 'kerja' | 'libur' | 'cuti';
 type Tanggal = { date: string; kind: Status; start: string | null; end: string | null; reason: string | null };
 type Kategori = 'terapis' | 'cs';
-type Terapis = { id: number; name: string; phone: string | null; is_active: number; branch_id: number; category: Kategori; cells: Sel[]; jadwal: Jadwal[]; tanggal: Tanggal[] };
-type Props = { therapists: Paged<Terapis>; branches: CabangOpt[]; cabang: number; kategori: Kategori; jumlah: Partial<Record<Kategori, number>>; days: string[]; today: string; prev: string; next: string };
+type Terapis = { id: number; name: string; phone: string | null; is_active: number; branch_id: number; category: Kategori; cells: Sel[]; alasan: (string | null)[]; jadwal: Jadwal[]; tanggal: Tanggal[] };
+type Props = { therapists: Paged<Terapis>; branches: CabangOpt[]; cabang: number; kategori: Kategori; jumlah: Partial<Record<Kategori, number>>; days: string[]; today: string; prev: string; next: string; tab: 'jam' | 'staf'; tampilan: 'minggu' | 'bulan'; bulan: string };
 
 const HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 const SINGKAT = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
@@ -43,9 +43,12 @@ function StatusPilih({ nilai, opsi, onChange }: { nilai: Status; opsi: Status[];
     );
 }
 
-export default function TerapisPage({ therapists, branches, cabang, kategori, jumlah, days, today, prev, next }: Props) {
+export default function TerapisPage({ therapists, branches, cabang, kategori, jumlah, days, today, prev, next, tab, tampilan, bulan }: Props) {
     const { can } = usePage<SharedProps>().props;
     const [form, setForm] = useState<Terapis | 'baru' | null>(null);
+    const [sel, setSel] = useState<{ t: Terapis; i: number } | null>(null);   // sel jadwal yang sedang diubah (grid Jam Kerja)
+    const jamTab = tab === 'jam';
+    const bulanan = jamTab && tampilan === 'bulan';
     const namaCabang = shortName(branches.find((b) => b.id === cabang)?.name ?? '');
     const nav = 'grid size-8 place-items-center rounded-full text-[16px] hover:bg-white';
 
@@ -56,6 +59,9 @@ export default function TerapisPage({ therapists, branches, cabang, kategori, ju
             action={can.stafUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> {LABEL[kategori]} baru</Btn>}
         >
             <Head title="Terapis & CS" />
+            <div className="mb-4 flex gap-6 border-b border-[#EEE]">
+                {([['jam', 'Jam Kerja'], ['staf', 'Anggota Staf']] as const).map(([k, l]) => <button key={k} onClick={() => visit({ tab: k === 'jam' ? null : k })} className={`-mb-px border-b-2 px-1 pb-2 text-[14px] ${tab === k ? 'border-pri font-semibold text-pri' : 'border-transparent text-[#5F5F5F]'}`}>{l}</button>)}
+            </div>
             <div className="mb-4 inline-flex rounded-full bg-[#F4F4F4] p-1">
                 {(['terapis', 'cs'] as const).map((k) => <button key={k} onClick={() => visit({ kategori: k === 'terapis' ? null : k })} className={`rounded-full px-5 py-1.5 text-[13px] ${kategori === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{LABEL[k]} ({jumlah[k] ?? 0})</button>)}
             </div>
@@ -63,46 +69,96 @@ export default function TerapisPage({ therapists, branches, cabang, kategori, ju
                 <select value={cabang} onChange={(e) => visit({ cabang: e.target.value })} className="h-10 rounded-full bg-[#F4F4F4] px-5 text-[13px] font-medium outline-none">
                     {branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}
                 </select>
-                <div className="flex items-center rounded-full bg-[#F4F4F4] px-1.5">
-                    <button className={nav} onClick={() => visit({ minggu: prev })}>&lsaquo;</button>
-                    <span className="w-44 text-center text-[13px] font-semibold">{rentang(days)}</span>
-                    <button className={nav} onClick={() => visit({ minggu: next })}>&rsaquo;</button>
-                </div>
-                <div className="ml-auto flex gap-4 text-[12px] font-medium text-[#5F5F5F]">
-                    {([['kerja', 'Kerja'], ['libur', 'Libur'], ['cuti', 'Cuti']] as const).map(([k, l]) => <span key={k} className="flex items-center gap-1.5"><i className={`size-3 rounded-[3px] border ${k === 'kerja' ? 'border-pri bg-pri-tint' : k === 'libur' ? 'border-[#8C8C8C] bg-[#EFEFEF]' : 'border-[#E5483B] bg-[#FDE8E6]'}`} />{l}</span>)}
-                </div>
+                {jamTab && (
+                    <>
+                        <div className="inline-flex rounded-full bg-[#F4F4F4] p-1">
+                            {([['minggu', 'Minggu'], ['bulan', 'Bulan']] as const).map(([k, l]) => <button key={k} onClick={() => visit({ tampilan: k === 'bulan' ? 'bulan' : null })} className={`rounded-full px-4 py-1.5 text-[13px] ${tampilan === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
+                        </div>
+                        <div className="flex items-center rounded-full bg-[#F4F4F4] px-1.5">
+                            <button aria-label="Sebelumnya" className={nav} onClick={() => visit({ [bulanan ? 'bulan' : 'minggu']: prev })}>&lsaquo;</button>
+                            <span className="w-44 text-center text-[13px] font-semibold">{bulanan ? `${BULAN_PANJANG[+bulan.slice(5, 7) - 1]} ${bulan.slice(0, 4)}` : rentang(days)}</span>
+                            <button aria-label="Berikutnya" className={nav} onClick={() => visit({ [bulanan ? 'bulan' : 'minggu']: next })}>&rsaquo;</button>
+                        </div>
+                        <div className="ml-auto flex gap-4 text-[12px] font-medium text-[#5F5F5F]">
+                            {([['kerja', 'Kerja'], ['libur', 'Libur'], ['cuti', 'Cuti']] as const).map(([k, l]) => <span key={k} className="flex items-center gap-1.5"><i className={`size-3 rounded-[3px] border ${k === 'kerja' ? (bulanan ? 'border-pri bg-pri' : 'border-pri bg-pri-tint') : k === 'libur' ? 'border-[#8C8C8C] bg-[#EFEFEF]' : 'border-[#E5483B] bg-[#FDE8E6]'}`} />{l}</span>)}
+                        </div>
+                    </>
+                )}
             </div>
 
+            <div className="overflow-x-auto">
             <table className="w-full border-separate border-spacing-0 text-[13px]">
                 <thead>
                     <tr>
                         <Th className="!px-3">No</Th><Th className="!px-3">{LABEL[kategori]}</Th>
-                        {days.map((d, i) => <Th key={d} className={`!px-1 text-center ${d === today ? '!bg-[#1D4ED8]' : ''}`}>{SINGKAT[i]} {tgl(d).getUTCDate()}</Th>)}
-                        {can.stafUbah && <Th className="!px-3">Aksi</Th>}
+                        {jamTab && days.map((d, i) => <Th key={d} className={`!px-1 text-center ${d === today ? '!bg-[#1D4ED8]' : ''}`}>{bulanan ? tgl(d).getUTCDate() : `${SINGKAT[i]} ${tgl(d).getUTCDate()}`}</Th>)}
+                        {!jamTab && <Th className="!px-3">No HP</Th>}
+                        {!jamTab && can.stafUbah && <Th className="!px-3">Aksi</Th>}
                     </tr>
                 </thead>
                 <tbody>
-                    {therapists.rows.length === 0 && <tr><td colSpan={10} className="px-3 py-10 text-center text-[#8C8C8C]">Belum ada {kategori === 'cs' ? 'CS' : 'terapis'} di cabang ini.</td></tr>}
+                    {therapists.rows.length === 0 && <tr><td colSpan={jamTab ? days.length + 2 : 4} className="px-3 py-10 text-center text-[#8C8C8C]">Belum ada {kategori === 'cs' ? 'CS' : 'terapis'} di cabang ini.</td></tr>}
                     {therapists.rows.map((t, i) => (
                         <tr key={t.id} className={zebra(i)}>
                             <td className="px-3 py-3 text-[#8C8C8C]">{(therapists.page - 1) * therapists.per + i + 1}</td>
                             <td className="whitespace-nowrap px-3 py-3">
                                 <div className={`font-semibold ${t.is_active ? '' : 'text-[#8C8C8C]'}`}>{t.name}{!t.is_active && <span className="ml-2 align-middle"><Badge tone="grey">Nonaktif</Badge></span>}</div>
-                                <div className="text-[11px] text-[#8C8C8C]">{t.phone ?? '-'}</div>
                             </td>
-                            {t.is_active ? t.cells.map((c, d) => (
-                                <td key={d} className="px-[3px] py-2"><span className={`block rounded-[10px] py-2 text-center text-[11px] font-semibold ${CHIP[c.tipe]}`}>{c.jam?.replace(/:/g, '.') ??(c.tipe === 'cuti' ? 'Cuti' : 'Libur')}</span></td>
-                            )) : <td colSpan={7} className="px-3 py-3 text-[12px] text-[#8C8C8C]">Tidak dijadwalkan, nonaktif</td>}
-                            {can.stafUbah && <td className="px-3 py-3"><button onClick={() => setForm(t)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</button></td>}
+                            {jamTab && (t.is_active ? t.cells.map((c, d) => {
+                                const bisa = can.stafUbah && days[d] >= today;   // tanggal lampau hanya dilihat
+                                const label = c.jam?.replace(/:/g, '.') ?? (c.tipe === 'cuti' ? 'Cuti' : 'Libur');
+                                return (
+                                    <td key={d} className={bulanan ? 'px-[2px] py-1.5 text-center' : 'px-[3px] py-2'}>
+                                        {bulanan
+                                            ? <button type="button" title={`${hariTgl(days[d])}: ${label}`} disabled={!bisa} onClick={() => setSel({ t, i: d })} className={`size-6 rounded-[5px] border ${c.tipe === 'kerja' ? 'border-pri bg-pri' : c.tipe === 'cuti' ? 'border-[#E5483B] bg-[#FDE8E6]' : 'border-[#DADADA] bg-[#EFEFEF]'} ${bisa ? 'hover:ring-2 hover:ring-pri/40' : 'cursor-default'}`} />
+                                            : <button type="button" disabled={!bisa} onClick={() => setSel({ t, i: d })} className={`block w-full rounded-[10px] py-2 text-center text-[11px] font-semibold ${CHIP[c.tipe]} ${bisa ? 'hover:ring-2 hover:ring-pri/40' : 'cursor-default'}`}>{label}</button>}
+                                    </td>
+                                );
+                            }) : <td colSpan={days.length} className="px-3 py-3 text-[12px] text-[#8C8C8C]">Tidak dijadwalkan, nonaktif</td>)}
+                            {!jamTab && <td className="px-3 py-3 text-[#5F5F5F]">{t.phone ?? '-'}</td>}
+                            {!jamTab && can.stafUbah && <td className="px-3 py-3"><button onClick={() => setForm(t)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</button></td>}
                         </tr>
                     ))}
                 </tbody>
             </table>
+            </div>
             <Pager total={therapists.total} page={therapists.page} per={therapists.per} noun={`${kategori === 'cs' ? 'CS' : 'terapis'} ${namaCabang}`} />
             <p className="mt-4 rounded-xl bg-pri-tint px-4 py-3 text-[13px] text-pri">Agenda dan kasir memberi peringatan bila terapis dipilih di luar jam kerja, saat libur, atau sedang cuti. Terapis dan CS tidak punya akun login; komisi tetap tercatat atas namanya. CS tidak muncul di pilihan terapis.</p>
 
+            {sel && <SelModal key={`${sel.t.id}-${sel.i}`} t={sel.t} tanggal={days[sel.i]} i={sel.i} onClose={() => setSel(null)} />}
             {form && <TerapisForm key={form === 'baru' ? 'baru' : form.id} terapis={form === 'baru' ? null : form} branches={branches} cabang={cabang} kategori={kategori} today={today} onClose={() => setForm(null)} />}
         </KartuLayout>
+    );
+}
+
+// Ubah satu sel grid Jam Kerja: Kerja (berjam) / Libur / Cuti pada satu tanggal, atau kembalikan ke pola mingguan
+function SelModal({ t, tanggal, i, onClose }: { t: Terapis; tanggal: string; i: number; onClose: () => void }) {
+    const c = t.cells[i];
+    const [mulai, selesai] = c.jam ? c.jam.split('-') : ['10:00', '18:00'];
+    const [kind, setKind] = useState<Status>(c.tipe);
+    const [start, setStart] = useState(mulai);
+    const [end, setEnd] = useState(selesai);
+    const [reason, setReason] = useState(t.alasan[i] ?? '');
+    const [galat, setGalat] = useState<string | null>(null);
+    const url = `/terapis/${t.id}/jadwal-tanggal`;
+    const opt = { preserveScroll: true, onSuccess: onClose, onError: (e: Record<string, string>) => setGalat(e.end ?? e.date ?? 'Gagal menyimpan.') };
+    const jam = 'h-9 !w-[72px] rounded-lg border border-[#E4E4E4] px-2 text-center text-[13px] outline-none focus:border-pri';
+
+    return (
+        <Modal title={t.name} sub={`${HARI[isoHari(tanggal) - 1]}, ${tgl(tanggal).getUTCDate()} ${BULAN_PANJANG[tgl(tanggal).getUTCMonth()]} ${tgl(tanggal).getUTCFullYear()}`} onClose={onClose}>
+            <form onSubmit={(e) => { e.preventDefault(); router.put(url, { date: tanggal, kind, start, end, reason }, opt); }} className="space-y-4">
+                <StatusPilih nilai={kind} opsi={['kerja', 'libur', 'cuti']} onChange={setKind} />
+                {kind === 'kerja'
+                    ? <div className="flex items-center gap-2"><JamInput className={jam} value={start} onChange={setStart} /><span className="text-[#8C8C8C]">-</span><JamInput className={jam} value={end} onChange={setEnd} /></div>
+                    : <input placeholder={kind === 'cuti' ? 'Alasan cuti (opsional)' : 'Alasan libur (opsional)'} value={reason} onChange={(e) => setReason(e.target.value)} className="h-9 w-full rounded-lg border border-[#E4E4E4] px-3 text-[13px] outline-none focus:border-pri" />}
+                {galat && <p className="text-[12px] text-[#E5483B]">{galat}</p>}
+                <button type="button" onClick={() => router.delete(url, { data: { date: tanggal }, ...opt })} className="text-[12px] font-semibold text-pri">Kembalikan ke pola mingguan</button>
+                <div className="grid grid-cols-2 gap-3">
+                    <Btn type="button" tone="line" onClick={onClose}>Batal</Btn>
+                    <Btn>Simpan</Btn>
+                </div>
+            </form>
+        </Modal>
     );
 }
 
