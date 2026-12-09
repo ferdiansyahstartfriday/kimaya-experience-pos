@@ -24,6 +24,8 @@ trait LaporanZenwel
     private const PJK = "(CASE WHEN s.status = 'void' THEN 0 ELSE COALESCE(ROUND((s.tax_total + s.service_total) * i.net_amount / NULLIF(sn.t, 0)), 0) END)";
     private const VCH = "(CASE WHEN s.status = 'void' THEN 0 ELSE COALESCE(i.voucher_amount, ROUND(COALESCE(vp.v, 0) * i.net_amount / NULLIF(sn.t, 0)), 0) END)";
     private const WIB = 'DATE_ADD(s.sold_at, INTERVAL 7 HOUR)';
+    // Faktur kredit riwayat Zenwel (void + refund) bernilai minus di Zenwel: jumlah item dikurangi, bukan ditambah
+    private const TANDA = "(CASE WHEN s.origin = 'zenwel' AND s.status = 'void' THEN -1 ELSE 1 END)";
     private const TIPE = "(CASE WHEN i.package_id IS NOT NULL THEN 'Paket' WHEN i.item_type = 'service' THEN 'Layanan' WHEN i.item_type = 'product' THEN 'Produk' WHEN i.item_type = 'voucher' THEN 'Voucher' ELSE 'Magic Card' END)";
     private const DIGIT = '(SELECT 0 AS d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9)';
 
@@ -42,7 +44,7 @@ trait LaporanZenwel
     {
         $bersih = self::NET.' - '.self::REF;
 
-        return 'CAST(COALESCE(SUM(i.qty), 0) AS SIGNED) AS n, CAST(COALESCE(SUM('.self::KOT.'), 0) AS SIGNED) AS kotor, -CAST(COALESCE(SUM('.self::DSK.'), 0) AS SIGNED) AS diskon, '
+        return 'CAST(COALESCE(SUM(CAST(i.qty AS SIGNED) * '.self::TANDA.'), 0) AS SIGNED) AS n, CAST(COALESCE(SUM('.self::KOT.'), 0) AS SIGNED) AS kotor, -CAST(COALESCE(SUM('.self::DSK.'), 0) AS SIGNED) AS diskon, '
             .'-CAST(COALESCE(SUM('.self::REF.'), 0) AS SIGNED) AS refund, CAST(COALESCE(SUM('.$bersih.'), 0) AS SIGNED) AS bersih, CAST(COALESCE(SUM('.self::PJK.'), 0) AS SIGNED) AS pajak, '
             .'-CAST(COALESCE(SUM('.self::VCH.'), 0) AS SIGNED) AS voucher, CAST(COALESCE(SUM('.$bersih.' + '.self::PJK.' - '.self::VCH.'), 0) AS SIGNED) AS total';
     }
@@ -76,7 +78,7 @@ trait LaporanZenwel
         return [
             'kpi' => [['Item terjual', $k->n, 'num', 'baris faktur'], ['Penjualan kotor', $k->kotor, 'rp', 'sebelum diskon'], ['Penjualan bersih', $k->bersih, 'rp', 'setelah diskon dan refund'], ['Total penjualan', $k->total, 'rp', 'setelah penukaran voucher']],
             'bagian' => [['judul' => $judul, 'noun' => 'baris', 'cariPh' => 'Cari faktur, item, atau customer', 'kolom' => $kolom, 'cari' => ['s.invoice_no', 'i.item_name', 'cu.name'],
-                'select' => "s.id AS sale_id, s.invoice_no, s.sold_at, b.name AS cabang, IF(s.channel = 'online', 'Online', 'Point of Sale') AS sumber, COALESCE(cu.name, 'Umum') AS customer, cu.phone, cu.id AS customer_id, ".self::TIPE.' AS tipe, i.item_name AS item, i.qty, '
+                'select' => "s.id AS sale_id, s.invoice_no, s.sold_at, b.name AS cabang, IF(s.channel = 'online', 'Online', 'Point of Sale') AS sumber, COALESCE(cu.name, 'Umum') AS customer, cu.phone, cu.id AS customer_id, ".self::TIPE.' AS tipe, i.item_name AS item, (CAST(i.qty AS SIGNED) * '.self::TANDA.') AS qty, '
                     .self::KOT.' AS kotor, -'.self::DSK.' AS diskon, -'.self::REF.' AS refund, ('.$bersih.') AS bersih, '.self::PJK.' AS pajak, -'.self::VCH.' AS voucher, ('.$bersih.' + '.self::PJK.' - '.self::VCH.") AS total, "
                     ."COALESCE(tr.name, '-') AS terapis, COALESCE(cs.name, '-') AS penjual, COALESCE(u.name, '-') AS kasir, IF(s.status = 'void', 'Refund', 'Lunas') AS status, "
                     ."CASE i.discount_kind WHEN 'none' THEN NULL WHEN 'member' THEN 'Diskon member' WHEN 'birthday' THEN 'Ulang tahun' WHEN 'manual' THEN 'Diskon manual' ELSE dt.name END AS nama_diskon, "
@@ -426,11 +428,12 @@ trait LaporanZenwel
     // Baris komisi: komisi terapis (dari baris layanan/produk) digabung komisi CS (voucher, Magic Card, produk) dari faktur selesai
     private static function komisiDari(LaporanCtx $c): array
     {
-        [$w, $b] = self::jual($c);
-        $kolom = "s.id AS sale_id, s.sold_at, s.invoice_no, b.name AS cabang, COALESCE(cu.name, 'Umum') AS customer, i.item_type, i.item_name, i.qty, CAST(i.net_amount AS SIGNED) AS nilai";
+        // faktur kredit riwayat Zenwel (void + refund) ikut dan MENGURANGI komisi, sama dengan komisi minus di Zenwel
+        [$w, $b] = self::jual($c, "(s.status = 'completed' OR (s.origin = 'zenwel' AND s.status = 'void' AND s.refund_status <> 'none'))");
+        $kolom = "s.id AS sale_id, s.sold_at, s.invoice_no, b.name AS cabang, COALESCE(cu.name, 'Umum') AS customer, i.item_type, i.item_name, CAST(i.qty AS SIGNED) * ".self::TANDA." AS qty, CAST(i.net_amount AS SIGNED) * ".self::TANDA." AS nilai";
         $dari = 'FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN branches b ON b.id = s.branch_id LEFT JOIN customers cu ON cu.id = s.customer_id';
-        $a = "SELECT t.name AS staf, $kolom, i.commission_label AS label, i.commission_amount AS komisi $dari JOIN therapists t ON t.id = i.therapist_id $w AND i.commission_amount > 0";
-        $d = "SELECT t.name AS staf, $kolom, i.cs_commission_label AS label, i.cs_commission_amount AS komisi $dari JOIN therapists t ON t.id = s.cs_id $w AND i.cs_commission_amount > 0";
+        $a = "SELECT t.name AS staf, $kolom, i.commission_label AS label, CAST(i.commission_amount AS SIGNED) * ".self::TANDA." AS komisi $dari JOIN therapists t ON t.id = i.therapist_id $w AND i.commission_amount > 0";
+        $d = "SELECT t.name AS staf, $kolom, i.cs_commission_label AS label, CAST(i.cs_commission_amount AS SIGNED) * ".self::TANDA." AS komisi $dari JOIN therapists t ON t.id = s.cs_id $w AND i.cs_commission_amount > 0";
 
         return ["FROM ($a UNION ALL $d) k", [...$b, ...$b]];
     }
