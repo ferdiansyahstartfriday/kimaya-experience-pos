@@ -49,6 +49,7 @@ class ZenwelMasterTest extends TestCase
         $d = DB::table('customers')->where('zenwel_id', '1')->first();
         $this->assertSame([3, 400000, null, 'member. Membership Zenwel 0020', null], [$d->zenwel_visits, $d->zenwel_total_sales, $d->member_id, $d->notes, $d->branch_id]);   // semua cabang, bukan member Reserve
         $this->assertNull(DB::table('customers')->where('zenwel_id', '3')->value('phone'));   // HP bentrok dikosongkan
+        $this->assertStringContainsString('dipakai pelanggan lain', DB::table('customers')->where('zenwel_id', '3')->value('notes'));   // nomor aslinya tercatat di catatan
     }
 
     public function test_staf_dicocokkan_nama_yang_baru_dibuat_dan_status_lama_tidak_diubah(): void

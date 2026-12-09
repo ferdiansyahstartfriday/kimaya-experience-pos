@@ -44,10 +44,17 @@ php artisan zenwel:master --pelanggan="/root/zenwel/Customers.csv" --lama="<Cust
 ```
 `--lama` hanya dipakai bila saldo poin produksi memang berasal dari ekspor itu (selisih poin dicatat sebagai `adjust`). Tanpa `--lama`, poin pelanggan lama tidak disentuh.
 
+Pelanggan akun Zenwel lain (mis. Kimaya Jabodetabek, 2 file `Customers Kimaya jabodetabek (1).csv` dan `(2).csv`, tanpa kolom cabang): jalankan `zenwel:master` sekali per file, tanpa `--staf` dan `--lama` (semua pelanggan baru, cabang dikosongkan = semua cabang, poin jadi saldo awal). Nomor telepon yang sudah dipakai pelanggan lain dikosongkan dan nomor aslinya ditulis di catatan pelanggan (`Telepon Zenwel ... dipakai pelanggan lain`).
+```
+php artisan zenwel:master --pelanggan="/root/zenwel/Customers Kimaya jabodetabek (1).csv" --dry-run
+php artisan zenwel:master --pelanggan="/root/zenwel/Customers Kimaya jabodetabek (1).csv"
+php artisan zenwel:master --pelanggan="/root/zenwel/Customers Kimaya jabodetabek (2).csv"
+```
+
 ## 7. Cek hasil di aplikasi
 - Voucher > Cek voucher: satu kode tiap jenis (service aktif, gift aktif, terpakai, refund, kedaluwarsa).
 - Kasir: kode service dengan layanan yang cocok harus bisa dipakai dan tampil "sisa Nx".
-- Analitik: Faktur belum lunas = jumlah di rekonsiliasi; Penjualan 4-10 Des cocok dengan dashboard Zenwel (Zenwel menghitung faktur belum lunas sebagai penjualan, POS hanya yang lunas).
+- Analitik: Faktur belum lunas = jumlah di rekonsiliasi; Penjualan 4-10 Des cocok dengan dashboard Zenwel (Beranda POS menghitung faktur lunas + belum lunas seperti Zenwel; laporan Analitik hanya yang lunas).
 - Jalankan perintah impor yang sama sekali lagi: jumlah pelanggan, faktur, agenda, voucher tidak boleh bertambah.
 
 ## Cabang lain

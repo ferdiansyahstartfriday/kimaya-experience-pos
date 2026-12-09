@@ -120,6 +120,7 @@ class ZenwelMaster extends Command
             }
         } else {
             if ($hp && isset($telp[$hp])) {
+                $catatan = trim($catatan.'. Telepon Zenwel '.$hp.' dipakai pelanggan lain', '. ');   // nomor asli tetap tercatat supaya bisa dicari manual
                 $hp = null;   // telepon sudah dipakai pelanggan lain: kosongkan, jangan menebak
                 $this->tambah('telepon_bentrok');
             }
