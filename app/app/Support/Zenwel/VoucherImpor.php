@@ -56,6 +56,7 @@ class VoucherImpor
                 $this->satu($r, $akhir[strtoupper(trim($r['code']))] ?? null);
             }
             $this->tautkanPemakaian();
+            $this->cocokkanNama();
         });
 
         return $this->stat;
@@ -134,7 +135,6 @@ class VoucherImpor
             'services' => $syarat, 'description' => 'Riwayat Zenwel: '.Norm::teks($r['display'])]);
         $sale = $r['invoice'] ? DB::table('sales')->where('invoice_no', 'ZW-'.$this->kodeCabang().'-'.$r['invoice'])->first(['id', 'customer_id']) : null;
         $hp = $sale?->customer_id ? DB::table('customers')->where('id', $sale->customer_id)->value('phone') : null;
-        $status === 'active' && ! $sale?->customer_id && $this->tambah('voucher_tanpa_pelanggan');
         $pakaiSale = $akhir && $akhir->invoice_no ? DB::table('sales')->where('invoice_no', 'ZW-'.$this->kodeCabang().'-'.$akhir->invoice_no)->value('id') : null;
         $pakaiAt = $akhir ? Norm::utc(substr((string) $akhir->redeemtion_time, 0, 10), Norm::jam($akhir->redeemtion_time)) : null;
 
@@ -167,6 +167,36 @@ class VoucherImpor
         ]);
         $this->tambah('voucher_'.$status);
         $status === 'active' && $this->tambah($gift ? 'voucher_gift_saldo' : 'voucher_sisa_pakai', $sisa);
+    }
+
+    // Voucher yang faktur penjualannya tanpa telepon belum punya pemilik: cocokkan lewat nama persis. Pemilik harus jelas:
+    // satu pelanggan bernama itu, atau hanya satu yang berasal dari daftar pelanggan Zenwel, atau semuanya pelanggan "dari agenda" tanpa telepon (identik, ambil yang tertua).
+    // Nama yang cocok ke beberapa pelanggan berbeda tidak ditebak.
+    private function cocokkanNama(): void
+    {
+        $indeks = [];
+        foreach (DB::table('customers')->orderBy('id')->get(['id', 'name', 'phone', 'zenwel_id']) as $c) {
+            $indeks[Norm::kunci($c->name)][] = $c;
+        }
+        $rows = DB::table('voucher_codes')->where('reason', 'Riwayat Zenwel: '.$this->cab)->whereNull('customer_id')->get(['id', 'recipient_name', 'status']);
+        foreach ($rows as $v) {
+            $m = $indeks[Norm::kunci($v->recipient_name)] ?? [];
+            $asli = array_values(array_filter($m, fn ($c) => $c->zenwel_id !== null));
+            $pilih = count($m) === 1 ? $m[0] : (count($asli) === 1 ? $asli[0] : (count($m) > 1 && ! $asli && ! array_filter($m, fn ($c) => $c->phone !== null) ? $m[0] : null));
+            if ($pilih) {
+                DB::table('voucher_codes')->where('id', $v->id)->update(['customer_id' => $pilih->id, 'recipient_phone' => $pilih->phone, 'updated_at' => now()]);
+                $this->tambah('voucher_cocok_nama');
+            } elseif ($m) {
+                $v->status === 'active' && $this->tambah('voucher_nama_ambigu');
+            } elseif ($v->status === 'active' && ($nama = Norm::teks($v->recipient_name)) !== '') {
+                // pemilik voucher aktif yang tidak ada sebagai pelanggan di mana pun: pelanggan tanpa telepon dari nama (sama dengan agenda/poin), satu per nama
+                $id = (int) DB::table('customers')->insertGetId(['name' => $nama, 'branch_id' => $this->cabangId, 'notes' => 'Dibuat dari agenda riwayat Zenwel (tanpa telepon)', 'created_at' => now(), 'updated_at' => now()]);
+                $indeks[Norm::kunci($nama)][] = (object) ['id' => $id, 'name' => $nama, 'phone' => null, 'zenwel_id' => null];
+                DB::table('voucher_codes')->where('id', $v->id)->update(['customer_id' => $id, 'updated_at' => now()]);
+                $this->tambah('voucher_pemilik_dibuat');
+            }
+        }
+        $this->stat['voucher_tanpa_pelanggan'] = DB::table('voucher_codes')->where('reason', 'Riwayat Zenwel: '.$this->cab)->whereNull('customer_id')->where('status', 'active')->count();
     }
 
     // Pembayaran voucher di faktur Zenwel ditautkan ke kodenya supaya muncul di riwayat pemakaian (Cek voucher, laporan penukaran).

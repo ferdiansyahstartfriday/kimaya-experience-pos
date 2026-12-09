@@ -178,6 +178,27 @@ class ZenwelBersihTest extends TestCase
         $this->assertSame(6, DB::table('voucher_codes')->count());
     }
 
+    public function test_pemilik_voucher_tanpa_faktur_dicocokkan_lewat_nama_dan_tidak_menebak_nama_ganda(): void
+    {
+        $v = ['invoice_no' => '900', 'date' => '2026-01-05', 'location' => 'Kimaya SPA Surabaya', 'type' => 'Gift Voucher', 'display_name' => 'Gift Voucher (X)', 'expiry' => '2027-01-31 23:59:59', 'status' => 'Valid', 'total_sales' => '100000.00', 'total' => '100000.00', 'redemeed' => '0.00', 'remaining' => '100000.00'];
+        $this->raw('vouchersales', [
+            $v + ['code' => 'NAMA0001', 'customer' => 'rina'],         // cocok satu pelanggan asli (huruf besar/kecil diabaikan)
+            $v + ['code' => 'NAMA0002', 'customer' => 'Budi Baru'],    // tidak ada di mana pun: pelanggan tanpa telepon dibuat
+            $v + ['code' => 'NAMA0003', 'customer' => 'Budi Baru'],    // pemilik yang sama, jangan dibuat dua kali
+        ]);
+        DB::table('customers')->insert([['name' => 'Ganda', 'phone' => '0811', 'created_at' => now(), 'updated_at' => now()], ['name' => 'Ganda', 'phone' => '0822', 'created_at' => now(), 'updated_at' => now()]]);
+        $this->raw('vouchersales', [$v + ['code' => 'NAMA0004', 'customer' => 'Ganda']]);   // dua pelanggan berbeda: tidak ditebak
+
+        $this->jalan();
+        $this->jalan();   // jalankan ulang tidak menggandakan pelanggan
+        $c = fn (string $k) => DB::table('voucher_codes')->where('code', $k)->value('customer_id');
+        $this->assertSame(DB::table('customers')->where('zenwel_id', 'C1')->value('id'), $c('NAMA0001'));
+        $this->assertNotNull($c('NAMA0002'));
+        $this->assertSame($c('NAMA0002'), $c('NAMA0003'));
+        $this->assertSame(1, DB::table('customers')->where('name', 'Budi Baru')->count());
+        $this->assertNull($c('NAMA0004'));
+    }
+
     public function test_kode_voucher_baru_berformat_zenwel_dan_kode_lama_tetap_dikenali(): void
     {
         $this->assertSame('KEV-AB12-CD34', \App\Support\Voucher::normal('kev ab12 cd34'));
