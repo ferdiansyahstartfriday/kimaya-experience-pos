@@ -36,7 +36,7 @@ export default function Cek({ kode, detail: d, galat, terakhir }: Props) {
                     <p className="text-[12px] text-[#8C8C8C]">Ketik kode atau scan QR (scanner USB / kamera)</p>
                     <form onSubmit={(e) => { e.preventDefault(); cari(input); }}>
                         <div className="relative mt-3">
-                            <input autoFocus value={input} onChange={(e) => setInput(e.target.value)} placeholder="KEV-XXXX-XXXX" className="h-14 w-full rounded-2xl border-2 border-pri bg-white pl-4 pr-16 font-mono text-[16px] font-semibold uppercase outline-none" />
+                            <input autoFocus value={input} onChange={(e) => setInput(e.target.value)} placeholder="Kode voucher" className="h-14 w-full rounded-2xl border-2 border-pri bg-white pl-4 pr-16 font-mono text-[16px] font-semibold uppercase outline-none" />
                             <button type="button" onClick={() => setScan(true)} title="Scan QR" className="absolute right-2 top-2 grid size-10 place-items-center rounded-xl bg-pri-tint text-pri"><Icon name="scan" /></button>
                         </div>
                         <Btn className="mt-3 !h-12 w-full">Cek voucher</Btn>

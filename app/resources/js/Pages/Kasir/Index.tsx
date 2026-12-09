@@ -412,7 +412,7 @@ export default function Kasir(props: Props) {
                             <div ref={kotakVoucher} className="pt-1">
                                 <div className="flex items-center gap-2">
                                     <span className="w-14 shrink-0">Voucher</span>
-                                    <input autoFocus value={vch.code} onChange={(e) => setVch({ code: e.target.value.toUpperCase() })} placeholder="KEV-XXXX-XXXX" className={`${sel} flex-1 font-mono font-semibold ${hasil?.voucher?.error ? '!border-[#E5483B]' : ''}`} />
+                                    <input autoFocus value={vch.code} onChange={(e) => setVch({ code: e.target.value.toUpperCase() })} placeholder="Kode voucher" className={`${sel} flex-1 font-mono font-semibold ${hasil?.voucher?.error ? '!border-[#E5483B]' : ''}`} />
                                     <button onClick={() => setScan(true)} className="flex h-10 items-center gap-1.5 rounded-xl bg-pri-tint px-3 text-[13px] font-semibold text-pri"><Icon name="scan" className="size-4" />Scan</button>
                                     <button onClick={() => setVch(null)} className="text-[#8C8C8C]"><Icon name="close" className="size-4" /></button>
                                 </div>

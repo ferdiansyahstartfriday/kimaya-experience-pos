@@ -592,8 +592,9 @@ class Bersih
                 $this->tambah($k, $n);
             }
         }
-        $this->catat(sprintf('voucher aktif: %d baru, %d diperbarui; sisa %d pemakaian layanan, saldo gift Rp%s; %d tanpa batas layanan',
-            $v['voucher_baru'] ?? 0, $v['voucher_diperbarui'] ?? 0, $v['voucher_sisa_pakai'] ?? 0, number_format($v['voucher_gift_saldo'] ?? 0, 0, ',', '.'), count($this->stat['voucher_tanpa_layanan'] ?? [])));
+        $this->catat(sprintf('voucher: %d aktif (sisa %d pemakaian layanan, saldo gift Rp%s), %d terpakai, %d dibatalkan (refund), %d diperbarui, %d dilewati; %d pemakaian tertaut ke kode; %d tanpa batas layanan',
+            $v['voucher_active'] ?? 0, $v['voucher_sisa_pakai'] ?? 0, number_format($v['voucher_gift_saldo'] ?? 0, 0, ',', '.'), $v['voucher_used'] ?? 0, $v['voucher_cancelled'] ?? 0, $v['voucher_diperbarui'] ?? 0, $v['voucher_dilewati'] ?? 0,
+            $v['voucher_pakai_tertaut'] ?? 0, count($this->stat['voucher_tanpa_layanan'] ?? [])));
     }
 
     // ---------------------------------------------------------------- poin

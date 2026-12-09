@@ -257,7 +257,7 @@ class VoucherTest extends TestCase
         $kode = DB::table('voucher_codes')->get();
         $this->assertCount(3, $kode);
         $this->assertCount(3, $kode->pluck('code')->unique());
-        $this->assertMatchesRegularExpression('/^KEV-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/', $kode[0]->code);
+        $this->assertMatchesRegularExpression('/^[A-Z0-9]{8}$/', $kode[0]->code);
         $this->assertSame(['free', 'active', '2027-02-24', '6282144556677', 'Rudi', 0], [$kode[0]->source, $kode[0]->status, $kode[0]->expires_on, $kode[0]->recipient_phone, $kode[0]->recipient_name, (int) $kode[0]->price]);   // 26 Nov + 90 hari
         $this->assertDatabaseHas('audit_logs', ['action' => 'voucher.terbit_gratis', 'user_id' => $this->admin->id]);
 

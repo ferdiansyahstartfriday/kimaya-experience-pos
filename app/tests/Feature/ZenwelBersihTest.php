@@ -57,13 +57,22 @@ class ZenwelBersihTest extends TestCase
         ]);
         $this->raw('appointmentdetail', [['ref' => 'AP1', 'client' => 'Rina', 'staff' => 'Nabila', 'service' => 'Layanan Baru - Varian X', 'scheduled_date' => '2026-01-05', 'start_time' => '10:00', 'end_time' => '11:00', 'price' => '200.000,00', 'invoice_number' => '100', 'status' => 'COMPLETED', 'created' => '2026-01-05 09:00:00']]);
         $this->raw('appointmentcancellation', [['ref' => 'AP2', 'client' => 'Tamu Baru', 'service' => 'Layanan Baru - Varian X', 'scheduled_date' => '01 Peb 2026', 'cancelled_date' => '01 Peb 2026', 'reason' => 'Rebooking', 'price' => '100.000,00']]);
-        $this->raw('voucheroutstandingbalance', [
-            ['invoice_no' => '100', 'date' => '2026-01-05', 'customer' => 'Rina', 'type' => 'Service Voucher', 'code' => 'abc12345', 'display_name' => 'Service Voucher (Flash Sale TM 60&quot;) ', 'expiry' => '2027-01-31 23:59:59', 'status' => 'Valid', 'total' => '5x', 'redemeed' => '1x', 'remaining' => '4x'],
-            ['invoice_no' => '100', 'date' => '2026-01-05', 'customer' => 'Rina', 'type' => 'Service Voucher', 'code' => 'PAKET001', 'display_name' => 'Service Voucher (Voucher Signature Lymphatic Massage Basic 3x) ', 'expiry' => 'No Expiry', 'status' => 'Valid', 'total' => '3x', 'redemeed' => '0x', 'remaining' => '3x'],
-            ['invoice_no' => '100', 'date' => '2026-01-05', 'customer' => 'Rina', 'type' => 'Gift Voucher', 'code' => 'GIFT0001', 'display_name' => 'Gift Voucher (GIFT VOUCHER 300K)', 'expiry' => '2027-02-11 23:59:59', 'status' => 'Valid', 'total' => '300000.00', 'redemeed' => '222000.00', 'remaining' => '78000.00'],
-            ['invoice_no' => '100', 'date' => '2026-01-05', 'customer' => 'Rina', 'type' => 'Service Voucher', 'code' => 'HABIS001', 'display_name' => 'Service Voucher (Flash Sale TM 60&quot;) ', 'expiry' => '2027-01-31 23:59:59', 'status' => 'Redeemed', 'total' => '1x', 'redemeed' => '1x', 'remaining' => '0x'],
+        $v = ['invoice_no' => '100', 'date' => '2026-01-05', 'customer' => 'Rina', 'location' => 'Kimaya SPA Surabaya'];
+        $this->raw('vouchersales', [
+            $v + ['type' => 'Service Voucher', 'code' => 'abc12345', 'display_name' => 'Service Voucher (Flash Sale TM 60&quot;) ', 'expiry' => '2027-01-31 23:59:59', 'status' => 'Valid', 'total_sales' => '500000.00', 'total' => '5x', 'redemeed' => '1x', 'remaining' => '4x'],
+            $v + ['type' => 'Service Voucher', 'code' => 'PAKET001', 'display_name' => 'Service Voucher (Voucher Signature Lymphatic Massage Basic 3x) ', 'expiry' => 'No Expiry', 'status' => 'Valid', 'total_sales' => '0.00', 'total' => '3x', 'redemeed' => '0x', 'remaining' => '3x'],
+            $v + ['type' => 'Gift Voucher', 'code' => 'GIFT0001', 'display_name' => 'Gift Voucher (GIFT VOUCHER 300K)', 'expiry' => '2027-02-11 23:59:59', 'status' => 'Valid', 'total_sales' => '300000.00', 'total' => '300000.00', 'redemeed' => '222000.00', 'remaining' => '78000.00'],
+            $v + ['type' => 'Service Voucher', 'code' => 'HABIS001', 'display_name' => 'Service Voucher (Flash Sale TM 60&quot;) ', 'expiry' => '2026-12-31 23:59:59', 'status' => 'Redeemed', 'total_sales' => '100000.00', 'total' => '1x', 'redemeed' => '1x', 'remaining' => '0x'],
+            $v + ['type' => 'Service Voucher', 'code' => 'KEMBALI1', 'display_name' => 'Service Voucher (Flash Sale TM 60&quot;) ', 'expiry' => '2027-01-31 23:59:59', 'status' => 'Refunded', 'total_sales' => '100000.00', 'total' => '1x', 'redemeed' => '0x', 'remaining' => '1x'],
         ]);
-        $this->raw('vouchersales', [['invoice_no' => '100', 'date' => '2026-01-05', 'type' => 'Service Voucher', 'code' => 'abc12345', 'total_sales' => '500000.00']]);
+        // faktur 105 membayar dengan voucher HABIS001; REDONLY1 dibeli sebelum rentang ekspor penjualan (hanya ada di penukaran)
+        $this->raw('salesitembydate', [['location' => 'Kimaya SPA Surabaya', 'receipt_no' => 'R', 'invoice_no' => '105', 'date' => '2026-03-02', 'time' => '14:00', 'sales_by' => 'Intan', 'serve_by' => 'Nabila', 'source' => 'POS', 'sales_type' => 'Service',
+            'customer_mobile' => '081234567890', 'sales_status' => 'PAID', 'item' => 'Body Scrub', 'qty' => '1.00', 'gross_sales' => '100000.00', 'discount' => '0.00', 'tax' => '0', 'sales_by_voucher_redemption' => '100000', 'total_sales' => '0.00']]);
+        $this->raw('paymentlog', [['invoice_no' => '105', 'transaction' => 'Sales', 'amount' => '100000.00', 'net_amount' => '0.00', 'payment_method' => 'VOUCHER (Redemption)']]);
+        $this->raw('voucherredemption', [
+            ['invoice_no' => '105', 'date' => '2026-03-02', 'customer' => 'Rina', 'type' => 'Service Voucher', 'code' => 'HABIS001', 'display_name' => 'x', 'expiry' => '2026-12-31 23:59:59', 'redeemtion_time' => '2026-03-02 14:00:00', 'status' => 'Redeemed', 'total' => '1x', 'redemeed' => '1x', 'remaining' => '0x'],
+            ['invoice_no' => '200', 'date' => '2026-01-20', 'customer' => 'Rina', 'type' => 'Gift Voucher', 'code' => 'REDONLY1', 'display_name' => 'Gift Voucher (GIFT E-VOUCHER)', 'expiry' => '2026-05-21 23:59:59', 'redeemtion_time' => '2026-01-20 10:00:00', 'status' => 'Expired', 'total' => '300000.00', 'redemeed' => '180000.00', 'remaining' => '120000.00'],
+        ]);
         $this->raw('pointredemable', [
             ['date' => '2026-01-05', 'invoice_no' => '100', 'customer' => 'Rina', 'status' => 'Earned', 'point' => '180.00'],
             ['date' => '2026-01-05', 'invoice_no' => '101', 'customer' => 'Rina', 'status' => 'Refund', 'point' => '-100.00'],
@@ -131,31 +140,48 @@ class ZenwelBersihTest extends TestCase
         $this->assertSame([180, -100], DB::table('zenwel_points')->orderBy('id')->pluck('points')->map(fn ($p) => (int) $p)->all());
     }
 
-    public function test_voucher_aktif_diimpor_dengan_kode_asli_sisa_pakai_dan_saldo(): void
+    public function test_semua_voucher_zenwel_diimpor_dengan_kode_asli_status_sisa_dan_riwayat_pemakaian(): void
     {
         $cat = DB::table('service_categories')->insertGetId(['name' => 'Massage', 'created_at' => now(), 'updated_at' => now()]);
         $svc = DB::table('services')->insertGetId(['branch_id' => DB::table('branches')->value('id'), 'category_id' => $cat, 'name' => 'Traditional Massage 60"', 'created_at' => now(), 'updated_at' => now()]);
         $stat = $this->jalan();
+        $v = fn (string $k) => DB::table('voucher_codes')->where('code', $k)->first();
 
-        $this->assertSame(3, DB::table('voucher_codes')->count());   // yang berstatus Redeemed tidak diimpor
-        $a = DB::table('voucher_codes')->where('code', 'ABC12345')->first();   // kode apa adanya (huruf besar)
-        $this->assertSame([4, null, '2027-01-31', 'sold', 500000], [(int) $a->uses_left, $a->balance, $a->expires_on, $a->source, (int) $a->price]);
+        $this->assertSame(6, DB::table('voucher_codes')->count());   // 5 dari penjualan + 1 yang hanya ada di penukaran
+        $a = $v('ABC12345');   // kode apa adanya (huruf besar)
+        $this->assertSame(['active', 4, null, '2027-01-31', 'sold', 500000], [$a->status, (int) $a->uses_left, $a->balance, $a->expires_on, $a->source, (int) $a->price]);
         $this->assertSame(DB::table('customers')->where('zenwel_id', 'C1')->value('id'), $a->customer_id);   // lewat faktur penjualannya
         $this->assertSame([['service_id' => $svc, 'variant_ids' => null]], json_decode($a->terms, true)['services']);   // "Flash Sale TM 60" = Traditional Massage 60"
-        $p = DB::table('voucher_codes')->where('code', 'PAKET001')->first();
-        $this->assertSame(['2030-12-31', 3], [$p->expires_on, (int) $p->uses_left]);   // No Expiry
+        $p = $v('PAKET001');
+        $this->assertSame(['2030-12-31', 3, 'free'], [$p->expires_on, (int) $p->uses_left, $p->source]);   // No Expiry; harga 0 = gratis
         $this->assertNull(json_decode($p->terms, true)['services']);   // paket: tanpa batas layanan, dilaporkan
         $this->assertSame(['Voucher Signature Lymphatic Massage Basic 3x'], $stat['voucher_tanpa_layanan']);
-        $g = DB::table('voucher_codes')->where('code', 'GIFT0001')->first();
-        $this->assertSame([78000, null], [(int) $g->balance, $g->uses_left]);
+        $g = $v('GIFT0001');
+        $this->assertSame([78000, null, 'active'], [(int) $g->balance, $g->uses_left, $g->status]);
+
+        $h = $v('HABIS001');   // sisa 0 = terpakai, dengan faktur dan waktu penukaran terakhir
+        $sale = DB::table('sales')->where('invoice_no', 'ZW-SBY-105')->value('id');
+        $this->assertSame(['used', 0, $sale, '2026-03-02 07:00:00'], [$h->status, (int) $h->uses_left, $h->used_sale_id, $h->used_at]);
+        $this->assertSame($h->id, DB::table('sale_payments')->where('sale_id', $sale)->value('voucher_code_id'));   // riwayat pemakaian tertaut
+        $k = $v('KEMBALI1');
+        $this->assertSame(['cancelled', 'Refund di Zenwel'], [$k->status, $k->cancel_reason]);
+        $r = $v('REDONLY1');   // dibeli sebelum rentang ekspor: dari baris penukaran terakhir, Expired tapi masih bersisa
+        $this->assertSame(['active', 120000, '2026-05-21'], [$r->status, (int) $r->balance, $r->expires_on]);
+        $this->assertSame(1, $stat['voucher_dari_penukaran']);
 
         // kode yang sudah dipakai di POS: sisa tidak boleh naik lagi; kode yang sudah used tidak dihidupkan
         DB::table('voucher_codes')->where('code', 'ABC12345')->update(['uses_left' => 2]);
         DB::table('voucher_codes')->where('code', 'GIFT0001')->update(['status' => 'used', 'balance' => 0]);
         $this->jalan();
-        $this->assertSame(2, (int) DB::table('voucher_codes')->where('code', 'ABC12345')->value('uses_left'));
-        $this->assertSame(['used', 0], [DB::table('voucher_codes')->where('code', 'GIFT0001')->value('status'), (int) DB::table('voucher_codes')->where('code', 'GIFT0001')->value('balance')]);
-        $this->assertSame(3, DB::table('voucher_codes')->count());
+        $this->assertSame(2, (int) $v('ABC12345')->uses_left);
+        $this->assertSame(['used', 0], [$v('GIFT0001')->status, (int) $v('GIFT0001')->balance]);
+        $this->assertSame(6, DB::table('voucher_codes')->count());
+    }
+
+    public function test_kode_voucher_baru_berformat_zenwel_dan_kode_lama_tetap_dikenali(): void
+    {
+        $this->assertSame('KEV-AB12-CD34', \App\Support\Voucher::normal('kev ab12 cd34'));
+        $this->assertSame('61HGTPCI', \App\Support\Voucher::normal(' 61hgtpci '));
     }
 
     public function test_jalankan_ulang_tidak_menggandakan(): void
@@ -173,7 +199,10 @@ class ZenwelBersihTest extends TestCase
         $md = (new \App\Support\Zenwel\Rekon(self::CAB, $bersih->idCabang(), $stat))->markdown();
         $this->assertStringContainsString('| Tip | 10.000 | 10.000 | sama |', $md);
         $this->assertStringContainsString('| Refund | 100.000 | 100.000 | sama |', $md);
-        $this->assertStringNotContainsString('**', explode('## Perlu dilihat', $md)[0]);   // tidak ada selisih
+        $this->assertStringContainsString('| Voucher semua status (jumlah kode) | 6 | 6 | sama |', $md);
+        $this->assertStringContainsString('| Gift voucher: saldo sisa | 198.000 | 198.000 | sama |', $md);   // termasuk kode yang hanya ada di penukaran
+        // satu-satunya selisih: faktur penukaran 200 (REDONLY1) tidak punya faktur di fixture, jadi tak tertaut
+        $this->assertSame(1, substr_count(explode('## Perlu dilihat', $md)[0], '**') / 2);
     }
 
     public function test_dry_run_dibatalkan(): void

@@ -51,10 +51,13 @@ class Rekon
         $this->tambah('Riwayat poin (didapat + refund)', $this->raw('point', 'pointredemable', "date <> 'Total'"), $this->s('SELECT COALESCE(SUM(z.points), 0) FROM zenwel_points z JOIN customers cu ON cu.id = z.customer_id WHERE cu.branch_id = ?', [$c]));
 
         $rk = 'Riwayat Zenwel: '.$this->cab;
-        $valid = "branch = ? AND date <> 'Total Amount' AND status = 'Valid'";
-        $this->tambah('Voucher masih valid (jumlah kode)', $this->s("SELECT COUNT(*) FROM raw_voucheroutstandingbalance WHERE $valid", [$this->cab]), $this->s("SELECT COUNT(*) FROM voucher_codes WHERE reason = ? AND status = 'active'", [$rk]));
-        $this->tambah('Voucher layanan: sisa pemakaian', $this->s("SELECT COALESCE(SUM(CAST(REPLACE(remaining, 'x', '') AS UNSIGNED)), 0) FROM raw_voucheroutstandingbalance WHERE $valid AND type = 'Service Voucher'", [$this->cab]), $this->s("SELECT COALESCE(SUM(uses_left), 0) FROM voucher_codes WHERE reason = ? AND status = 'active'", [$rk]), 'selisih berarti ada kode yang sudah dipakai di POS');
-        $this->tambah('Gift voucher: saldo sisa', $this->s("SELECT COALESCE(SUM(CAST(remaining AS DECIMAL(20,2))), 0) FROM raw_voucheroutstandingbalance WHERE $valid AND type = 'Gift Voucher'", [$this->cab]), $this->s("SELECT COALESCE(SUM(balance), 0) FROM voucher_codes WHERE reason = ? AND status = 'active'", [$rk]));
+        $jual = "branch = ? AND date <> 'Total Amount'";
+        $adaDiJual = "code NOT IN (SELECT code FROM raw_vouchersales WHERE $jual)";
+        $this->tambah('Voucher semua status (jumlah kode)', $this->s("SELECT COUNT(*) FROM raw_vouchersales WHERE $jual", [$this->cab]) + $this->s("SELECT COUNT(DISTINCT code) FROM raw_voucherredemption WHERE branch = ? AND $adaDiJual", [$this->cab, $this->cab]), $this->s('SELECT COUNT(*) FROM voucher_codes WHERE reason = ?', [$rk]), 'termasuk kode yang hanya muncul di penukaran');
+        $this->tambah('Voucher masih bisa dipakai (Valid + Expired, sisa lebih dari 0)', $this->s("SELECT COUNT(*) FROM raw_vouchersales WHERE $jual AND status IN ('Valid', 'Expired') AND remaining NOT IN ('0x', '0.00', '0')", [$this->cab]) + ($this->stat['voucher_penukaran_aktif'] ?? 0), $this->s("SELECT COUNT(*) FROM voucher_codes WHERE reason = ? AND status = 'active'", [$rk]), 'Expired dengan sisa tetap aktif, kedaluwarsa dibaca dari tanggal');
+        $this->tambah('Voucher layanan: sisa pemakaian', $this->s("SELECT COALESCE(SUM(CAST(REPLACE(remaining, 'x', '') AS UNSIGNED)), 0) FROM raw_vouchersales WHERE $jual AND type = 'Service Voucher' AND status IN ('Valid', 'Expired')", [$this->cab]) + ($this->stat['voucher_penukaran_pakai'] ?? 0), $this->s("SELECT COALESCE(SUM(uses_left), 0) FROM voucher_codes WHERE reason = ? AND status = 'active'", [$rk]), 'selisih berarti ada kode yang sudah dipakai di POS');
+        $this->tambah('Gift voucher: saldo sisa', $this->s("SELECT COALESCE(SUM(CAST(remaining AS DECIMAL(20,2))), 0) FROM raw_vouchersales WHERE $jual AND type = 'Gift Voucher' AND status IN ('Valid', 'Expired')", [$this->cab]) + ($this->stat['voucher_penukaran_saldo'] ?? 0), $this->s("SELECT COALESCE(SUM(balance), 0) FROM voucher_codes WHERE reason = ? AND status = 'active'", [$rk]));
+        $this->tambah('Penukaran voucher tertaut ke kode', $this->s('SELECT COUNT(DISTINCT invoice_no) FROM raw_voucherredemption WHERE branch = ?', [$this->cab]), ($this->stat['voucher_pakai_tertaut'] ?? 0), 'faktur dengan beberapa kode tak bisa dipasangkan dan tidak ditautkan');
 
         return $this->baris;
     }
@@ -81,6 +84,9 @@ class Rekon
             'status_tak_dikenal' => 'faktur dengan status selain PAID/REFUNDED',
             'agenda_status_tak_dikenal' => 'agenda dengan status tak dikenal (dianggap booked)',
             'voucher_tanpa_pelanggan' => 'voucher aktif yang pemiliknya tidak bisa dihubungkan ke pelanggan (hanya nama tercatat)',
+            'voucher_dari_penukaran' => 'kode voucher yang hanya muncul di penukaran (dibeli sebelum rentang ekspor), diimpor dari baris penukaran terakhir',
+            'voucher_pakai_tak_tertaut' => 'faktur penukaran voucher yang tidak bisa dipasangkan ke satu kode (beberapa kode atau pembayaran voucher)',
+            'voucher_cancelled' => 'voucher berstatus Refunded di Zenwel (diimpor dibatalkan)',
         ];
         foreach ($daftar as $k => $ket) {
             ($s[$k] ?? 0) && $m .= "- {$fmt($s[$k])} $ket\n";

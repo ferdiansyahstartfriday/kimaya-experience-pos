@@ -4,9 +4,10 @@ namespace App\Support\Zenwel;
 
 use Illuminate\Support\Facades\DB;
 
-// Voucher Zenwel yang MASIH VALID (raw_voucheroutstandingbalance) -> voucher_codes, supaya kode lama tetap bisa dipakai di Kasir.
-// Kode Zenwel dipakai apa adanya. Service Voucher = free_treatment dengan uses_left = sisa "Nx"; Gift Voucher = gift dengan balance = sisa saldo.
-// Idempotent per kode; kode yang sudah dipakai di POS tidak pernah dinaikkan lagi (sisa hanya boleh turun).
+// Semua voucher Zenwel (penjualan voucher + kode yang hanya muncul di penukaran) -> voucher_codes, kode Zenwel dipakai apa adanya.
+// Valid/Expired -> active (kedaluwarsa dihitung dari tanggal), sisa 0 -> used, Refunded -> cancelled. Service Voucher = free_treatment dengan
+// uses_left = sisa "Nx"; Gift Voucher = gift dengan balance = sisa saldo. Pembayaran voucher di faktur Zenwel ditautkan ke kodenya (riwayat pemakaian).
+// Idempotent per kode; kode yang sudah dipakai/dibatalkan di POS tidak pernah dihidupkan lagi dan sisa hanya boleh turun.
 class VoucherImpor
 {
     public array $stat = [];
@@ -27,14 +28,47 @@ class VoucherImpor
             $this->layanan[Norm::kunci($s->name)] ??= (int) $s->id;
         }
         $harga = DB::table('raw_vouchersales')->where('branch', $this->cab)->where('date', '<>', 'Total Amount')->pluck('total_sales', 'code')->all();
-        $rows = DB::table('raw_voucheroutstandingbalance')->where('branch', $this->cab)->where('date', '<>', 'Total Amount')->where('status', 'Valid')->orderBy('row_no')->get();
-        DB::transaction(function () use ($rows, $harga) {
-            foreach ($rows as $r) {
-                $this->satu($r, Norm::uang($harga[$r->code] ?? null));
+        $akhir = $this->pemakaianTerakhir();   // kode => baris penukaran terakhir
+
+        $rows = [];
+        foreach (DB::table('raw_vouchersales')->where('branch', $this->cab)->where('date', '<>', 'Total Amount')->orderBy('row_no')->get() as $r) {
+            $rows[] = ['code' => $r->code, 'type' => $r->type, 'display' => $r->display_name, 'expiry' => $r->expiry, 'total' => $r->total, 'remaining' => $r->remaining, 'z' => $r->status,
+                'invoice' => $r->invoice_no, 'customer' => $r->customer, 'date' => $r->date, 'price' => Norm::uang($harga[$r->code] ?? null)];
+        }
+        // kode yang dibeli sebelum rentang ekspor penjualan tapi ditukar di dalamnya: hanya muncul di penukaran, datanya dari baris penukaran terakhir
+        $adaDiPenjualan = array_flip(array_column($rows, 'code'));
+        foreach ($akhir as $code => $r) {
+            if (! isset($adaDiPenjualan[$code])) {
+                $rows[] = ['code' => $code, 'type' => $r->type, 'display' => $r->display_name, 'expiry' => $r->expiry, 'total' => $r->total, 'remaining' => $r->remaining, 'z' => $r->status,
+                    'invoice' => null, 'customer' => $r->customer, 'date' => $r->date, 'price' => 0];
+                $this->tambah('voucher_dari_penukaran');
+                // sisa kode yang hanya ada di penukaran (Rekon menambahkannya ke angka acuan file penjualan)
+                $gift = $r->type === 'Gift Voucher';
+                $sisa = $gift ? max(0, Norm::uang($r->remaining)) : (int) preg_replace('/\D/', '', (string) $r->remaining);
+                if ($sisa > 0 && $r->status !== 'Refunded') {
+                    $this->tambah('voucher_penukaran_aktif');
+                    $this->tambah($gift ? 'voucher_penukaran_saldo' : 'voucher_penukaran_pakai', $sisa);
+                }
             }
+        }
+        DB::transaction(function () use ($rows, $akhir) {
+            foreach ($rows as $r) {
+                $this->satu($r, $akhir[strtoupper(trim($r['code']))] ?? null);
+            }
+            $this->tautkanPemakaian();
         });
 
         return $this->stat;
+    }
+
+    private function pemakaianTerakhir(): array
+    {
+        $out = [];
+        foreach (DB::table('raw_voucherredemption')->where('branch', $this->cab)->orderBy('redeemtion_time')->orderBy('row_no')->get() as $r) {
+            $out[$r->code] = $r;   // urut waktu naik: yang terakhir menimpa
+        }
+
+        return $out;
     }
 
     // "Service Voucher (Flash Sale TM 60")" -> "Flash Sale TM 60""
@@ -75,26 +109,34 @@ class VoucherImpor
         ]));
     }
 
-    private function satu(object $r, int $harga): void
+    private function kodeCabang(): string
     {
-        $kode = strtoupper(trim($r->code));
-        $gift = $r->type === 'Gift Voucher';
-        $nama = $this->nama($r->display_name);
-        $berlaku = Norm::tanggal($r->expiry) ?? self::TANPA_EXPIRY;
-        $total = $gift ? Norm::uang($r->total) : null;
-        $sisa = $gift ? Norm::uang($r->remaining) : (int) preg_replace('/\D/', '', (string) $r->remaining);
+        return (string) DB::table('branches')->where('id', $this->cabangId)->value('code');
+    }
+
+    private function satu(array $r, ?object $akhir): void
+    {
+        $kode = strtoupper(trim($r['code']));
+        $gift = $r['type'] === 'Gift Voucher';
+        $nama = $this->nama($r['display']);
+        $berlaku = Norm::tanggal($r['expiry']) ?? self::TANPA_EXPIRY;
+        $total = $gift ? Norm::uang($r['total']) : null;
+        $sisa = $gift ? max(0, Norm::uang($r['remaining'])) : (int) preg_replace('/\D/', '', (string) $r['remaining']);
+        $refund = $r['z'] === 'Refunded';
+        $status = $refund ? 'cancelled' : ($sisa === 0 ? 'used' : 'active');
 
         $syarat = null;
         if (! $gift) {
             $syarat = $this->layananDari($nama);
-            $syarat === null && $this->tambah('voucher_tanpa_layanan', [$nama]);
+            $syarat === null && $status === 'active' && $this->tambah('voucher_tanpa_layanan', [$nama]);   // hanya yang masih bisa dipakai perlu dibatasi CS
         }
         $terms = json_encode(['type' => $gift ? 'gift' : 'free_treatment', 'value' => $gift ? $total : null, 'max_discount' => null, 'min_transaction' => null, 'branch_ids' => null,
-            'services' => $syarat, 'description' => 'Riwayat Zenwel: '.Norm::teks($r->display_name)]);
-        $sale = DB::table('sales')->where('invoice_no', "ZW-".$this->kodeCabang()."-{$r->invoice_no}")->first(['id', 'customer_id']);
+            'services' => $syarat, 'description' => 'Riwayat Zenwel: '.Norm::teks($r['display'])]);
+        $sale = $r['invoice'] ? DB::table('sales')->where('invoice_no', 'ZW-'.$this->kodeCabang().'-'.$r['invoice'])->first(['id', 'customer_id']) : null;
         $hp = $sale?->customer_id ? DB::table('customers')->where('id', $sale->customer_id)->value('phone') : null;
-        $sale?->customer_id || $this->tambah('voucher_tanpa_pelanggan');
-        $reason = 'Riwayat Zenwel: '.$this->cab;
+        $status === 'active' && ! $sale?->customer_id && $this->tambah('voucher_tanpa_pelanggan');
+        $pakaiSale = $akhir && $akhir->invoice_no ? DB::table('sales')->where('invoice_no', 'ZW-'.$this->kodeCabang().'-'.$akhir->invoice_no)->value('id') : null;
+        $pakaiAt = $akhir ? Norm::utc(substr((string) $akhir->redeemtion_time, 0, 10), Norm::jam($akhir->redeemtion_time)) : null;
 
         $ada = DB::table('voucher_codes')->where('code', $kode)->first(['id', 'status', 'balance', 'uses_left']);
         if ($ada) {
@@ -103,8 +145,11 @@ class VoucherImpor
 
                 return;
             }
+            $baru = $gift ? min((int) $ada->balance, $sisa) : min((int) $ada->uses_left, $sisa);   // sisa hanya boleh turun
+            $st = $refund ? 'cancelled' : ($baru === 0 ? 'used' : 'active');
             DB::table('voucher_codes')->where('id', $ada->id)->update([
-                'terms' => $terms, 'expires_on' => $berlaku, 'balance' => $gift ? min((int) $ada->balance, $sisa) : null, 'uses_left' => $gift ? null : min((int) $ada->uses_left, $sisa), 'updated_at' => now(),
+                'terms' => $terms, 'expires_on' => $berlaku, 'balance' => $gift ? $baru : null, 'uses_left' => $gift ? null : $baru, 'status' => $st,
+                'used_sale_id' => $st === 'used' ? $pakaiSale : null, 'used_at' => $st === 'used' ? $pakaiAt : null, 'updated_at' => now(),
             ]);
             $this->tambah('voucher_diperbarui');
 
@@ -112,17 +157,37 @@ class VoucherImpor
         }
         $tpl = $this->template($nama, $gift ? 'gift' : 'free_treatment', $total, $berlaku);
         DB::table('voucher_codes')->insert([
-            'template_id' => $tpl, 'code' => $kode, 'name' => mb_substr($nama, 0, 255), 'terms' => $terms, 'price' => $harga > 0 ? $harga : ($gift ? (int) $total : 0), 'balance' => $gift ? $sisa : null,
-            'uses_left' => $gift ? null : $sisa, 'expires_on' => $berlaku, 'status' => 'active', 'source' => $harga > 0 || $gift ? 'sold' : 'free', 'sale_id' => $sale?->id, 'customer_id' => $sale?->customer_id,
-            'recipient_name' => mb_substr(Norm::teks($r->customer), 0, 255) ?: null, 'recipient_phone' => $hp, 'reason' => $reason, 'issued_by' => $this->sistem, 'issued_at' => Norm::utc($r->date) ?? now(),
+            'template_id' => $tpl, 'code' => $kode, 'name' => mb_substr($nama, 0, 255), 'terms' => $terms, 'price' => $r['price'] > 0 ? $r['price'] : ($gift ? (int) $total : 0),
+            'balance' => $gift ? $sisa : null, 'uses_left' => $gift ? null : $sisa, 'expires_on' => $berlaku, 'status' => $status, 'source' => $r['price'] > 0 || $gift ? 'sold' : 'free',
+            'sale_id' => $sale?->id, 'customer_id' => $sale?->customer_id, 'recipient_name' => mb_substr(Norm::teks($r['customer']), 0, 255) ?: null, 'recipient_phone' => $hp,
+            'reason' => 'Riwayat Zenwel: '.$this->cab, 'issued_by' => $this->sistem, 'issued_at' => Norm::utc($r['date']) ?? now(),
+            'used_sale_id' => $status === 'used' ? $pakaiSale : null, 'used_at' => $status === 'used' ? $pakaiAt : null,
+            'cancelled_by' => $refund ? $this->sistem : null, 'cancelled_at' => $refund ? now() : null, 'cancel_reason' => $refund ? 'Refund di Zenwel' : null,
             'created_at' => now(), 'updated_at' => now(),
         ]);
-        $this->tambah('voucher_baru');
-        $this->tambah($gift ? 'voucher_gift_saldo' : 'voucher_sisa_pakai', $sisa);
+        $this->tambah('voucher_'.$status);
+        $status === 'active' && $this->tambah($gift ? 'voucher_gift_saldo' : 'voucher_sisa_pakai', $sisa);
     }
 
-    private function kodeCabang(): string
+    // Pembayaran voucher di faktur Zenwel ditautkan ke kodenya supaya muncul di riwayat pemakaian (Cek voucher, laporan penukaran).
+    // Hanya bila faktur itu memakai tepat satu kode dan punya tepat satu pembayaran voucher; selain itu tak bisa dipastikan pasangannya.
+    private function tautkanPemakaian(): void
     {
-        return (string) DB::table('branches')->where('id', $this->cabangId)->value('code');
+        $kode = DB::table('voucher_codes')->where('reason', 'Riwayat Zenwel: '.$this->cab)->pluck('id', 'code')->all();
+        $perFaktur = [];
+        foreach (DB::table('raw_voucherredemption')->where('branch', $this->cab)->get(['invoice_no', 'code']) as $r) {
+            $perFaktur[$r->invoice_no][strtoupper(trim($r->code))] = true;
+        }
+        foreach ($perFaktur as $inv => $codes) {
+            $sale = DB::table('sales')->where('invoice_no', 'ZW-'.$this->kodeCabang()."-$inv")->value('id');
+            $pay = $sale ? DB::table('sale_payments as p')->join('payment_methods as m', 'm.id', '=', 'p.payment_method_id')->where('p.sale_id', $sale)->where('m.type', 'voucher')->pluck('p.id')->all() : [];
+            $id = count($codes) === 1 ? ($kode[array_key_first($codes)] ?? null) : null;
+            if ($id && count($pay) === 1) {
+                DB::table('sale_payments')->where('id', $pay[0])->update(['voucher_code_id' => $id]);
+                $this->tambah('voucher_pakai_tertaut');
+            } else {
+                $this->tambah('voucher_pakai_tak_tertaut');
+            }
+        }
     }
 }

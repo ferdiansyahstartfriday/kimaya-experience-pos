@@ -10,8 +10,8 @@ use Illuminate\Validation\ValidationException;
 // Kode menyimpan salinan syarat template saat terbit (voucher_codes.terms), jadi aturan yang dipakai selalu aturan saat kode dibuat.
 class Voucher
 {
-    // Tanpa 0/O dan 1/I supaya aman dibaca dan diketik dari struk
-    private const HURUF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    // Kode baru memakai format Zenwel: 8 karakter huruf besar + angka (mis. 61HGTPCI). Kode lama KEV-XXXX-XXXX tetap berlaku.
+    private const HURUF = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     private const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
     // Template yang boleh dijual di kasir pada cabang ?: aktif, berharga (gift: harga = nominal yang diketik), masa berlaku & periode jual belum lewat, berlaku di cabang itu.
@@ -39,7 +39,7 @@ class Voucher
         return $c->format('j').' '.self::BULAN[$c->month - 1].' '.$c->year;
     }
 
-    // Kode dari scanner/ketikan bisa tanpa strip atau huruf kecil: kembalikan bentuk baku KEV-XXXX-XXXX
+    // Kode dari scanner/ketikan bisa tanpa strip atau huruf kecil: huruf besar tanpa simbol; kode lama KEV-XXXX-XXXX dikembalikan ke bentuk berstripnya
     public static function normal(?string $kode): string
     {
         $k = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $kode));
@@ -133,7 +133,7 @@ class Voucher
         $out = [];
         for ($i = 0; $i < $qty; $i++) {
             do {
-                $kode = 'KEV-'.self::acak(4).'-'.self::acak(4);
+                $kode = self::acak(8);
             } while (DB::selectOne('SELECT 1 AS x FROM voucher_codes WHERE code = ?', [$kode]));
             DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, balance, expires_on, status, source, sale_id, customer_id, recipient_name, recipient_phone, reason, issued_by, issued_at, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, \'active\', ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
@@ -160,7 +160,7 @@ class Voucher
         $syarat = json_encode($syarat);
         for ($n = 1; $n <= $item->qty; $n++) {
             do {
-                $kode = 'KEV-'.self::acak(4).'-'.self::acak(4);
+                $kode = self::acak(8);
             } while (DB::selectOne('SELECT 1 AS x FROM voucher_codes WHERE code = ?', [$kode]));
             DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, balance, expires_on, status, source, sale_id, shop_order_item_id, unit_no, recipient_name, recipient_phone, issued_by, issued_at, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, \'active\', \'sold\', ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
