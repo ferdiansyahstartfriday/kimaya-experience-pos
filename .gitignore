@@ -2,3 +2,7 @@ node_modules/
 .DS_Store
 Thumbs.db
 *.log
+
+# Ekspor Zenwel berisi data pelanggan: jangan pernah di-commit
+/Data Laporan*/
+docs/zenwel-import/*.csv
