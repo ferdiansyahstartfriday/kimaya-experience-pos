@@ -34,7 +34,8 @@ class BerandaController extends Controller
         $pDari = Carbon::parse($dari)->subDays($panjang)->toDateString();
         [$a, $b] = Periode::utc($dari, $hari);
         [$pa, $pb] = Periode::utc($pDari, Carbon::parse($dari)->subDay()->toDateString());
-        // 7 hari ke depan, mulai hari ini (tidak ikut rentang yang dipilih)
+        // 7 hari ke depan, mulai hari ini (tidak ikut rentang yang dipilih). Dihitung per pelanggan per hari (satu kunjungan, walau beberapa layanan/baris),
+        // sama dengan dashboard Zenwel yang menghitung kunjungan, bukan baris layanan
         [$fa, $fb] = Periode::utc($hariIni, Carbon::parse($hariIni)->addDays(6)->toDateString());
 
         $cs = $cabang ? ' AND s.branch_id = ?' : '';
@@ -44,7 +45,7 @@ class BerandaController extends Controller
 
         $jual = array_column(DB::select("SELECT {$tgl('s.sold_at')} AS d, CAST(SUM(s.subtotal - s.discount_total) AS SIGNED) AS v FROM sales s WHERE s.status IN ('completed', 'unpaid') AND s.sold_at >= ? AND s.sold_at < ?$cs GROUP BY d", [$a, $b, ...$cb]), 'v', 'd');
         $nilai = array_column(DB::select("SELECT {$tgl('a.start_at')} AS d, CAST(SUM(v.base_price) AS SIGNED) AS v FROM appointments a JOIN appointment_items i ON i.appointment_id = a.id JOIN service_variants v ON v.id = i.variant_id WHERE a.status NOT IN ('cancelled', 'no_show') AND a.start_at >= ? AND a.start_at < ?$ca GROUP BY d", [$a, $b, ...$cb]), 'v', 'd');
-        $depan = array_column(DB::select("SELECT {$tgl('a.start_at')} AS d, SUM(a.status <> 'cancelled') AS ok, SUM(a.status = 'cancelled') AS batal FROM appointments a WHERE a.start_at >= ? AND a.start_at < ?$ca GROUP BY d", [$fa, $fb, ...$cb]), null, 'd');
+        $depan = array_column(DB::select("SELECT {$tgl('a.start_at')} AS d, COUNT(DISTINCT CASE WHEN a.status <> 'cancelled' THEN a.customer_id END) AS ok, COUNT(DISTINCT CASE WHEN a.status = 'cancelled' THEN a.customer_id END) AS batal FROM appointments a WHERE a.start_at >= ? AND a.start_at < ?$ca GROUP BY d", [$fa, $fb, ...$cb]), null, 'd');
 
         $seri = [];
         for ($t = Carbon::parse($dari); $t->toDateString() <= $hari; $t->addDay()) {
