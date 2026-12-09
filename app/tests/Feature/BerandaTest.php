@@ -79,13 +79,14 @@ class BerandaTest extends TestCase
         $this->faktur($this->a, '2026-11-24 20:00:00');                                   // 25 Nov 03.00 WIB (batas hari WIB)
         $this->faktur($this->a, '2026-11-10 03:00:00');                                   // di luar 7 hari
         $void = DB::table('sales')->insertGetId(['invoice_no' => 'V', 'branch_id' => $this->a, 'cashier_id' => $this->cs->id, 'status' => 'void', 'sold_at' => '2026-11-26 03:00:00', 'subtotal' => 999000, 'discount_total' => 0, 'tax_total' => 0, 'service_total' => 0, 'grand_total' => 999000, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('sales')->insert(['invoice_no' => 'U', 'branch_id' => $this->a, 'cashier_id' => $this->cs->id, 'status' => 'unpaid', 'origin' => 'zenwel', 'sold_at' => '2026-11-26 03:00:00', 'subtotal' => 150000, 'discount_total' => 0, 'tax_total' => 0, 'service_total' => 0, 'grand_total' => 150000, 'created_at' => now(), 'updated_at' => now()]);   // belum lunas ikut (seperti Zenwel)
         $this->agenda($this->a, 'done', '2026-11-25 03:00:00');                           // 200rb (harga dasar)
         $this->agenda($this->b, 'booked', '2026-11-25 03:00:00');                         // 300rb (harga cabang B)
         $this->agenda($this->a, 'cancelled', '2026-11-25 03:00:00');                      // tidak dihitung
 
         $this->actingAs($this->admin)->get('/')->assertInertia(fn (Assert $p) => $p
-            ->where('kartu.penjualan', 400000)->where('kartu.agenda', 500000)
-            ->where('seri', fn ($s) => collect($s)->firstWhere('tgl', '2026-11-25')['penjualan'] === 200000 && collect($s)->firstWhere('tgl', '2026-11-26')['penjualan'] === 200000 && collect($s)->firstWhere('tgl', '2026-11-25')['agenda'] === 500000));
+            ->where('kartu.penjualan', 550000)->where('kartu.agenda', 500000)
+            ->where('seri', fn ($s) => collect($s)->firstWhere('tgl', '2026-11-25')['penjualan'] === 200000 && collect($s)->firstWhere('tgl', '2026-11-26')['penjualan'] === 350000 && collect($s)->firstWhere('tgl', '2026-11-25')['agenda'] === 500000));
         $this->get("/?cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('kartu.penjualan', 0)->where('kartu.agenda', 300000));
     }
 

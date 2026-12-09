@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 // Beranda (PRD M11): ringkasan penjualan dan agenda satu cabang atau semua cabang, rentang 7/14/30 hari terakhir atau rentang tanggal bebas.
-// Penjualan = penjualan bersih faktur selesai. Nilai agenda = harga layanan (harga cabang, kalau tidak ada harga dasar)
+// Penjualan = penjualan bersih faktur selesai + faktur belum lunas (status unpaid, hanya riwayat Zenwel), sama dengan dashboard Zenwel
+// yang menghitung faktur sejak dibuat; void tidak dihitung. Nilai agenda = harga layanan (harga cabang, kalau tidak ada harga dasar)
 // semua agenda yang tidak batal/tidak datang. Hari = tanggal WIB.
 class BerandaController extends Controller
 {
@@ -41,7 +42,7 @@ class BerandaController extends Controller
         $cb = $cabang ? [$cabang] : [];
         $tgl = fn (string $kolom) => "DATE(DATE_ADD($kolom, INTERVAL 7 HOUR))";
 
-        $jual = array_column(DB::select("SELECT {$tgl('s.sold_at')} AS d, CAST(SUM(s.subtotal - s.discount_total) AS SIGNED) AS v FROM sales s WHERE s.status = 'completed' AND s.sold_at >= ? AND s.sold_at < ?$cs GROUP BY d", [$a, $b, ...$cb]), 'v', 'd');
+        $jual = array_column(DB::select("SELECT {$tgl('s.sold_at')} AS d, CAST(SUM(s.subtotal - s.discount_total) AS SIGNED) AS v FROM sales s WHERE s.status IN ('completed', 'unpaid') AND s.sold_at >= ? AND s.sold_at < ?$cs GROUP BY d", [$a, $b, ...$cb]), 'v', 'd');
         $nilai = array_column(DB::select("SELECT {$tgl('a.start_at')} AS d, CAST(SUM(v.base_price) AS SIGNED) AS v FROM appointments a JOIN appointment_items i ON i.appointment_id = a.id JOIN service_variants v ON v.id = i.variant_id WHERE a.status NOT IN ('cancelled', 'no_show') AND a.start_at >= ? AND a.start_at < ?$ca GROUP BY d", [$a, $b, ...$cb]), 'v', 'd');
         $depan = array_column(DB::select("SELECT {$tgl('a.start_at')} AS d, SUM(a.status <> 'cancelled') AS ok, SUM(a.status = 'cancelled') AS batal FROM appointments a WHERE a.start_at >= ? AND a.start_at < ?$ca GROUP BY d", [$fa, $fb, ...$cb]), null, 'd');
 
