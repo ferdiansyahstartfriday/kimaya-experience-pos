@@ -502,6 +502,18 @@ class Bersih
                 }
             });
         }
+        // agenda riwayat yang sudah tidak ada di ekspor terbaru (dihapus/dipindah di Zenwel) ikut dihapus supaya cermin ekspor; hanya bila file detail terisi
+        if ($detail->isNotEmpty()) {
+            $masih = [];
+            foreach ($detail->pluck('ref')->merge($batal->pluck('ref')) as $ref) {
+                $masih["ZW-{$this->kode}-$ref"] = true;
+            }
+            $usang = array_filter(array_column(DB::select("SELECT id, number FROM appointments WHERE origin = 'zenwel' AND branch_id = ? AND number LIKE ?", [$this->cabangId, "ZW-{$this->kode}-%"]), 'number', 'id'), fn ($no) => ! isset($masih[$no]));
+            foreach (array_chunk(array_keys($usang), 200) as $ids) {
+                DB::table('appointments')->whereIn('id', $ids)->delete();   // item agenda ikut terhapus (cascade)
+            }
+            $this->tambah('agenda_dihapus', count($usang));
+        }
         $this->catat(sprintf('agenda: %d baru, %d diperbarui, %d batal; %d pelanggan dibuat dari nama agenda; %d layanan riwayat dibuat', $this->stat['agenda_baru'] ?? 0, $this->stat['agenda_diperbarui'] ?? 0, $this->stat['agenda_batal'] ?? 0, $this->stat['pelanggan_dari_agenda'] ?? 0, $this->stat['layanan_riwayat'] ?? 0));
     }
 
@@ -621,6 +633,7 @@ class Bersih
                     ON DUPLICATE KEY UPDATE customer_id = VALUES(customer_id), sale_id = VALUES(sale_id), status = VALUES(status), points = VALUES(points), occurred_at = VALUES(occurred_at)',
                     [$cid, $sid, $status, $pt, Norm::utc($r->date), sha1($dasar.'|'.$dilihat[$dasar])]);
                 $n++;
+                $this->tambah('poin_jumlah', $pt);   // dibandingkan di Rekon; pelanggan bisa lintas cabang, jadi tidak dihitung lewat cabang pelanggan
             }
         });
         $this->tambah('poin_baris', $n);

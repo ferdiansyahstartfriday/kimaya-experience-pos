@@ -199,6 +199,19 @@ class ZenwelBersihTest extends TestCase
         $this->assertNull($c('NAMA0004'));
     }
 
+    public function test_agenda_riwayat_yang_hilang_dari_ekspor_terbaru_dihapus_dan_agenda_pos_aman(): void
+    {
+        $this->jalan();
+        $cab = DB::table('branches')->where('code', 'SBY')->value('id');
+        $base = ['branch_id' => $cab, 'customer_id' => DB::table('customers')->value('id'), 'created_by' => DB::table('users')->value('id'), 'start_at' => now(), 'status' => 'booked', 'source' => 'other', 'created_at' => now(), 'updated_at' => now()];
+        DB::table('appointments')->insert([$base + ['number' => 'ZW-SBY-USANG', 'origin' => 'zenwel'], $base + ['number' => 'APT-POS-1', 'origin' => 'pos']]);
+        $sebelum = DB::table('appointments')->count();
+        $stat = $this->jalan();
+        $this->assertSame(1, $stat['agenda_dihapus']);
+        $this->assertSame($sebelum - 1, DB::table('appointments')->count());
+        $this->assertTrue(DB::table('appointments')->where('number', 'APT-POS-1')->exists());   // agenda POS tidak disentuh
+    }
+
     public function test_kode_voucher_baru_berformat_zenwel_dan_kode_lama_tetap_dikenali(): void
     {
         $this->assertSame('KEV-AB12-CD34', \App\Support\Voucher::normal('kev ab12 cd34'));

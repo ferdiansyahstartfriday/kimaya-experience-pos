@@ -48,7 +48,7 @@ class Rekon
         $this->tambah('Faktur belum lunas (jumlah)', $this->raw('gross_total', 'outstandinginvoice', "invoice <> 'Total'"), $this->s("SELECT COALESCE(SUM(grand_total), 0) FROM sales WHERE origin = 'zenwel' AND branch_id = ? AND status = 'unpaid'", [$c]));
         $this->tambah('Faktur void bernilai (jumlah)', $this->raw('amount', 'salesvoided', "invoice_number <> 'Total'"), $this->s("SELECT COALESCE(SUM(grand_total), 0) FROM sales WHERE origin = 'zenwel' AND branch_id = ? AND status = 'void' AND refund_status = 'none'", [$c]), 'void bernilai 0 memang tidak diimpor');
         $this->tambah('Agenda (rinci + batal)', $this->raw('1', 'appointmentdetail') + $this->raw('1', 'appointmentcancellation'), $this->s("SELECT COUNT(*) FROM appointments WHERE origin = 'zenwel' AND branch_id = ?", [$c]));
-        $this->tambah('Riwayat poin (didapat + refund)', $this->raw('point', 'pointredemable', "date <> 'Total'"), $this->s('SELECT COALESCE(SUM(z.points), 0) FROM zenwel_points z JOIN customers cu ON cu.id = z.customer_id WHERE cu.branch_id = ?', [$c]));
+        $this->tambah('Riwayat poin (didapat + refund)', $this->raw('point', 'pointredemable', "date <> 'Total'"), (int) ($this->stat['poin_jumlah'] ?? 0));
 
         $rk = 'Riwayat Zenwel: '.$this->cab;
         $jual = "branch = ? AND date <> 'Total Amount'";

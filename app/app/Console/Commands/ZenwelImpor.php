@@ -44,7 +44,16 @@ class ZenwelImpor extends Command
         foreach ($this->cabang($root) as $nama => $folder) {
             $this->info("== Cabang: $nama");
             if ($tahap !== 'bersih') {
+                $sudah = [];
                 foreach (glob("$folder/*.csv") as $path) {
+                    // salinan ekspor yang isinya persis sama (mis. "(1)" dan "(2)") dimuat sekali saja; kalau tidak, baris dihitung dobel
+                    $sha = sha1_file($path);
+                    if (isset($sudah[$sha])) {
+                        $this->catat(basename($path).' dilewati: isi sama persis dengan '.$sudah[$sha]);
+
+                        continue;
+                    }
+                    $sudah[$sha] = basename($path);
                     $h = Staging::muat($nama, $path, $dry);
                     if (! $h['tabel']) {
                         $gagal++;
