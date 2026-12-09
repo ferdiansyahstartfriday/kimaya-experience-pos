@@ -74,7 +74,7 @@ Aturan umum:
 
 ## Voucher (diputuskan 9 Des)
 
-Lihat bagian Voucher di [README.md](README.md). Ringkas: hanya kode Valid yang diimpor ke `voucher_codes` dengan kode asli; `uses_left` (baru) menyimpan sisa pemakaian voucher layanan, `balance` menyimpan saldo gift. Riwayat voucher yang sudah dipakai/kedaluwarsa tetap hanya di staging (`raw_vouchersales`, `raw_voucherredemption`).
+Lihat bagian Voucher di [README.md](README.md). Ringkas: semua voucher Zenwel (semua status, termasuk kode yang hanya ada di penukaran) diimpor ke `voucher_codes` dengan kode asli; `uses_left` (baru) menyimpan sisa pemakaian voucher layanan, `balance` menyimpan saldo gift; pembayaran voucher di faktur Zenwel ditautkan lewat `sale_payments.voucher_code_id`.
 
 ## Cabang baru
 
