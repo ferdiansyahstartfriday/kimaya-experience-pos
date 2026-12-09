@@ -435,6 +435,11 @@ class Bersih
     {
         $n = 0;
         foreach (DB::table('raw_outstandinginvoice')->where('branch', $this->cab)->where('invoice', '<>', 'Total')->orderBy('row_no')->get() as $r) {
+            // laporan belum lunas yang lebih tua dari file penjualan: faktur yang sudah lunas/void di file penjualan tidak dikembalikan ke belum lunas
+            if (DB::table('sales')->where('invoice_no', "ZW-{$this->kode}-{$r->invoice}")->whereIn('status', ['completed', 'void'])->exists()) {
+                $this->tambah('belum_lunas_basi');
+                continue;
+            }
             $total = max(0, Norm::uang($r->gross_total));
             $data = [
                 'branch_id' => $this->cabangDari($r->location), 'channel' => 'online', 'origin' => 'zenwel', 'customer_id' => $this->namaUnik($r->customer), 'cashier_id' => $this->sistem, 'subtotal' => $total, 'discount_total' => 0,
@@ -444,7 +449,7 @@ class Bersih
             DB::transaction(fn () => $this->simpanFaktur("ZW-{$this->kode}-{$r->invoice}", $data));
             $n++;
         }
-        $this->catat("faktur belum lunas: $n");
+        $this->catat("faktur belum lunas: $n".(($this->stat['belum_lunas_basi'] ?? 0) ? " ({$this->stat['belum_lunas_basi']} dilewati: sudah lunas di file penjualan, laporan belum lunas lebih tua)" : ''));
     }
 
     // Faktur void yang bernilai (dibatalkan sebelum dibayar, tanpa item); yang bernilai 0 tidak diimpor

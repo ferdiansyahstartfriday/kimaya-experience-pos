@@ -212,6 +212,15 @@ class ZenwelBersihTest extends TestCase
         $this->assertTrue(DB::table('appointments')->where('number', 'APT-POS-1')->exists());   // agenda POS tidak disentuh
     }
 
+    public function test_faktur_belum_lunas_basi_yang_sudah_lunas_di_file_penjualan_tidak_dikembalikan(): void
+    {
+        // faktur 100 sudah lunas di file penjualan, tapi laporan belum lunas yang lebih tua masih menuliskannya
+        $this->raw('outstandinginvoice', [['invoice' => '100', 'location' => 'Kimaya SPA Surabaya', 'invoice_date' => '2026-01-05', 'due_date' => '2026-01-05', 'customer' => 'Rina', 'gross_total' => '180000.00']]);
+        $stat = $this->jalan();
+        $this->assertSame(1, $stat['belum_lunas_basi']);
+        $this->assertSame('completed', DB::table('sales')->where('invoice_no', 'ZW-SBY-100')->value('status'));
+    }
+
     public function test_kode_voucher_baru_berformat_zenwel_dan_kode_lama_tetap_dikenali(): void
     {
         $this->assertSame('KEV-AB12-CD34', \App\Support\Voucher::normal('kev ab12 cd34'));
