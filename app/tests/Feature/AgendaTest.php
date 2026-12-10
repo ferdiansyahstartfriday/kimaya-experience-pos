@@ -427,6 +427,26 @@ class AgendaTest extends TestCase
         $this->get('/agenda?tgl=ngawur')->assertInertia(fn (Assert $p) => $p->where('tgl', '2026-11-26'));   // tanggal rusak -> hari ini
     }
 
+    public function test_terapis_nonaktif_yang_hanya_punya_agenda_batal_tidak_dapat_kolom(): void
+    {
+        $this->as('cs');
+        $zeta = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'name' => 'Zeta', 'is_active' => false, 'created_at' => now(), 'updated_at' => now()]);
+        $this->agenda('11:00', 60, 'cancelled', $zeta);
+        $this->agenda('11:00', 60, 'no_show', $zeta);
+        $this->agenda('12:00', 60, 'booked', $this->aya);
+
+        // batal tetap dikirim di blok (kolom "Dibatalkan" dibentuk di frontend), tapi Zeta tidak lagi punya kolom
+        $this->get('/agenda?tgl='.self::HARI)->assertInertia(fn (Assert $p) => $p->has('terapis', 2)->has('blok', 3));
+
+        // detail agenda batal tidak lagi memberi tanda bentrok dengan agenda aktif di jam yang sama; agenda aktif itu sendiri tetap diberi tanda
+        $batal = $this->agenda('12:00', 60, 'cancelled', $this->aya);
+        $this->get('/agenda?tgl='.self::HARI.'&buka='.$batal)->assertInertia(fn (Assert $p) => $p->where('selected.items.0.bentrok', []));
+
+        // begitu Zeta punya agenda aktif di hari itu, kolomnya muncul
+        $this->agenda('14:00', 60, 'booked', $zeta);
+        $this->get('/agenda?tgl='.self::HARI)->assertInertia(fn (Assert $p) => $p->has('terapis', 3));
+    }
+
     public function test_wa_tercatat_dan_jenis_berganti_setelah_konfirmasi(): void
     {
         $this->as('cs');

@@ -47,7 +47,7 @@ class AgendaController extends Controller
         ], DB::select('SELECT t.id, t.name, t.is_active, s.start_time, s.end_time, l.kind, l.reason, l.start_time AS l_mulai, l.end_time AS l_selesai FROM therapists t
             LEFT JOIN therapist_schedules s ON s.therapist_id = t.id AND s.weekday = ?
             LEFT JOIN therapist_leaves l ON l.therapist_id = t.id AND l.date = ?
-            WHERE t.branch_id = ? AND t.category = \'terapis\' AND (t.is_active = 1 OR EXISTS (SELECT 1 FROM appointment_items i WHERE i.therapist_id = t.id AND i.start_at >= ? AND i.start_at < ?))
+            WHERE t.branch_id = ? AND t.category = \'terapis\' AND (t.is_active = 1 OR EXISTS (SELECT 1 FROM appointment_items i JOIN appointments ap ON ap.id = i.appointment_id WHERE i.therapist_id = t.id AND ap.status NOT IN (\'cancelled\', \'no_show\') AND i.start_at >= ? AND i.start_at < ?))
             ORDER BY t.name', [$hari->isoWeekday(), $tgl, $cabang, $dari, $sampai]));
 
         $blok = array_map(fn ($i) => [
@@ -475,7 +475,7 @@ class AgendaController extends Controller
                 'id' => $i->id, 'variant_id' => (int) $i->variant_id, 'therapist_id' => (int) $i->therapist_id, 'bahan' => (int) (json_decode($i->options ?? '[]', true)[0]['product_id'] ?? 0) ?: null, 'pilihan' => ($pilihan[$i->service_id] ?? collect())->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values(), 'service' => $i->service, 'durasi' => (int) $i->duration_min, 'terapis' => $i->terapis, 'price' => (int) $i->price,
                 'jam' => $this->jam($i->start_at).' - '.$this->jam($i->end_at), 'mulai' => Jadwal::wib($i->start_at)->format('H:i'), 'selesai' => Jadwal::wib($i->end_at)->format('H:i'),
                 // agenda lain terapis ini yang jamnya bertabrakan (mis. setelah treatment molor); hanya peringatan
-                'bentrok' => array_map(fn ($b) => "{$b->number} ".$this->jam($b->start_at).' - '.$this->jam($b->end_at), DB::select("SELECT a.number, i.start_at, i.end_at FROM appointment_items i JOIN appointments a ON a.id = i.appointment_id
+                'bentrok' => in_array($a->status, ['cancelled', 'no_show'], true) ? [] : array_map(fn ($b) => "{$b->number} ".$this->jam($b->start_at).' - '.$this->jam($b->end_at), DB::select("SELECT a.number, i.start_at, i.end_at FROM appointment_items i JOIN appointments a ON a.id = i.appointment_id
                     WHERE i.therapist_id = ? AND a.status NOT IN ('cancelled', 'no_show') AND i.start_at < ? AND i.end_at > ? AND a.id <> ? ORDER BY i.start_at", [$i->therapist_id, $i->end_at, $i->start_at, $id])),
                 'opsi' => array_map(fn ($o) => $produk[$o['product_id']] ?? '?', json_decode($i->options ?? '[]', true)),
             ], $items),

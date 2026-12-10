@@ -53,7 +53,7 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                     <div key={i.id} className="flex items-center justify-between rounded-2xl border border-[#E4E4E4] px-4 py-3">
                         <div className="min-w-0">
                             <div className="truncate text-[15px] font-semibold">{i.service} {i.durasi} menit{i.opsi.length > 0 && ` · ${i.opsi.join(', ')}`}</div>
-                            <div className="text-[12px] text-[#8C8C8C]">{i.terapis} · {i.jam}{can.agendaUbah && !tutup && <button onClick={() => setUbahJam(i)} className="ml-2 font-semibold text-pri">Ubah jam</button>}{can.agendaUbah && buka && form && <button onClick={() => setGantiTerapis(i)} className="ml-2 font-semibold text-pri">Ganti terapis</button>}</div>
+                            <div className="text-[12px] text-[#8C8C8C]">{tutup ? 'Terapis dilepas' : i.terapis} · {i.jam}{can.agendaUbah && !tutup && <button onClick={() => setUbahJam(i)} className="ml-2 font-semibold text-pri">Ubah jam</button>}{can.agendaUbah && buka && form && <button onClick={() => setGantiTerapis(i)} className="ml-2 font-semibold text-pri">Ganti terapis</button>}</div>
                             {i.bentrok.length > 0 && <div className="mt-1 text-[12px] text-[#B7791F]">Bentrok dengan {i.bentrok.join(', ')}</div>}
                         </div>
                         <div className="flex shrink-0 items-center gap-3 pl-3">
