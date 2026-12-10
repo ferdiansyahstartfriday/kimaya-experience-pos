@@ -35,7 +35,8 @@ export function TerbitGratis({ aktif }: { aktif: Aktif[] }) {
     const { errors } = usePage<SharedProps>().props;
     const [buka, setBuka] = useState(false);
     const [f, setF] = useState({ template_id: '', qty: '1', recipient_name: '', recipient_phone: '', reason: '', amount: '' });
-    const gift = aktif.find((t) => String(t.id) === f.template_id && t.type === 'gift');   // gift: isi nominal, tanpa alasan
+    const gift = aktif.find((t) => String(t.id) === f.template_id && t.type === 'gift');
+    const tetap = !!gift && gift.min_amount === gift.max_amount;   // nominal tetap: tanpa isian nominal   // gift: isi nominal, tanpa alasan
     const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
 
     return (
@@ -49,7 +50,9 @@ export function TerbitGratis({ aktif }: { aktif: Aktif[] }) {
                         </Field>
                         <div className="grid grid-cols-[120px_1fr] gap-3">
                             <Field label="Jumlah kode" error={errors.qty}><input type="number" min={1} max={100} value={f.qty} onChange={set('qty')} className={inputCls} /></Field>
-                            {gift
+                            {gift && tetap
+                                ? <Field label="Nominal per kode"><div className="flex h-11 items-center text-[14px] font-semibold">{rp(Number(gift.min_amount))}</div></Field>
+                                : gift
                                 ? <Field label="Nominal per kode" error={errors.amount} hint={`${rp(Number(gift.min_amount))} - ${rp(Number(gift.max_amount))}`}><InputRp value={f.amount} onChange={(v) => setF({ ...f, amount: v })} /></Field>
                                 : <Field label="Alasan (wajib)" error={errors.reason}><input value={f.reason} onChange={set('reason')} placeholder="mis. Kompensasi keterlambatan" className={inputCls} /></Field>}
                         </div>
@@ -60,7 +63,7 @@ export function TerbitGratis({ aktif }: { aktif: Aktif[] }) {
                     </div>
                     <div className="mt-5 grid grid-cols-2 gap-3">
                         <Btn tone="line" onClick={() => setBuka(false)}>Batal</Btn>
-                        <Btn disabled={!f.template_id || (gift ? !f.amount : !f.reason.trim())} onClick={() => router.post('/voucher/terbitkan', gift ? { ...f, reason: '' } : { ...f, amount: '' })}>Terbitkan</Btn>
+                        <Btn disabled={!f.template_id || (gift ? !tetap && !f.amount : !f.reason.trim())} onClick={() => router.post('/voucher/terbitkan', gift ? { ...f, reason: '', ...(tetap ? { amount: '' } : {}) } : { ...f, amount: '' })}>Terbitkan</Btn>
                     </div>
                 </Modal>
             )}

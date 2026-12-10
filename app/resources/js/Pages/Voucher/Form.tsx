@@ -80,7 +80,7 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
 
     transform((d) => ({
         name: d.name, description: d.description, type: d.type, value: free || gift ? null : ke(d.value), max_discount: d.type === 'percent' ? ke(d.max_discount) : null, min_transaction: gift ? null : ke(d.min_transaction),
-        min_amount: gift ? ke(d.min_amount) : null, max_amount: gift ? ke(d.max_amount) : null,
+        min_amount: gift ? ke(d.min_amount) : null, max_amount: gift ? ke(d.min_amount) : null,
         sell_price: gift ? null : ke(d.sell_price), normal_price: dijual && !gift ? ke(d.normal_price) : null, quota: dijual ? ke(d.quota) : null,
         sale_start_date: dijual ? d.sale_start_date || null : null, sale_end_date: dijual ? d.sale_end_date || null : null,
         cs_commission: dijual && d.cs_commission,
@@ -109,7 +109,7 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
     const jual = Number(data.sell_price) || 0;
     const coret = Number(data.normal_price) || 0;
     const hemat = jual && coret > jual ? Math.round((1 - jual / coret) * 100) : 0;
-    const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)} - ${rp(Number(data.max_amount) || 0)}, dipakai bertahap` : free ? 'Gratis 1 treatment' : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
+    const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)}, dipakai bertahap` : free ? 'Gratis 1 treatment' : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
     const untuk = gift ? 'Semua layanan & produk' : !free && !terpilih.length ? 'Semua layanan' : chip.map((c) => c.nama).join(', ') || 'Pilih layanan';
     const cabangTeks = data.branch_ids.length ? branches.filter((b) => data.branch_ids.includes(b.id)).map((b) => pendek(b.name)).join(', ') : 'Semua cabang';
     const berlaku = data.validity_mode === 'days' ? `${data.validity_days || 0} hari sejak terbit` : data.valid_until ? `s/d ${tglLokal(data.valid_until, true)}` : '-';
@@ -151,9 +151,8 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
                         <Judul label="Tipe"><Seg options={(Object.keys(TIPE) as Tipe[]).map((k) => [k, TIPE[k][0]] as const)} value={data.type} onChange={(v) => setData('type', v)} /></Judul>
                         {gift && (
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <Field label="Nominal minimal" error={err('min_amount')}><Rupiah value={data.min_amount} onChange={(v) => setData('min_amount', v)} /></Field>
-                                <Field label="Nominal maksimal" error={err('max_amount')}><Rupiah value={data.max_amount} onChange={(v) => setData('max_amount', v)} /></Field>
-                                <p className="text-[12px] text-[#8C8C8C] sm:col-span-2">Nominal diketik kasir atau Admin saat menjual/menerbitkan, dalam batas ini. Saldo bisa dipakai bertahap untuk layanan dan produk sampai habis atau kedaluwarsa.</p>
+                                <Field label="Nominal (Rp)" error={err('min_amount')} hint="Sekaligus harga jual"><Rupiah value={data.min_amount} onChange={(v) => setData('min_amount', v)} /></Field>
+                                <p className="text-[12px] text-[#8C8C8C] sm:col-span-2">Nominal tetap, tidak bisa diubah saat dijual atau diterbitkan. Saldo bisa dipakai bertahap untuk layanan dan produk sampai habis atau kedaluwarsa.</p>
                             </div>
                         )}
                         {!gift && (<>
@@ -227,9 +226,9 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
                     </Bagian>
 
                     <Bagian n={++n} title="Penjualan" hint="Harga, komisi CS, dan periode penjualan di kasir.">
-                        {gift ? <p className="text-[13px] text-[#5F5F5F]">Harga jual sama dengan nominal yang dipilih pembeli.</p> : (
+                        {gift ? <p className="text-[13px] text-[#5F5F5F]">Harga jual sama dengan nominal di atas.</p> : (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <Field label="Harga jual" error={err('sell_price')} hint="Kosongkan bila hanya diterbitkan gratis oleh Admin"><Rupiah value={data.sell_price} onChange={(v) => setData('sell_price', v)} /></Field>
+                            <Field label="Harga jual" error={err('sell_price')} hint="Isi 0 untuk dijual gratis. Kosongkan bila hanya diterbitkan gratis oleh Admin"><Rupiah value={data.sell_price} onChange={(v) => setData('sell_price', v)} /></Field>
                             {dijual && <Field label="Harga coret (normal)" error={err('normal_price')} hint={hemat ? `Tampil dicoret di kasir. Hemat ${hemat}%.` : 'Opsional, tampil dicoret di kasir.'}><Rupiah value={data.normal_price} onChange={(v) => setData('normal_price', v)} /></Field>}
                         </div>
                         )}

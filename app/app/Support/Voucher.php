@@ -122,7 +122,7 @@ class Voucher
         $harga = $o['source'] === 'sold' ? (int) $t->sell_price : 0;
         $saldo = null;
         if ($t->type === 'gift') {
-            $saldo = (int) ($o['amount'] ?? 0);
+            $saldo = (int) $t->min_amount === (int) $t->max_amount ? (int) $t->min_amount : (int) ($o['amount'] ?? 0);   // nominal tetap: isian diabaikan
             if ($saldo < (int) $t->min_amount || $saldo > (int) $t->max_amount) {
                 throw ValidationException::withMessages(['amount' => 'Nominal harus antara '.self::rp((int) $t->min_amount).' dan '.self::rp((int) $t->max_amount).'.']);
             }

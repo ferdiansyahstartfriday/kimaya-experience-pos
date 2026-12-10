@@ -99,7 +99,7 @@ export default function Kasir(props: Props) {
     const tambahVoucher = (id: number) => {
         const v = voucher.find((x) => x.id === id)!;
         // gift: tiap baris punya nominal sendiri, jadi selalu baris baru
-        setLines((ls) => (v.type !== 'gift' && ls.some((l) => l.voucher_id === id) ? ls.map((l) => (l.voucher_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'voucher', voucher_id: id, name: v.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' }, ...(v.type === 'gift' ? { amount: '' } : {}) }]));
+        setLines((ls) => ((v.type !== 'gift' || v.min === v.max) && ls.some((l) => l.voucher_id === id) ? ls.map((l) => (l.voucher_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'voucher', voucher_id: id, name: v.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' }, ...(v.type === 'gift' && v.min !== v.max ? { amount: '' } : {}) }]));
         info(`${v.name} ditambahkan ke keranjang.`);
     };
     const ubah = (k: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? nilai({ ...l, ...patch }, cust) : l)));
@@ -258,7 +258,7 @@ export default function Kasir(props: Props) {
                                 <div className="text-[17px] font-semibold">{v.name}</div>
                                 <span className={`mt-1 inline-block rounded-full px-3 py-0.5 text-[12px] font-medium ${v.type === 'nominal' ? 'bg-pri-tint text-pri' : v.type === 'percent' ? 'bg-[#FFF4D6] text-[#B7791F]' : v.type === 'gift' ? 'bg-[#EFEAFB] text-[#7C5CDB]' : 'bg-[#E3F6EC] text-[#2EAE74]'}`}>{TIPE[v.type][0]}{v.type !== 'free_treatment' && v.type !== 'gift' && ` ${nilaiTeks(v.type, v.value, v.max_discount)}`}</span>
                                 <div className="mt-3 text-[13px] text-[#5F5F5F]">{v.layanan} &middot; berlaku {v.masa}</div>
-                                <div className="mt-2 flex items-baseline gap-2"><b className="text-[15px]">{v.type === 'gift' ? `${rp(v.min ?? 0)} - ${rp(v.max ?? 0)}` : rp(v.price)}</b>{v.normal && <s className="text-[13px] text-[#ABABAB]">{rp(v.normal)}</s>}{v.sisa !== null && <span className="ms-auto text-[12px] text-[#8C8C8C]">sisa {num(v.sisa)}</span>}</div>
+                                <div className="mt-2 flex items-baseline gap-2"><b className="text-[15px]">{v.type === 'gift' ? (v.min === v.max ? rp(v.min ?? 0) : `${rp(v.min ?? 0)} - ${rp(v.max ?? 0)}`) : rp(v.price)}</b>{v.normal && <s className="text-[13px] text-[#ABABAB]">{rp(v.normal)}</s>}{v.sisa !== null && <span className="ms-auto text-[12px] text-[#8C8C8C]">sisa {num(v.sisa)}</span>}</div>
                             </button>
                         ))}
                         {tab === 'voucher' && !voucher.length && <div className="col-span-full grid h-40 place-items-center text-[13px] text-[#8C8C8C]">Belum ada voucher yang dijual di cabang ini.</div>}

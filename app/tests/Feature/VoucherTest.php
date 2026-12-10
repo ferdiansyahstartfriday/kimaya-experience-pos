@@ -334,6 +334,37 @@ class VoucherTest extends TestCase
         $this->get("/customer/faktur/$sale")->assertInertia(fn ($p) => $p->where('vouchers.0.nominal', 500000)->etc());
     }
 
+    public function test_gift_nominal_tetap_harga_sama_dengan_nominal_dan_isian_nominal_diabaikan(): void
+    {
+        $this->actingAs($this->admin);
+        $body = ['name' => 'Gift Tetap', 'type' => 'gift', 'min_amount' => 250000, 'validity_mode' => 'days', 'validity_days' => 365, 'branch_scope' => 'some', 'branch_ids' => [$this->a], 'service_scope' => 'all', 'is_active' => true];
+        $this->post('/voucher/template', $body)->assertSessionDoesntHaveErrors();
+        $t = DB::table('voucher_templates')->where('name', 'Gift Tetap')->first();
+        $this->assertSame([250000, 250000], [(int) $t->min_amount, (int) $t->max_amount]);   // max kosong = nominal tetap
+
+        // terbit gratis: saldo = nominal template, isian amount diabaikan
+        $this->post('/voucher/terbitkan', ['template_id' => $t->id, 'qty' => 1, 'amount' => 999])->assertSessionDoesntHaveErrors();
+        $this->assertSame(250000, (int) DB::table('voucher_codes')->value('balance'));
+
+        $this->actingAs($this->cs);
+        // kasir: harga = nominal walau kasir mengirim angka lain
+        $item = ['type' => 'voucher', 'voucher_id' => $t->id, 'qty' => 1, 'amount' => 1];
+        $this->assertSame(250000, $this->hitung(['customer_id' => $this->cust, 'items' => [$item]])['grand_total']);
+    }
+
+    public function test_voucher_boleh_dijual_dengan_harga_nol(): void
+    {
+        $this->actingAs($this->admin);
+        $body = ['name' => 'Voucher Gratis Jual', 'type' => 'nominal', 'value' => 50000, 'sell_price' => 0, 'validity_mode' => 'days', 'validity_days' => 30, 'branch_scope' => 'some', 'branch_ids' => [$this->a], 'service_scope' => 'all', 'is_active' => true];
+        $this->post('/voucher/template', $body)->assertSessionDoesntHaveErrors();
+        $t = DB::table('voucher_templates')->where('name', 'Voucher Gratis Jual')->first();
+        $this->assertSame(0, (int) $t->sell_price);   // 0 = dijual gratis, beda dengan NULL (hanya terbit gratis oleh Admin)
+
+        $this->actingAs($this->cs);
+        $this->bayar(['customer_id' => $this->cust, 'items' => [['type' => 'voucher', 'voucher_id' => $t->id, 'qty' => 1]], 'payments' => []]);
+        $this->assertSame(['sold', 0], [DB::table('voucher_codes')->value('source'), (int) DB::table('voucher_codes')->value('price')]);
+    }
+
     // Satu tombol WA di faktur: semua kode aktif dalam satu pesan, bukan satu tombol per kode
     public function test_faktur_satu_tautan_wa_untuk_semua_kode_voucher(): void
     {

@@ -47,9 +47,9 @@ export default function Template({ templates, filter, stats, aktif }: Props) {
                                     <td className="px-3 py-3 text-[#8C8C8C]">{(templates.page - 1) * templates.per + i + 1}</td>
                                     <td className="px-3 py-3 text-[14px] font-semibold">{t.name}</td>
                                     <td className="px-3 py-3"><Badge tone={TIPE[t.type][1]}>{TIPE[t.type][0]}</Badge></td>
-                                    <td className="whitespace-nowrap px-3 py-3">{t.type === 'gift' ? `${rp(Number(t.min_amount))} - ${rp(Number(t.max_amount))}` : nilaiTeks(t.type, t.value, t.max_discount)}</td>
+                                    <td className="whitespace-nowrap px-3 py-3">{t.type === 'gift' ? (t.min_amount === t.max_amount ? rp(Number(t.min_amount)) : `${rp(Number(t.min_amount))} - ${rp(Number(t.max_amount))}`) : nilaiTeks(t.type, t.value, t.max_discount)}</td>
                                     <td className="max-w-[200px] px-3 py-3 text-[#5F5F5F]">{t.layanan}</td>
-                                    <td className="whitespace-nowrap px-3 py-3">{t.type === 'gift' ? 'Sesuai nominal' : t.sell_price ? rp(t.sell_price) : <span className="text-[#8C8C8C]">Gratis (Admin)</span>}</td>
+                                    <td className="whitespace-nowrap px-3 py-3">{t.type === 'gift' ? (t.min_amount === t.max_amount ? rp(Number(t.min_amount)) : 'Sesuai nominal') : t.sell_price !== null ? rp(t.sell_price) : <span className="text-[#8C8C8C]">Gratis (Admin)</span>}</td>
                                     <td className="whitespace-nowrap px-3 py-3 text-[#5F5F5F]">{t.masa}</td>
                                     <td className="max-w-[160px] px-3 py-3 text-[#5F5F5F]">{t.cabang}</td>
                                     <td className="px-3 py-3"><Badge tone={t.is_active ? 'green' : 'grey'}>{t.is_active ? 'Aktif' : 'Nonaktif'}</Badge></td>

@@ -149,17 +149,17 @@ class VoucherController extends Controller
     private function validated(Request $request, ?int $id = null): array
     {
         $free = $request->input('type') === 'free_treatment';
-        // gift: nominal diketik saat jual/terbit dalam batas min-max, selalu bisa dijual (harga = nominal), berlaku untuk semua layanan & produk
+        // gift: nominal tetap (min_amount = max_amount), harga jual = nominal, saldo dipakai bertahap; template lama masih boleh berentang. Berlaku untuk semua layanan & produk
         $gift = $request->input('type') === 'gift';
         $d = $request->validate([
             'min_amount' => [$gift ? 'required' : 'nullable', 'integer', 'min:1', 'max:1000000000'],
-            'max_amount' => [$gift ? 'required' : 'nullable', 'integer', 'max:1000000000', $gift ? 'gte:min_amount' : 'min:1'],
+            'max_amount' => ['nullable', 'integer', 'max:1000000000', $gift ? 'gte:min_amount' : 'min:1'],   // gift baru: nominal tetap (max kosong = min); rentang hanya sisa template lama
             'name' => ['required', 'string', 'max:255', Rule::unique('voucher_templates', 'name')->ignore($id)],
             'type' => 'required|in:nominal,percent,free_treatment,gift',
             'value' => [$free || $gift ? 'nullable' : 'required', 'integer', 'min:1', $request->input('type') === 'percent' ? 'max:100' : 'max:1000000000'],
             'max_discount' => 'nullable|integer|min:1|max:1000000000',
             'min_transaction' => 'nullable|integer|min:1|max:1000000000',
-            'sell_price' => 'nullable|integer|min:1|max:1000000000',
+            'sell_price' => 'nullable|integer|min:0|max:1000000000',   // 0 = dijual gratis; kosong = hanya diterbitkan Admin
             'description' => 'nullable|string|max:1000',
             // penjualan (dipakai hanya bila ada harga jual): harga coret, kuota kode terjual di kasir, periode jual
             'normal_price' => ['nullable', 'integer', 'max:1000000000', $request->filled('sell_price') ? 'gt:sell_price' : 'min:1'],
@@ -214,12 +214,15 @@ class VoucherController extends Controller
         if ($gift) {
             $d['sell_price'] = $d['normal_price'] = $d['min_transaction'] = null;
         }
-        $dijual = $gift || ($d['sell_price'] ?? null);
+        if ($gift) {
+            $d['max_amount'] ??= $d['min_amount'];
+        }
+        $dijual = $gift || ($d['sell_price'] ?? null) !== null;
 
         return [
             'name' => trim($d['name']), 'description' => trim($d['description'] ?? '') ?: null, 'type' => $d['type'],
             'min_amount' => $gift ? (int) $d['min_amount'] : null, 'max_amount' => $gift ? (int) $d['max_amount'] : null,
-            'normal_price' => ($d['sell_price'] ?? null) ? ($d['normal_price'] ?? null) : null, 'quota' => $dijual ? ($d['quota'] ?? null) : null,
+            'normal_price' => ($d['sell_price'] ?? null) !== null ? ($d['normal_price'] ?? null) : null, 'quota' => $dijual ? ($d['quota'] ?? null) : null,
             'sale_start_date' => $dijual ? ($d['sale_start_date'] ?? null) : null, 'sale_end_date' => $dijual ? ($d['sale_end_date'] ?? null) : null, 'value' => $free || $gift ? null : (int) $d['value'],
             'max_discount' => $d['type'] === 'percent' ? ($d['max_discount'] ?? null) : null,
             'min_transaction' => $d['min_transaction'] ?? null, 'sell_price' => $d['sell_price'] ?? null,

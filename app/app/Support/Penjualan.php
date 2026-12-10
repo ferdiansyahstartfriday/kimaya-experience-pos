@@ -429,8 +429,8 @@ class Penjualan
             $harga = (int) $v->sell_price;
             if ($v->type === 'gift') {
                 // nominal diketik kasir; di luar batas jadi masalah (bukan galat) supaya pratinjau tetap jalan saat masih diketik
-                $harga = (int) ($it['amount'] ?? 0);
-                if ($harga < $v->min_amount || $harga > $v->max_amount) {
+                $harga = (int) $v->min_amount === (int) $v->max_amount ? (int) $v->min_amount : (int) ($it['amount'] ?? 0);   // nominal tetap: harga = nominal
+                if ($harga < max(1, $v->min_amount) || $harga > $v->max_amount) {
                     $masalah[] = "Nominal {$v->name} harus antara Rp ".number_format($v->min_amount, 0, ',', '.').' dan Rp '.number_format($v->max_amount, 0, ',', '.').'.';
                 }
             }
