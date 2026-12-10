@@ -13,6 +13,7 @@ class VoucherImpor
     public array $stat = [];
 
     private array $layanan = [];   // kunci nama layanan POS => id
+    private array $aktif = [];
     private const TANPA_EXPIRY = '2030-12-31';
 
     public function __construct(private string $cab, private int $cabangId, private int $sistem) {}
@@ -26,6 +27,13 @@ class VoucherImpor
     {
         foreach (DB::select('SELECT id, name FROM services WHERE branch_id = ?', [$this->cabangId]) as $s) {
             $this->layanan[Norm::kunci($s->name)] ??= (int) $s->id;
+        }
+        // katalog aktif: "nama induk|durasi" => [service_id, [id varian berdurasi itu]]
+        foreach (DB::select("SELECT s.id, s.name, v.id AS vid, v.duration_min FROM services s JOIN service_variants v ON v.service_id = s.id JOIN service_categories k ON k.id = s.category_id
+            WHERE s.branch_id = ? AND s.is_active = 1 AND v.is_active = 1 AND k.name <> 'Riwayat Zenwel'", [$this->cabangId]) as $s) {
+            $k = str_replace(['"', '“', '”'], '', Norm::kunci($s->name)).'|'.$s->duration_min;
+            $this->aktif[$k] ??= [(int) $s->id, []];
+            $this->aktif[$k][0] === (int) $s->id && $this->aktif[$k][1][] = (int) $s->vid;
         }
         $harga = DB::table('raw_vouchersales')->where('branch', $this->cab)->where('date', '<>', 'Total Amount')->pluck('total_sales', 'code')->all();
         $akhir = $this->pemakaianTerakhir();   // kode => baris penukaran terakhir
@@ -93,6 +101,10 @@ class VoucherImpor
             $n = preg_replace('/^(voucher|flash sale|kimaya spa free|free|sr|birthday treat|black friday)\s+/u', '', $n, 1, $ganti);
         } while ($ganti);
         $n = preg_replace('/\btm\b/u', 'traditional massage', $n);
+        // layanan AKTIF di katalog cabang (nama induk + durasi) didahulukan: hanya itu yang bisa dipilih di Kasir. Layanan riwayat (nonaktif) cuma cadangan.
+        if (preg_match('/^(.*?)\s*(\d+)\s*(?:"|menit)?$/u', $n, $m) && ($aktif = $this->aktif[str_replace(['"', '“', '”'], '', trim($m[1])).'|'.$m[2]] ?? null)) {
+            return [['service_id' => $aktif[0], 'variant_ids' => $aktif[1]]];
+        }
         $id = $this->layanan[Norm::kunci($n)] ?? null;
 
         return $id ? [['service_id' => $id, 'variant_ids' => null]] : null;

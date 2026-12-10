@@ -347,6 +347,54 @@ class AgendaTest extends TestCase
         $this->post("/agenda/$id/jam/$dua", ['mulai' => '10:00', 'selesai' => '11:00'])->assertStatus(422);
     }
 
+    public function test_ganti_terapis_saat_berjalan_menolak_bentrok_dan_mengikuti_faktur(): void
+    {
+        $this->as('cs');
+        $id = $this->agenda('10:00', 60, 'in_progress');
+        $item = DB::table('appointment_items')->where('appointment_id', $id)->value('id');
+        $this->agenda('10:30', 60, 'booked', $this->bela);                                                       // Bela sibuk 10.30-11.30
+
+        $this->post("/agenda/$id/terapis/$item", ['therapist_id' => $this->bela])->assertSessionHasErrors('therapist_id');
+        $this->post("/agenda/$id/terapis/$item", ['therapist_id' => $this->cici])->assertSessionHasErrors('therapist_id');   // cabang lain
+
+        // pengganti kosong: bukan bentrok walau di luar jadwal (peringatan saja); faktur ikut berganti
+        $kosong = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'name' => 'Dewi', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $sale = DB::table('sales')->insertGetId(['invoice_no' => 'INV-T', 'subtotal' => 200000, 'discount_total' => 0, 'grand_total' => 200000, 'branch_id' => $this->a, 'customer_id' => $this->cust, 'appointment_id' => $id, 'status' => 'completed', 'sold_at' => now(), 'cashier_id' => User::factory()->create()->id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('sale_items')->insert(['sale_id' => $sale, 'item_type' => 'service', 'item_id' => $this->v60, 'item_name' => 'Balinese 60', 'therapist_id' => $this->aya, 'qty' => 1, 'price' => 200000, 'net_amount' => 200000, 'commission_amount' => 30000]);
+
+        $this->post("/agenda/$id/terapis/$item", ['therapist_id' => $kosong])->assertSessionDoesntHaveErrors();
+        $this->assertSame($kosong, (int) DB::table('appointment_items')->where('id', $item)->value('therapist_id'));
+        $this->assertSame($kosong, (int) DB::table('sale_items')->where('sale_id', $sale)->value('therapist_id'));
+        $this->assertSame(30000, (int) DB::table('sale_items')->where('sale_id', $sale)->value('commission_amount'));
+        $this->assertDatabaseHas('audit_logs', ['action' => 'agenda.ganti_terapis', 'record_id' => $item]);
+
+        DB::table('appointments')->where('id', $id)->update(['status' => 'done']);
+        $this->post("/agenda/$id/terapis/$item", ['therapist_id' => $this->aya])->assertStatus(422);
+    }
+
+    public function test_pindah_hari_dan_jam_menyusun_ulang_layanan_dan_mengosongkan_penanda_wa(): void
+    {
+        $this->as('cs');
+        $id = $this->agenda('10:00', 60);
+        DB::table('appointment_items')->insert(['appointment_id' => $id, 'variant_id' => $this->v90, 'therapist_id' => $this->aya, 'start_at' => '2026-12-01 04:00:00', 'end_at' => '2026-12-01 05:30:00']);
+        DB::table('appointments')->where('id', $id)->update(['confirmation_sent_at' => '2026-11-26 02:00:00']);
+        $this->agenda('14:00', 60, 'booked', $this->aya, '2026-12-02');                                          // Aya sibuk 2 Des 14.00-15.00
+
+        $this->post("/agenda/$id/jadwal", ['tgl' => '2026-12-02', 'jam' => '13:30'])->assertSessionHasErrors('items.0.therapist_id');   // layanan 1 (13.30-14.30) bentrok dengan 14.00
+        $this->post("/agenda/$id/jadwal", ['tgl' => '2026-11-25', 'jam' => '10:00'])->assertSessionHasErrors('tgl');                       // tanggal lampau
+
+        $this->post("/agenda/$id/jadwal", ['tgl' => '2026-12-02', 'jam' => '15:00'])->assertSessionDoesntHaveErrors();
+        $rows = DB::table('appointment_items')->where('appointment_id', $id)->orderBy('start_at')->get(['start_at', 'end_at']);
+        $this->assertSame([['2026-12-02 08:00:00', '2026-12-02 09:00:00'], ['2026-12-02 09:00:00', '2026-12-02 10:30:00']], $rows->map(fn ($r) => [$r->start_at, $r->end_at])->all());
+        $a = DB::table('appointments')->where('id', $id)->first();
+        $this->assertSame('2026-12-02 08:00:00', $a->start_at);
+        $this->assertNull($a->confirmation_sent_at);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'agenda.pindah_jadwal', 'record_id' => $id]);
+
+        DB::table('appointments')->where('id', $id)->update(['status' => 'in_progress']);
+        $this->post("/agenda/$id/jadwal", ['tgl' => '2026-12-03', 'jam' => '10:00'])->assertStatus(422);
+    }
+
     // ---------- tampilan, WA, libur, hak akses
 
     public function test_index_menyajikan_kalender_panel_dan_detail(): void

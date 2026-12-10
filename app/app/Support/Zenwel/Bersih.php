@@ -26,6 +26,7 @@ class Bersih
     private array $diskon = [];         // nama (kunci) => id discount_types
     private array $alasan = [];         // nama (kunci) => id cancellation_reasons
     private array $varian = [];         // nama layanan (kunci) => id service_variants
+    private ?array $katalogAktif = null; // "nama induk|durasi" => [id varian aktif, [id produk bahan pilihan => nama]]
     private array $produk = [];
     private array $paket = [];
     private array $zid = [];            // Client ID Zenwel => id customer
@@ -52,6 +53,7 @@ class Bersih
             $this->penjualan();
             $this->belumLunas();
             $this->void();
+            $this->member();
             $this->agenda();
             $this->poin();
             $this->voucher();
@@ -483,6 +485,15 @@ class Bersih
         return $id ?: null;
     }
 
+    // Faktur riwayat "Magic Card Membership" tertua = pembelian member: ditautkan ke pelanggan yang member_id-nya sudah diisi zenwel:master (laporan Member baru membaca cabang dan penjual dari faktur ini)
+    private function member(): void
+    {
+        $n = DB::update("UPDATE customers c JOIN (SELECT s.customer_id, MIN(s.id) AS sale_id FROM sales s JOIN sale_items i ON i.sale_id = s.id
+            WHERE s.branch_id = ? AND s.origin = 'zenwel' AND s.status = 'completed' AND s.customer_id IS NOT NULL AND i.item_name LIKE 'Magic Card Membership%' GROUP BY s.customer_id) x ON x.customer_id = c.id
+            SET c.member_sale_id = x.sale_id WHERE c.member_id IS NOT NULL AND c.member_sale_id IS NULL", [$this->cabangId]);
+        $this->tambah('member_ditautkan', $n);
+    }
+
     // ---------------------------------------------------------------- agenda
 
     private function agenda(): void
@@ -531,6 +542,8 @@ class Bersih
         }
         $menit = max(15, (int) ((strtotime($end) - strtotime($start)) / 60));
         $variant = $this->variant((string) $layanan, $harga, $menit);
+        // agenda yang belum berjalan (booked) memakai layanan AKTIF katalog cabang + bahan, supaya langsung bisa dikerjakan dan dibayar di Kasir
+        $aktif = $status === 'booked' ? $this->varianAktif((string) $layanan) : null;
         $noInv = $inv ? "ZW-{$this->kode}-$inv" : null;
         $pelanggan = ($noInv ? ($this->fakturPelanggan[$noInv] ?? null) : null) ?? $this->namaUnik($klien) ?? $this->pelangganDariNama($klien);
         $nomor = "ZW-{$this->kode}-$ref";
@@ -552,10 +565,47 @@ class Bersih
             $this->tambah('agenda_baru');
         }
         $status === 'cancelled' && $this->tambah('agenda_batal');
-        DB::table('appointment_items')->insert(['appointment_id' => $aid, 'variant_id' => $variant, 'therapist_id' => $terapis ?? $this->staf('Zenwel (tanpa terapis)'), 'start_at' => $start, 'end_at' => $end]);
+        DB::table('appointment_items')->insert(['appointment_id' => $aid, 'variant_id' => $aktif[0] ?? $variant, 'therapist_id' => $terapis ?? $this->staf('Zenwel (tanpa terapis)'), 'start_at' => $start, 'end_at' => $end, 'options' => ($aktif[1] ?? null) ? json_encode([['product_id' => $aktif[1]]]) : null]);
+        $aktif && $this->tambah('agenda_ke_layanan_aktif');
         if ($noInv) {
             DB::update('UPDATE sales SET appointment_id = ? WHERE invoice_no = ? AND appointment_id IS NULL', [$aid, $noInv]);
         }
+    }
+
+    // "Traditional Massage 90" - Oil jasmine" -> [id varian aktif katalog cabang (nama induk + durasi), id produk bahan atau null]; null bila tak ada padanan
+    private function varianAktif(string $layanan): ?array
+    {
+        if ($this->katalogAktif === null) {
+            $this->katalogAktif = [];
+            $pil = [];
+            foreach (DB::select('SELECT m.service_id, p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.is_choice = 1') as $p) {
+                $pil[$p->service_id][(int) $p->id] = $p->name;
+            }
+            foreach (DB::select("SELECT s.id, s.name, v.id AS vid, v.duration_min FROM services s JOIN service_variants v ON v.service_id = s.id JOIN service_categories k ON k.id = s.category_id
+                WHERE s.branch_id = ? AND s.is_active = 1 AND v.is_active = 1 AND k.name <> 'Riwayat Zenwel' ORDER BY v.id", [$this->cabangId]) as $s) {
+                $this->katalogAktif[str_replace('"', '', Norm::kunci($s->name)).'|'.$s->duration_min] ??= [(int) $s->vid, $pil[$s->id] ?? []];
+            }
+        }
+        $nama = Norm::teks($layanan);
+        $pos = mb_strrpos($nama, ' - ');
+        [$sn, $vn] = $pos !== false ? [mb_substr($nama, 0, $pos), mb_substr($nama, $pos + 3)] : [$nama, ''];
+        if (! preg_match('/^(.*?)\s*(\d+)\s*(?:"|menit)?\s*$/u', $sn, $m) || ! ($k = $this->katalogAktif[str_replace(['"', '“', '”'], '', Norm::kunci($m[1])).'|'.$m[2]] ?? null)) {
+            return null;
+        }
+        // bahan: nama varian Zenwel ("Oil jasmine") dicocokkan ke pilihan bahan layanan itu; hanya bila ada 2+ pilihan (aturan Agenda)
+        $kunci = fn (string $s) => preg_replace('/[^a-z]/', '', preg_replace('/^oil\s+/', '', mb_strtolower($s)));
+        $oil = null;
+        if ($vn !== '' && count($k[1]) >= 2) {
+            foreach ($k[1] as $id => $n) {
+                [$a, $b] = [$kunci($vn), $kunci($n)];
+                if ($a !== '' && $b !== '' && (str_starts_with($a, $b) || str_starts_with($b, $a))) {
+                    $oil = $id;
+                    break;
+                }
+            }
+        }
+
+        return [$k[0], $oil];
     }
 
     // appointments.customer_id wajib: nama yang tidak bisa dicocokkan dibuat sebagai pelanggan tanpa telepon (satu per nama), dilaporkan

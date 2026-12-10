@@ -58,6 +58,7 @@ class HandleInertiaRequests extends Middleware
             // menu yang boleh dilihat role ini, sumbernya sama dengan middleware `akses`
             'menu' => fn () => $request->user()
                 ? collect(config('permissions.menus'))
+                    ->reject(fn ($m, $key) => $key === 'toko' && ! config('app.toko_aktif'))
                     ->filter(fn ($m) => in_array($request->user()->role, $m['roles'], true))
                     ->map(fn ($m, $key) => ['key' => $key, 'label' => $m['label'], 'path' => $m['path']])
                     ->values()

@@ -273,6 +273,64 @@ class AgendaController extends Controller
         return back();
     }
 
+    // Ganti terapis satu layanan selama agenda belum ditutup (termasuk yang sedang dikerjakan atau sudah dibayar).
+    // Bentrok jam terapis baru memblokir; libur / luar jam hanya peringatan, sama seperti agenda baru.
+    // Sudah dibayar: terapis di baris faktur ikut berganti, nilai komisi tetap (aturan komisi mengikuti layanan, penerimanya terapis di baris itu).
+    public function gantiTerapis(Request $request, int $id, int $item)
+    {
+        $a = $this->milik($request, $id);
+        abort_unless(in_array($a->status, ['booked', 'arrived', 'in_progress'], true), 422, 'Agenda ini sudah ditutup.');
+        $baru = (int) $request->validate(['therapist_id' => 'required|integer'])['therapist_id'];
+
+        DB::transaction(function () use ($request, $a, $id, $item, $baru) {
+            Jadwal::kunci([$baru]);
+            $i = DB::selectOne('SELECT id, variant_id, therapist_id, start_at, end_at FROM appointment_items WHERE id = ? AND appointment_id = ? FOR UPDATE', [$item, $id]);
+            abort_unless($i, 404);
+            if ((int) $i->therapist_id === $baru) {
+                return;
+            }
+            $t = DB::selectOne("SELECT name FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1 AND category = 'terapis'", [$baru, $a->branch_id]);
+            if (! $t) {
+                throw ValidationException::withMessages(['therapist_id' => 'Terapis tidak ditemukan di cabang ini.']);
+            }
+            if (Jadwal::status($baru, $i->start_at, $i->end_at, $id) === 'sibuk') {
+                throw ValidationException::withMessages(['therapist_id' => "{$t->name} sudah punya agenda pada jam itu. Pilih terapis lain."]);
+            }
+            DB::update('UPDATE appointment_items SET therapist_id = ? WHERE id = ?', [$baru, $item]);
+            if (DB::selectOne("SELECT 1 AS x FROM sales WHERE appointment_id = ? AND status = 'completed'", [$id])) {
+                DB::update("UPDATE sale_items SET therapist_id = ? WHERE sale_id = (SELECT id FROM sales WHERE appointment_id = ? AND status = 'completed' LIMIT 1) AND item_type = 'service' AND item_id = ? AND therapist_id <=> ? ORDER BY id LIMIT 1", [$baru, $id, $i->variant_id, $i->therapist_id]);
+            }
+            Audit::catat($request->user()->id, 'agenda.ganti_terapis', 'appointment_items', $item, ['therapist_id' => (int) $i->therapist_id], ['therapist_id' => $baru]);
+        });
+
+        return back();
+    }
+
+    // Pindah hari dan jam mulai seluruh agenda (Dipesan / Hadir, termasuk yang sudah dibayar dari kasir). Layanan disusun ulang berurutan
+    // dari jam baru dengan durasi masing-masing; bentrok terapis memblokir. Harga, bahan, dan faktur tidak berubah.
+    // WA konfirmasi/pengingat dianggap belum terkirim lagi karena waktunya berubah.
+    public function jadwal(Request $request, int $id)
+    {
+        $a = $this->milik($request, $id);
+        abort_unless(in_array($a->status, ['booked', 'arrived'], true), 422, 'Hari dan jam hanya bisa dipindah untuk agenda Dipesan atau Hadir. Untuk yang sedang dikerjakan, pakai Ubah jam.');
+        $d = $request->validate(['tgl' => 'required|date_format:Y-m-d|after_or_equal:'.Jadwal::hariIni(), 'jam' => 'required|date_format:H:i']);
+
+        DB::transaction(function () use ($request, $a, $id, $d) {
+            $rows = DB::select('SELECT variant_id, package_item_id, therapist_id, options, start_at FROM appointment_items WHERE appointment_id = ? ORDER BY start_at, id FOR UPDATE', [$id]);
+            abort_unless($rows, 404);
+            $items = array_map(fn ($r) => ['variant_id' => (int) $r->variant_id, 'therapist_id' => (int) $r->therapist_id, 'options' => json_decode($r->options ?? '[]', true), 'package_item_id' => $r->package_item_id], $rows);
+            Jadwal::kunci(array_column($items, 'therapist_id'));
+            $susun = Agenda::susun((int) $a->branch_id, Jadwal::utc($d['tgl'], $d['jam']), $items, $id);
+            Agenda::tolakSibuk($susun);
+            DB::delete('DELETE FROM appointment_items WHERE appointment_id = ?', [$id]);
+            Agenda::simpanItems($id, $susun);
+            DB::update('UPDATE appointments SET start_at = ?, confirmation_sent_at = NULL, reminder_sent_at = NULL, updated_at = NOW() WHERE id = ?', [$susun[0]['start'], $id]);
+            Audit::catat($request->user()->id, 'agenda.pindah_jadwal', 'appointments', $id, ['start_at' => $rows[0]->start_at], ['start_at' => $susun[0]['start']]);
+        });
+
+        return redirect("/agenda?cabang={$a->branch_id}&tgl={$d['tgl']}&buka=$id");
+    }
+
     // Tambah satu layanan di ujung agenda (menyambung selesai layanan terakhir)
     public function layanan(Request $request, int $id)
     {
@@ -414,7 +472,7 @@ class AgendaController extends Controller
             'bayar' => $this->belumBayar($a->status) && ! $a->dibayar, 'dibayar' => (bool) $a->dibayar, 'alasan' => $alasan,
             'customer' => ['id' => $a->customer_id, 'name' => $a->customer, 'phone' => $a->phone, 'member' => (bool) $c->member_id, 'notes' => $c->notes, 'kunjungan' => (int) $c->zenwel_visits + $selesai + 1],
             'items' => array_map(fn ($i) => [
-                'id' => $i->id, 'variant_id' => (int) $i->variant_id, 'bahan' => (int) (json_decode($i->options ?? '[]', true)[0]['product_id'] ?? 0) ?: null, 'pilihan' => ($pilihan[$i->service_id] ?? collect())->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values(), 'service' => $i->service, 'durasi' => (int) $i->duration_min, 'terapis' => $i->terapis, 'price' => (int) $i->price,
+                'id' => $i->id, 'variant_id' => (int) $i->variant_id, 'therapist_id' => (int) $i->therapist_id, 'bahan' => (int) (json_decode($i->options ?? '[]', true)[0]['product_id'] ?? 0) ?: null, 'pilihan' => ($pilihan[$i->service_id] ?? collect())->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values(), 'service' => $i->service, 'durasi' => (int) $i->duration_min, 'terapis' => $i->terapis, 'price' => (int) $i->price,
                 'jam' => $this->jam($i->start_at).' - '.$this->jam($i->end_at), 'mulai' => Jadwal::wib($i->start_at)->format('H:i'), 'selesai' => Jadwal::wib($i->end_at)->format('H:i'),
                 // agenda lain terapis ini yang jamnya bertabrakan (mis. setelah treatment molor); hanya peringatan
                 'bentrok' => array_map(fn ($b) => "{$b->number} ".$this->jam($b->start_at).' - '.$this->jam($b->end_at), DB::select("SELECT a.number, i.start_at, i.end_at FROM appointment_items i JOIN appointments a ON a.id = i.appointment_id

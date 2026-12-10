@@ -43,9 +43,18 @@ class FakturController extends Controller
         $kodeJual = array_map(function ($c) use ($cust, $hp) {
             $t = json_decode($c->terms, true);
 
-            return ['code' => $c->code, 'name' => $c->name, 'nominal' => $c->balance !== null ? (int) $t['value'] : null, 'syarat' => $t['description'] ?? null, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => Voucher::cabangTeks($t), 'state' => Voucher::status($c),
-                'wa' => Wa::url($hp, Wa::pesan('voucher', ['nama' => $cust->name ?? 'Customer', 'kode' => $c->code, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => Voucher::cabangTeks($t)]))];
+            return ['code' => $c->code, 'name' => $c->name, 'nominal' => $c->balance !== null ? (int) $t['value'] : null, 'syarat' => $t['description'] ?? null, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => Voucher::cabangTeks($t), 'state' => Voucher::status($c)];
         }, DB::select('SELECT code, name, terms, status, balance, expires_on FROM voucher_codes WHERE sale_id = ? ORDER BY id', [$id]));
+        // Satu tombol WA untuk semua kode yang masih aktif di faktur ini. Satu kode: pesan seperti biasa; 2+: satu kode per baris,
+        // dan tanggal / cabang yang berbeda antar kode diganti "yang tertera" (tiap baris memuat masa berlakunya).
+        $aktif = array_values(array_filter($kodeJual, fn ($v) => $v['state'] === 'active'));
+        $sama = fn ($k) => count(array_unique(array_column($aktif, $k))) === 1;
+        $waSemua = $aktif ? Wa::url($hp, Wa::pesan('voucher', [
+            'nama' => $cust->name ?? 'Customer',
+            'kode' => count($aktif) === 1 ? $aktif[0]['code'] : implode("\n", array_map(fn ($v) => "{$v['code']} ({$v['name']}, s/d {$v['berlaku']})", $aktif)),
+            'berlaku' => $sama('berlaku') ? $aktif[0]['berlaku'] : 'tanggal yang tertera',
+            'cabang' => $sama('cabang') ? $aktif[0]['cabang'] : 'cabang yang tertera',
+        ])) : null;
         $ledger = DB::select('SELECT type, points, created_at FROM point_ledger WHERE sale_id = ? ORDER BY id', [$id]);
 
         // Riwayat: dibuat, poin masuk/keluar, member baru, agenda selesai (void dan refund menyusul di Persetujuan)
@@ -90,7 +99,7 @@ class FakturController extends Controller
             // terapis cabang faktur untuk Koreksi komisi (baris voucher tidak berkomisi)
             'terapisCabang' => $cs ? [] : DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'terapis' ORDER BY name", [$s->branch_id]),
             'tips' => DB::select('SELECT t.name, x.amount FROM sale_tips x JOIN therapists t ON t.id = x.therapist_id WHERE x.sale_id = ? ORDER BY x.id', [$id]),
-            'riwayat' => $riwayat, 'vouchers' => $kodeJual,
+            'riwayat' => $riwayat, 'vouchers' => $kodeJual, 'waVoucher' => ['url' => $waSemua, 'jumlah' => count($aktif)],
             'pengajuan' => $pengajuan ? end($pengajuan) : null,   // pengajuan terakhir menentukan tombol di layar
         ]);
     }

@@ -126,4 +126,7 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    // Toko Online (jual-beli etalase, webhook Moota, menu /toko). false = dimatikan sementara
+    'toko_aktif' => (bool) env('TOKO_AKTIF', true),
+
 ];

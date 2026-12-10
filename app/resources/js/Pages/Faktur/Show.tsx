@@ -18,7 +18,8 @@ type Props = {
     pengajuan: { type: 'void' | 'refund'; status: 'pending' | 'approved' | 'rejected' } | null;
     terapisCabang: { id: number; name: string }[];
     tips: { name: string; amount: number }[];
-    vouchers: { code: string; name: string; nominal: number | null; syarat: string | null; berlaku: string; cabang: string; state: State; wa: string | null }[];
+    vouchers: { code: string; name: string; nominal: number | null; syarat: string | null; berlaku: string; cabang: string; state: State }[];
+    waVoucher: { url: string | null; jumlah: number };
 };
 
 const JENIS: Record<string, string> = { service: 'Layanan', product: 'Produk', voucher: 'Voucher', membership: 'Magic Card' };
@@ -79,7 +80,7 @@ function Ajukan({ saleId, onClose }: { saleId: number; onClose: () => void }) {
     );
 }
 
-export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers, terapisCabang, tips }: Props) {
+export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers, waVoucher, terapisCabang, tips }: Props) {
     const { can, auth } = usePage<SharedProps>().props;
     const role = auth.user?.role;
     const [ajukan, setAjukan] = useState(false);
@@ -182,10 +183,11 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                                     <div key={v.code} className="flex items-center gap-3 rounded-2xl border border-[#E4E4E4] px-4 py-3">
                                         <Qr value={v.code} size={56} />
                                         <div className="min-w-0 flex-1"><div className="font-mono text-[14px] font-semibold">{v.code}</div><div className="text-[11px] text-[#8C8C8C]">{v.name}{v.nominal !== null && ` ${rp(v.nominal)}`} &middot; s/d {v.berlaku}</div></div>
-                                        <div className="flex flex-col items-end gap-1"><StateBadge state={v.state} />{v.wa && <a href={v.wa} target="_blank" rel="noreferrer" className="text-[12px] font-semibold text-[#2EAE74]">Kirim WA</a>}</div>
+                                        <StateBadge state={v.state} />
                                     </div>
                                 ))}
                             </div>
+                            {waVoucher.url && <a href={waVoucher.url} target="_blank" rel="noreferrer" className="mt-3 grid h-12 place-items-center rounded-2xl bg-[#E3F6EC] text-[14px] font-semibold text-[#2EAE74]">{waVoucher.jumlah > 1 ? `Kirim ${waVoucher.jumlah} voucher via WA` : 'Kirim voucher via WA'}</a>}
                         </div>
                     )}
                     {barisKomisi.length > 0 && (

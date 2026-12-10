@@ -27,24 +27,28 @@ use App\Http\Controllers\ProdukController;
 use App\Http\Controllers\SettlementController;
 use App\Http\Controllers\TokoController;
 use App\Http\Controllers\VoucherController;
+use App\Http\Middleware\TokoAktif;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::post('/moota/webhook', [MootaController::class, 'webhook'])->middleware('throttle:120,1');
+Route::post('/moota/webhook', [MootaController::class, 'webhook'])->middleware(['throttle:120,1', TokoAktif::class]);
 
 // Etalase publik (order.kimayaexperience.com): pembeli tanpa login. Pesan dibatasi laju supaya tidak bisa membanjiri stok.
 // Didaftarkan dua kali: di akar domain ETALASE_HOST (bila diisi) dan di /etalase (lokal; di produksi middleware EtalaseHost mengalihkannya ke domain order).
 // Grup domain harus paling atas supaya '/' dan 'produk/{id}' di domain order tidak tertimpa rute staf.
 $etalase = function () {
-    Route::get('/', [EtalaseController::class, 'katalog']);
-    Route::get('produk/{id}', [EtalaseController::class, 'produk'])->whereNumber('id');
-    Route::get('checkout', [EtalaseController::class, 'checkout']);
-    Route::get('{halaman}', [EtalaseController::class, 'halaman'])->whereIn('halaman', ['tentang-kami', 'syarat-ketentuan', 'kebijakan-privasi', 'kontak']);
-    Route::post('keranjang', [EtalaseController::class, 'keranjang'])->middleware('throttle:30,1');
-    Route::post('pesan', [EtalaseController::class, 'pesan'])->middleware('throttle:10,1');
-    Route::get('pesanan/{token}', [EtalaseController::class, 'pesanan'])->where('token', '[A-Za-z0-9]{40}');
-    Route::get('pesanan/{token}/faktur', [EtalaseController::class, 'faktur'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,1');
-    Route::post('pesanan/{token}/batal', [EtalaseController::class, 'batal'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1');
+    // Jual-beli (katalog sampai pesanan): mati bila TOKO_AKTIF=false. Area member di bawah tetap jalan.
+    Route::middleware(TokoAktif::class)->group(function () {
+        Route::get('/', [EtalaseController::class, 'katalog']);
+        Route::get('produk/{id}', [EtalaseController::class, 'produk'])->whereNumber('id');
+        Route::get('checkout', [EtalaseController::class, 'checkout']);
+        Route::get('{halaman}', [EtalaseController::class, 'halaman'])->whereIn('halaman', ['tentang-kami', 'syarat-ketentuan', 'kebijakan-privasi', 'kontak']);
+        Route::post('keranjang', [EtalaseController::class, 'keranjang'])->middleware('throttle:30,1');
+        Route::post('pesan', [EtalaseController::class, 'pesan'])->middleware('throttle:10,1');
+        Route::get('pesanan/{token}', [EtalaseController::class, 'pesanan'])->where('token', '[A-Za-z0-9]{40}');
+        Route::get('pesanan/{token}/faktur', [EtalaseController::class, 'faktur'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,1');
+        Route::post('pesanan/{token}/batal', [EtalaseController::class, 'batal'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1');
+    });
 
     // Akun member (sesi terpisah dari login staf): masuk email/HP + sandi atau Google, lalu Beranda member
     Route::prefix('member')->group(function () {
@@ -176,6 +180,8 @@ Route::middleware('auth')->group(function () {
             Route::post('{id}/layanan', [AgendaController::class, 'layanan'])->whereNumber('id');
             Route::post('{id}/layanan/{item}', [AgendaController::class, 'ubahLayanan'])->whereNumber(['id', 'item']);
             Route::post('{id}/jam/{item}', [AgendaController::class, 'ubahJam'])->whereNumber(['id', 'item']);
+            Route::post('{id}/terapis/{item}', [AgendaController::class, 'gantiTerapis'])->whereNumber(['id', 'item']);
+            Route::post('{id}/jadwal', [AgendaController::class, 'jadwal'])->whereNumber('id');
             Route::post('{id}/wa', [AgendaController::class, 'wa'])->whereNumber('id');
         });
     });
@@ -230,7 +236,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // ---- Toko Online: CS mengelola pesanan dan produk cabangnya sendiri, Admin semua cabang. Kupon, pengaturan toko, dan mutasi bank hanya Admin (toko_admin)
-    Route::middleware('akses:toko')->prefix('toko')->group(function () {
+    Route::middleware(['akses:toko', TokoAktif::class])->prefix('toko')->group(function () {
         Route::redirect('/', '/toko/pesanan');
         Route::get('pesanan', [TokoController::class, 'pesanan']);
         Route::get('pesanan/{id}', [TokoController::class, 'pesananShow'])->whereNumber('id');

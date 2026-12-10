@@ -14,7 +14,7 @@ Artisan::command('inspire', function () {
 // Toko Online: data dasar (cabang Online, user sistem, metode Transfer) dan pesanan belum dibayar yang lewat batas
 Artisan::command('toko:siapkan', fn () => \App\Support\Toko::siapkan())->purpose('Siapkan data dasar Toko Online');
 Artisan::command('toko:kedaluwarsa', fn () => $this->info(\App\Support\Toko::kedaluwarsa().' pesanan expired'))->purpose('Expirekan pesanan online yang lewat batas bayar');
-Schedule::command('toko:kedaluwarsa')->everyMinute()->withoutOverlapping();
+Schedule::command('toko:kedaluwarsa')->everyMinute()->withoutOverlapping()->when(fn () => config('app.toko_aktif'));
 
 // Akun Admin pertama di produksi (seeder dev tidak dipakai di sana). Sandi ditanya lewat prompt supaya tidak tersimpan di riwayat shell.
 Artisan::command('admin:buat {email} {nama}', function (string $email, string $nama) {

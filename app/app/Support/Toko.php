@@ -17,6 +17,9 @@ class Toko
     // Dipanggil `php artisan toko:siapkan` saat deploy, dan otomatis oleh cabang()/sistem()/metode() bila belum ada.
     public static function siapkan(): void
     {
+        if (! config('app.toko_aktif')) {
+            return;   // Toko Online dimatikan: jangan membuat cabang Online
+        }
         $now = now()->toDateTimeString();
         DB::table('branches')->insertOrIgnore(['code' => 'ONL', 'name' => 'Kimaya Experience Online', 'kind' => 'online', 'tax_enabled' => 0, 'service_enabled' => 0, 'price_mode' => 'inclusive', 'is_active' => 1, 'created_at' => $now, 'updated_at' => $now]);
         $cab = (int) DB::table('branches')->where('kind', 'online')->value('id');

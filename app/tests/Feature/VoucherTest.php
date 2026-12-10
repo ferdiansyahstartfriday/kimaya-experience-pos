@@ -334,6 +334,19 @@ class VoucherTest extends TestCase
         $this->get("/customer/faktur/$sale")->assertInertia(fn ($p) => $p->where('vouchers.0.nominal', 500000)->etc());
     }
 
+    // Satu tombol WA di faktur: semua kode aktif dalam satu pesan, bukan satu tombol per kode
+    public function test_faktur_satu_tautan_wa_untuk_semua_kode_voucher(): void
+    {
+        $sale = DB::table('sales')->insertGetId(['invoice_no' => 'INV-W', 'branch_id' => $this->a, 'customer_id' => $this->cust, 'cashier_id' => $this->cs->id, 'subtotal' => 0, 'discount_total' => 0, 'grand_total' => 0, 'status' => 'completed', 'sold_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $tpl = $this->tpl();
+        foreach (['KVA-111', 'KVA-222'] as $kode) {
+            DB::table('voucher_codes')->insert(['template_id' => $tpl, 'issued_by' => $this->cs->id, 'issued_at' => now(), 'code' => $kode, 'name' => 'Voucher Uji', 'terms' => json_encode(['value' => 100000, 'branch_ids' => null]), 'status' => 'active', 'balance' => 100000, 'expires_on' => '2027-07-31', 'sale_id' => $sale, 'source' => 'sold', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $url = $this->get("/customer/faktur/$sale")->assertInertia(fn ($p) => $p->where('waVoucher.jumlah', 2)->has('vouchers', 2)->etc())->inertiaProps('waVoucher.url');
+        $this->assertStringContainsString('KVA-111', urldecode($url));
+        $this->assertStringContainsString('KVA-222', urldecode($url));
+    }
+
     public function test_gift_dipakai_bertahap_sampai_habis_dan_jumlah_bisa_dikurangi(): void
     {
         $kode = $this->gift(300000);
