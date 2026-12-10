@@ -180,6 +180,7 @@ Route::middleware('auth')->group(function () {
             Route::post('{id}/layanan', [AgendaController::class, 'layanan'])->whereNumber('id');
             Route::post('{id}/layanan/{item}', [AgendaController::class, 'ubahLayanan'])->whereNumber(['id', 'item']);
             Route::post('{id}/jam/{item}', [AgendaController::class, 'ubahJam'])->whereNumber(['id', 'item']);
+            Route::delete('{id}/layanan/{item}', [AgendaController::class, 'hapusLayanan'])->whereNumber(['id', 'item']);
             Route::post('{id}/terapis/{item}', [AgendaController::class, 'gantiTerapis'])->whereNumber(['id', 'item']);
             Route::post('{id}/jadwal', [AgendaController::class, 'jadwal'])->whereNumber('id');
             Route::post('{id}/wa', [AgendaController::class, 'wa'])->whereNumber('id');

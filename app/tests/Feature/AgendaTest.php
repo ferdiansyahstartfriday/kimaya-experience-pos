@@ -427,6 +427,33 @@ class AgendaTest extends TestCase
         $this->get('/agenda?tgl=ngawur')->assertInertia(fn (Assert $p) => $p->where('tgl', '2026-11-26'));   // tanggal rusak -> hari ini
     }
 
+    public function test_hapus_layanan_jam_lain_tidak_bergeser_layanan_terakhir_dan_yang_sudah_dibayar_ditolak(): void
+    {
+        $this->as('cs');
+        $id = $this->agenda('10:00', 60);
+        DB::table('appointment_items')->insert(['appointment_id' => $id, 'variant_id' => $this->v90, 'therapist_id' => $this->bela, 'start_at' => '2026-12-01 04:00:00', 'end_at' => '2026-12-01 05:30:00']);   // 11.00-12.30
+        [$satu, $dua] = DB::table('appointment_items')->where('appointment_id', $id)->orderBy('start_at')->pluck('id')->all();
+
+        // detail membawa tanggal agenda (dipakai Reschedule)
+        $this->get('/agenda?tgl='.self::HARI.'&buka='.$id)->assertInertia(fn (Assert $p) => $p->where('selected.tgl', self::HARI));
+
+        // layanan pertama dihapus: layanan kedua tetap 11.00 (tidak bergeser), jam mulai agenda ikut layanan yang tersisa
+        $this->delete("/agenda/$id/layanan/$satu")->assertSessionDoesntHaveErrors();
+        $this->assertSame(['2026-12-01 04:00:00'], DB::table('appointment_items')->where('appointment_id', $id)->pluck('start_at')->all());
+        $this->assertSame('2026-12-01 04:00:00', DB::table('appointments')->where('id', $id)->value('start_at'));
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'agenda.hapus_layanan')->count());
+
+        // layanan terakhir tidak bisa dihapus
+        $this->delete("/agenda/$id/layanan/$dua")->assertStatus(422);
+        $this->assertSame(1, DB::table('appointment_items')->where('appointment_id', $id)->count());
+
+        // sudah dibayar: ditolak walau layanannya lebih dari satu
+        DB::table('appointment_items')->insert(['appointment_id' => $id, 'variant_id' => $this->v60, 'therapist_id' => $this->aya, 'start_at' => '2026-12-01 05:30:00', 'end_at' => '2026-12-01 06:30:00']);
+        DB::table('sales')->insert(['invoice_no' => 'INV-H', 'subtotal' => 200000, 'discount_total' => 0, 'grand_total' => 200000, 'branch_id' => $this->a, 'customer_id' => $this->cust, 'appointment_id' => $id, 'status' => 'completed', 'sold_at' => now(), 'cashier_id' => User::factory()->create()->id, 'created_at' => now(), 'updated_at' => now()]);
+        $this->delete("/agenda/$id/layanan/$dua")->assertStatus(422);
+        $this->assertSame(2, DB::table('appointment_items')->where('appointment_id', $id)->count());
+    }
+
     public function test_terapis_nonaktif_yang_hanya_punya_agenda_batal_tidak_dapat_kolom(): void
     {
         $this->as('cs');

@@ -20,6 +20,11 @@ const Panel = ({ title, sub, onClose, children }: { title: string; sub?: string;
     </div>
 );
 
+// Tombol ikon kecil (aksi per layanan / jadwal); nama aksi lewat tooltip dan aria-label
+const IconBtn = ({ icon, label, onClick, merah }: { icon: string; label: string; onClick: () => void; merah?: boolean }) => (
+    <button type="button" onClick={onClick} title={label} aria-label={label} className={`grid size-8 place-items-center rounded-full ${merah ? 'bg-[#FDE8E6] text-[#E5483B]' : 'bg-[#F4F4F4] text-[#5F5F5F] hover:text-pri'}`}><Icon name={icon} className="size-4" /></button>
+);
+
 const sumberLabel = (s: string) => (s === 'kasir' ? 'Kasir' : SUMBER.find(([k]) => k === s)?.[1] ?? s);
 
 // ------------------------------------------------------------------ detail agenda (desain 03b)
@@ -27,6 +32,7 @@ const sumberLabel = (s: string) => (s === 'kasir' ? 'Kasir' : SUMBER.find(([k]) 
 export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | null; onClose: () => void }) {
     const { can, auth } = usePage<SharedProps>().props;
     const [modal, setModal] = useState<'batal' | 'layanan' | 'mulai' | 'jadwal' | null>(null);
+    const [hapus, setHapus] = useState<Detail['items'][number] | null>(null);
     const [ubah, setUbah] = useState<Detail['items'][number] | null>(null);
     const [ubahJam, setUbahJam] = useState<Detail['items'][number] | null>(null);
     const [gantiTerapis, setGantiTerapis] = useState<Detail['items'][number] | null>(null);
@@ -39,7 +45,10 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
 
     return (
         <Panel title="Detail agenda" sub={`${s.number} · ${sumberLabel(s.source)}`} onClose={onClose}>
-            <div className="mt-2 flex gap-2"><Badge tone={ST[s.status].tone}>{ST[s.status].label}</Badge>{s.bayar && <Badge tone="red">Belum dibayar</Badge>}{s.dibayar && <Badge tone="green">Sudah dibayar</Badge>}</div>
+            <div className="mt-2 flex items-center justify-between gap-2">
+                <div className="flex gap-2"><Badge tone={ST[s.status].tone}>{ST[s.status].label}</Badge>{s.bayar && <Badge tone="red">Belum dibayar</Badge>}{s.dibayar && <Badge tone="green">Sudah dibayar</Badge>}</div>
+                {can.agendaUbah && buka && s.status !== 'in_progress' && !s.dibayar && <IconBtn icon="batal" label="Batalkan agenda" merah onClick={() => setModal('batal')} />}
+            </div>
 
             <div className="mt-4 rounded-2xl bg-[#F8F8F8] p-4">
                 <div className="flex items-center gap-2"><span className="text-[17px] font-semibold">{s.customer.name}</span>{s.customer.member && <Badge tone="gold">Member</Badge>}</div>
@@ -47,24 +56,46 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                 {s.customer.notes && <div className="mt-1 text-[13px] text-[#E5483B]">Catatan: {s.customer.notes}</div>}
             </div>
 
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#E4E4E4] px-4 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-pri-tint text-pri"><Icon name="agenda" className="size-4" /></span>
+                    <div className="min-w-0">
+                        <div className="truncate text-[14px] font-semibold">{tglPanjang(s.tgl)}</div>
+                        <div className="text-[12px] text-[#8C8C8C]">{s.items.length ? `${s.items[0].jam.split(' - ')[0]} - ${s.items[s.items.length - 1].jam.split(' - ')[1]}` : ''}</div>
+                    </div>
+                </div>
+                {can.agendaUbah && (s.status === 'booked' || s.status === 'arrived') && <IconBtn icon="agenda" label="Reschedule: ubah hari dan jam" onClick={() => setModal('jadwal')} />}
+            </div>
+
             <div className="mt-4 text-[14px] font-semibold">Layanan</div>
             <div className="mt-2 space-y-2">
-                {s.items.map((i) => (
-                    <div key={i.id} className="flex items-center justify-between rounded-2xl border border-[#E4E4E4] px-4 py-3">
-                        <div className="min-w-0">
-                            <div className="truncate text-[15px] font-semibold">{i.service} {i.durasi} menit{i.opsi.length > 0 && ` · ${i.opsi.join(', ')}`}</div>
-                            <div className="text-[12px] text-[#8C8C8C]">{tutup ? 'Terapis dilepas' : i.terapis} · {i.jam}{can.agendaUbah && !tutup && <button onClick={() => setUbahJam(i)} className="ml-2 font-semibold text-pri">Ubah jam</button>}{can.agendaUbah && buka && form && <button onClick={() => setGantiTerapis(i)} className="ml-2 font-semibold text-pri">Ganti terapis</button>}</div>
+                {s.items.map((i) => {
+                    const bisaUbah = can.agendaUbah && buka && form && (!s.dibayar || (form.variants.find((v) => v.id === i.variant_id)?.pilihan.length ?? 0) > 0);   // sudah dibayar: hanya bahan, jadi tombol hanya bila ada pilihan bahan
+                    const aksi = (can.agendaUbah && !tutup) || bisaUbah || (can.agendaUbah && buka && form);
+                    return (
+                        <div key={i.id} className="rounded-2xl border border-[#E4E4E4] px-4 py-3">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                    <div className="text-[15px] font-semibold">{i.service} {i.durasi} menit{i.opsi.length > 0 && ` · ${i.opsi.join(', ')}`}</div>
+                                    <div className="text-[12px] text-[#8C8C8C]">{tutup ? 'Terapis dilepas' : i.terapis} · {i.jam}</div>
+                                </div>
+                                <span className="shrink-0 text-[15px] font-semibold">{rp(i.price)}</span>
+                            </div>
                             {i.bentrok.length > 0 && <div className="mt-1 text-[12px] text-[#B7791F]">Bentrok dengan {i.bentrok.join(', ')}</div>}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-3 pl-3">
-                            <span className="text-[15px] font-semibold">{rp(i.price)}</span>
-                            {/* sudah dibayar: hanya bahan yang bisa diubah, jadi tombol muncul bila layanannya punya pilihan bahan */}
-                            {can.agendaUbah && buka && form && (!s.dibayar || (form.variants.find((v) => v.id === i.variant_id)?.pilihan.length ?? 0) > 0) && (
-                                <button onClick={() => setUbah(i)} className="text-[13px] font-semibold text-pri">{s.dibayar ? (i.bahan ? 'Ganti bahan' : 'Pilih bahan') : 'Ubah'}</button>
+                            {aksi && (
+                                <div className="mt-3 flex justify-end gap-2 border-t border-[#F0F0F0] pt-3">
+                                    {bisaUbah && <IconBtn icon="edit" label={s.dibayar ? (i.bahan ? 'Ganti bahan' : 'Pilih bahan') : 'Ubah layanan'} onClick={() => setUbah(i)} />}
+                                    {can.agendaUbah && !tutup && <IconBtn icon="clock" label="Ubah jam" onClick={() => setUbahJam(i)} />}
+                                    {can.agendaUbah && buka && form && <IconBtn icon="user" label="Ganti terapis" onClick={() => setGantiTerapis(i)} />}
+                                    {can.agendaUbah && buka && !s.dibayar && s.items.length > 1 && <IconBtn icon="trash" label="Hapus layanan" merah onClick={() => setHapus(i)} />}
+                                </div>
                             )}
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
+                {can.agendaUbah && buka && form && !s.dibayar && (
+                    <button type="button" onClick={() => setModal('layanan')} className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[#C9C9C9] text-[13px] font-semibold text-[#5F5F5F] hover:border-pri hover:text-pri"><Icon name="plus" className="size-4" />Tambah layanan</button>
+                )}
             </div>
             <div className="mt-3 flex items-center justify-between"><span className="text-[14px]">Total layanan</span><span className="text-[18px] font-semibold">{rp(s.total)}</span></div>
             <div className="text-[11px] text-[#8C8C8C]">belum termasuk diskon member, service charge, dan pajak</div>
@@ -88,13 +119,6 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
             {can.agendaUbah && (
                 <div className="mt-6 space-y-3">
                     {s.wa && <a href={s.wa} target="_blank" rel="noreferrer" onClick={catatWa} className="grid h-12 place-items-center rounded-2xl bg-[#E3F6EC] text-[14px] font-semibold text-[#2EAE74]">{s.waJenis === 'konfirmasi' ? 'Kirim WA konfirmasi' : 'Kirim WA pengingat'}</a>}
-                    {buka && (
-                        <div className="grid grid-cols-2 gap-3">
-                            {form && !s.dibayar && <button onClick={() => setModal('layanan')} className="h-12 rounded-full border border-[#DADADA] text-[14px] font-semibold">Tambah layanan</button>}
-                            {(s.status === 'booked' || s.status === 'arrived') && <button onClick={() => setModal('jadwal')} className="h-12 rounded-full border border-[#DADADA] text-[14px] font-semibold">Ubah hari &amp; jam</button>}
-                            {s.status !== 'in_progress' && !s.dibayar && <button onClick={() => setModal('batal')} className="h-12 rounded-full bg-[#FDE8E6] text-[14px] font-semibold text-[#E5483B]">Batalkan agenda</button>}
-                        </div>
-                    )}
                     <div className="grid grid-cols-2 gap-3">
                         {maju && <button onClick={() => (s.status === 'arrived' && kurang.length > 0 ? setModal('mulai') : router.post(`/agenda/${s.id}/maju`, {}, { preserveScroll: true }))} className="h-12 rounded-full border border-pri text-[14px] font-semibold text-pri">{maju}</button>}
                         {s.bayar && auth.user?.role === 'cs' && <a href={`/kasir?agenda=${s.id}`} className="grid h-12 place-items-center rounded-full bg-pri text-[14px] font-semibold text-white">Bayar</a>}
@@ -103,6 +127,7 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
             )}
 
             {modal === 'batal' && <BatalModal s={s} onClose={() => setModal(null)} />}
+            {hapus && <HapusLayananModal s={s} item={hapus} onClose={() => setHapus(null)} />}
             {modal === 'mulai' && <MulaiModal s={s} items={kurang} onClose={() => setModal(null)} />}
             {ubah && form && <UbahLayanan s={s} item={ubah} form={form} onClose={() => setUbah(null)} />}
             {ubahJam && <UbahJam s={s} item={ubahJam} onClose={() => setUbahJam(null)} />}
@@ -159,7 +184,7 @@ function GantiTerapis({ s, item, terapis, onClose }: { s: Detail; item: Detail['
 function UbahJadwal({ s, onClose }: { s: Detail; onClose: () => void }) {
     const { errors } = usePage<SharedProps>().props;
     const awal = s.items[0];
-    const [tgl, setTgl] = useState(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()));
+    const [tgl, setTgl] = useState(s.tgl);
     const [jam, setJam] = useState(awal?.mulai ?? '10:00');
     return (
         <Modal title="Ubah hari & jam" sub={`${s.customer.name} · sekarang ${awal?.jam.split(' - ')[0]}`} onClose={onClose}>
@@ -194,6 +219,18 @@ function MulaiModal({ s, items, onClose }: { s: Detail; items: Detail['items']; 
             <div className="mt-5 grid grid-cols-2 gap-3">
                 <Btn tone="line" onClick={onClose}>Batal</Btn>
                 <Btn disabled={!lengkap} onClick={() => router.post(`/agenda/${s.id}/maju`, { bahan }, { preserveScroll: true, onSuccess: onClose })}>Mulai dikerjakan</Btn>
+            </div>
+        </Modal>
+    );
+}
+
+function HapusLayananModal({ s, item, onClose }: { s: Detail; item: Detail['items'][number]; onClose: () => void }) {
+    return (
+        <Modal title="Hapus layanan?" sub={`${item.service} ${item.durasi} menit · ${item.jam}`} onClose={onClose}>
+            <p className="text-[13px] text-[#5F5F5F]">Jam layanan lain di agenda ini tidak berubah. Bila ada celah jam, rapatkan lewat tombol jam di layanan sesudahnya.</p>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Tidak</Btn>
+                <Btn tone="danger" onClick={() => router.delete(`/agenda/${s.id}/layanan/${item.id}`, { preserveScroll: true, onSuccess: onClose })}>Ya, hapus</Btn>
             </div>
         </Modal>
     );

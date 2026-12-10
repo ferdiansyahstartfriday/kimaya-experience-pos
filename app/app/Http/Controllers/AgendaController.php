@@ -241,6 +241,27 @@ class AgendaController extends Controller
         return back();
     }
 
+    // Hapus satu layanan dari agenda yang belum dibayar. Layanan terakhir tidak bisa dihapus (batalkan agendanya).
+    // Jam layanan lain TIDAK bergeser: jadwal terapis tidak berubah diam-diam, celahnya dirapatkan CS lewat Ubah jam.
+    public function hapusLayanan(Request $request, int $id, int $item)
+    {
+        $a = $this->milik($request, $id);
+        abort_unless(in_array($a->status, ['booked', 'arrived', 'in_progress'], true), 422, 'Agenda ini sudah ditutup.');
+        abort_if($this->dibayar($id), 422, 'Agenda ini sudah dibayar, layanan tidak bisa dihapus.');
+
+        DB::transaction(function () use ($request, $id, $item) {
+            $rows = DB::select('SELECT id, variant_id, therapist_id, start_at, end_at FROM appointment_items WHERE appointment_id = ? FOR UPDATE', [$id]);
+            $lama = collect($rows)->firstWhere('id', $item);
+            abort_unless($lama, 404);
+            abort_if(count($rows) < 2, 422, 'Ini layanan terakhir. Batalkan agendanya bila memang tidak jadi.');
+            DB::delete('DELETE FROM appointment_items WHERE id = ?', [$item]);
+            DB::update('UPDATE appointments SET start_at = (SELECT MIN(start_at) FROM appointment_items WHERE appointment_id = ?), updated_at = NOW() WHERE id = ?', [$id, $id]);
+            Audit::catat($request->user()->id, 'agenda.hapus_layanan', 'appointment_items', $item, ['variant_id' => (int) $lama->variant_id, 'therapist_id' => (int) $lama->therapist_id, 'start_at' => $lama->start_at, 'end_at' => $lama->end_at], null);
+        });
+
+        return back();
+    }
+
     // Ubah jam mulai/selesai satu layanan (treatment molor dari durasi). Layanan sesudahnya di agenda ini ikut bergeser dengan
     // lamanya masing-masing tetap. Bentrok terapis TIDAK memblokir (molor sudah terjadi): ditampilkan sebagai peringatan di detail.
     // Boleh selama agenda tidak batal, termasuk sesudah dibayar/selesai; harga, komisi, dan stok tidak berubah.
@@ -468,7 +489,7 @@ class AgendaController extends Controller
         $alasan = DB::table('appointments as a')->join('cancellation_reasons as r', 'r.id', '=', 'a.cancel_reason_id')->where('a.id', $id)->value('r.name');
 
         return [
-            'id' => $a->id, 'number' => $a->number, 'status' => $a->status, 'source' => $a->source, 'notes' => $a->notes, 'total' => (int) $a->total,
+            'id' => $a->id, 'number' => $a->number, 'tgl' => Jadwal::wib($a->start_at)->toDateString(), 'status' => $a->status, 'source' => $a->source, 'notes' => $a->notes, 'total' => (int) $a->total,
             'bayar' => $this->belumBayar($a->status) && ! $a->dibayar, 'dibayar' => (bool) $a->dibayar, 'alasan' => $alasan,
             'customer' => ['id' => $a->customer_id, 'name' => $a->customer, 'phone' => $a->phone, 'member' => (bool) $c->member_id, 'notes' => $c->notes, 'kunjungan' => (int) $c->zenwel_visits + $selesai + 1],
             'items' => array_map(fn ($i) => [
