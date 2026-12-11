@@ -315,6 +315,73 @@ class AgendaTest extends TestCase
         $this->post("/agenda/$id/layanan", ['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->bela]]])->assertStatus(422);
     }
 
+    // [package_id, ...id baris paket (service_package_items) sesuai urutan $isi (variant_id, harga)]
+    private function paket(array $isi): array
+    {
+        $p = DB::table('service_packages')->insertGetId(['branch_id' => $this->a, 'name' => 'Paket Duo', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
+        return [$p, ...array_map(fn ($i) => DB::table('service_package_items')->insertGetId(['package_id' => $p, 'variant_id' => $i[0], 'price' => $i[1]]), $isi)];
+    }
+
+    public function test_agenda_baru_dengan_paket_membawa_package_item_id_dan_harga_terkunci(): void
+    {
+        $this->as('cs');
+        [$pkg, $i1, $i2] = $this->paket([[$this->v60, 150000], [$this->v90, 250000]]);
+
+        $this->post('/agenda', $this->payload(['items' => [
+            ['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'package_item_id' => $i1],
+            ['variant_id' => $this->v90, 'therapist_id' => $this->aya, 'package_item_id' => $i2],
+        ]]))->assertSessionHasNoErrors();
+
+        $id = DB::table('appointments')->where('customer_id', $this->cust)->value('id');
+        $this->assertSame([$i1, $i2], DB::table('appointment_items')->where('appointment_id', $id)->orderBy('id')->pluck('package_item_id')->all());
+
+        $this->get('/agenda?tgl='.self::HARI."&buka=$id")->assertInertia(fn (Assert $p) => $p
+            ->where('selected.items.0.package_id', $pkg)->where('selected.items.0.paket_nama', 'Paket Duo')->where('selected.items.0.price', 150000)
+            ->where('selected.items.1.package_id', $pkg)->where('selected.items.1.price', 250000)
+            ->where('selected.total', 400000));   // bukan harga normal (200000+300000)
+    }
+
+    public function test_tambah_layanan_bisa_sekaligus_satu_paket_dan_menolak_paket_variannya_tidak_cocok(): void
+    {
+        $this->as('cs');
+        $id = $this->agenda('10:00', 60);   // v60 polos, 10.00-11.00
+        [$pkg, $i1, $i2] = $this->paket([[$this->v60, 150000], [$this->v90, 250000]]);
+
+        $this->post("/agenda/$id/layanan", ['items' => [
+            ['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'package_item_id' => $i1],
+            ['variant_id' => $this->v90, 'therapist_id' => $this->aya, 'package_item_id' => $i2],
+        ]])->assertSessionHasNoErrors();
+
+        $rows = DB::table('appointment_items')->where('appointment_id', $id)->orderBy('id')->pluck('package_item_id');
+        $this->assertSame([null, $i1, $i2], $rows->all());
+
+        // $i1 terkunci ke v60, dipakai dengan variant_id v90 ditolak
+        $this->post("/agenda/$id/layanan", ['items' => [['variant_id' => $this->v90, 'therapist_id' => $this->aya, 'package_item_id' => $i1]]])
+            ->assertSessionHasErrors('items.0.package_item_id');
+
+        // isi paket tidak bisa dihapus satuan: /layanan/{item} tetap ada tapi detail agenda cuma tampilkan tombol hapus seluruh paket
+        $this->delete("/agenda/$id/paket/$pkg")->assertSessionDoesntHaveErrors();
+        $this->assertSame([null], DB::table('appointment_items')->where('appointment_id', $id)->pluck('package_item_id')->all());   // isi paket terhapus bersamaan, layanan awal tetap
+
+        // paket lain/sudah kosong: 404; satu-satunya layanan tersisa: ditolak (tidak boleh agenda kosong)
+        $this->delete("/agenda/$id/paket/$pkg")->assertStatus(404);
+    }
+
+    public function test_hapus_paket_ditolak_bila_satu_satunya_layanan_di_agenda(): void
+    {
+        $this->as('cs');
+        [$pkg, $i1, $i2] = $this->paket([[$this->v60, 150000], [$this->v90, 250000]]);
+        $this->post('/agenda', $this->payload(['items' => [
+            ['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'package_item_id' => $i1],
+            ['variant_id' => $this->v90, 'therapist_id' => $this->aya, 'package_item_id' => $i2],
+        ]]))->assertSessionHasNoErrors();
+        $id = DB::table('appointments')->where('customer_id', $this->cust)->value('id');
+
+        $this->delete("/agenda/$id/paket/$pkg")->assertStatus(422);
+        $this->assertSame(2, DB::table('appointment_items')->where('appointment_id', $id)->count());
+    }
+
     public function test_ubah_jam_treatment_molor_menggeser_layanan_sesudahnya_dan_bentrok_hanya_peringatan(): void
     {
         $this->as('cs');

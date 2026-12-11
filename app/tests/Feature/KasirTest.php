@@ -857,11 +857,11 @@ class KasirTest extends TestCase
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']));
         $this->get('/layanan/paket')->assertOk();
-        $this->post('/paket', ['branch_id' => $this->a, 'name' => 'Solo', 'items' => [['variant_id' => $this->v, 'price' => 1000]]])->assertSessionHasErrors('items');
-        $this->post('/paket', ['branch_id' => $this->a, 'name' => 'Salah', 'items' => [['variant_id' => $this->v, 'product_id' => $this->produk, 'price' => 1000], ['variant_id' => $this->v, 'price' => 1000]]])->assertSessionHasErrors('items.0.product_id');
-        $this->post('/paket', ['branch_id' => $this->a, 'name' => 'Duo', 'items' => [['variant_id' => $this->v, 'price' => 90000], ['variant_id' => $this->v, 'price' => 80000]]])->assertSessionHasNoErrors();
+        $this->post('/paket', ['branch_id' => $this->a, 'name' => 'Solo', 'items' => [['variant_id' => $this->v, 'discount_mode' => 'nominal', 'discount' => 0]]])->assertSessionHasErrors('items');
+        $this->post('/paket', ['branch_id' => $this->a, 'name' => 'Salah', 'items' => [['variant_id' => $this->v, 'product_id' => $this->produk, 'discount_mode' => 'nominal', 'discount' => 0], ['variant_id' => $this->v, 'discount_mode' => 'nominal', 'discount' => 0]]])->assertSessionHasErrors('items.0.product_id');
+        $this->post('/paket', ['branch_id' => $this->a, 'name' => 'Duo', 'items' => [['variant_id' => $this->v, 'discount_mode' => 'nominal', 'discount' => 0], ['variant_id' => $this->v, 'discount_mode' => 'nominal', 'discount' => 0]]])->assertSessionHasNoErrors();
         $id = DB::table('service_packages')->where('name', 'Duo')->value('id');
-        $this->put("/paket/$id", ['name' => 'Duo', 'is_active' => false, 'items' => [['variant_id' => $this->v, 'price' => 1], ['variant_id' => $this->v, 'price' => 2], ['variant_id' => $this->v, 'price' => 3]]])->assertSessionHasNoErrors();
+        $this->put("/paket/$id", ['name' => 'Duo', 'is_active' => false, 'items' => [['variant_id' => $this->v, 'discount_mode' => 'nominal', 'discount' => 0], ['variant_id' => $this->v, 'discount_mode' => 'nominal', 'discount' => 0], ['variant_id' => $this->v, 'discount_mode' => 'nominal', 'discount' => 0]]])->assertSessionHasNoErrors();
         $this->assertSame(3, DB::table('service_package_items')->where('package_id', $id)->count());
         $this->delete("/paket/$id")->assertRedirect();
         $this->assertSame(0, DB::table('service_package_items')->count());

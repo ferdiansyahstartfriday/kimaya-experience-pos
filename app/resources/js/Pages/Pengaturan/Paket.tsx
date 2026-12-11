@@ -13,7 +13,7 @@ type Varian = { id: number; service: string; duration_min: number; base_price: n
 
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 
-// Paket layanan per cabang: beberapa durasi dijual bersama, tiap isi dengan harga bagiannya (harga paket = jumlahnya), seperti di Zenwel.
+// Paket layanan per cabang: beberapa durasi dijual bersama dengan satu harga flat (bukan dijumlah dari harga tiap isi).
 export default function PaketPage({ packages, varian, branches, cabang, filter }: { packages: Paged<Paket>; varian: Varian[]; branches: CabangOpt[]; cabang: number; filter: { q: string } }) {
     const { can } = usePage<SharedProps>().props;
     const [form, setForm] = useState<Paket | 'baru' | null>(null);
@@ -41,7 +41,7 @@ export default function PaketPage({ packages, varian, branches, cabang, filter }
                             <tr key={p.id} className={zebra(i)}>
                                 <td className="px-4 py-3.5 align-top text-[#8C8C8C]">{(packages.page - 1) * packages.per + i + 1}</td>
                                 <td className={`px-4 py-3.5 align-top font-semibold ${p.is_active ? '' : 'text-[#8C8C8C]'}`}>{p.name}</td>
-                                <td className="px-4 py-3.5 align-top text-[13px]">{p.items.map((x) => <div key={x.id}>{x.service} {x.duration_min} mnt{x.bahan && ` - ${x.bahan}`} <span className="text-[#8C8C8C]">({rp(x.price)})</span></div>)}</td>
+                                <td className="px-4 py-3.5 align-top text-[13px]">{p.items.map((x) => <div key={x.id}>{x.service} {x.duration_min} mnt{x.bahan && ` - ${x.bahan}`} <span className="text-[#8C8C8C]">({rp(x.base_price)})</span></div>)}</td>
                                 <td className="whitespace-nowrap px-4 py-3.5 align-top"><b>{rp(harga)}</b>{normal(p) > harga && <s className="ml-2 text-[12px] text-[#8C8C8C]">{rp(normal(p))}</s>}</td>
                                 <td className="px-4 py-3.5 align-top">{p.is_active ? <Badge tone="green">Aktif</Badge> : <Badge tone="grey">Nonaktif</Badge>}</td>
                                 {can.layananUbah && <td className="px-4 py-3.5 align-top"><button onClick={() => setForm(p)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</button></td>}
@@ -57,17 +57,20 @@ export default function PaketPage({ packages, varian, branches, cabang, filter }
 }
 
 function PaketForm({ paket, varian, cabang, onClose }: { paket: Paket | null; varian: Varian[]; cabang: number; onClose: () => void }) {
-    const kosong = { variant_id: '', product_id: '', price: '' };
+    const kosong = { variant_id: '', product_id: '', discount_mode: 'nominal' as 'nominal' | 'percent', discount: '0' };
+    const cari = (vid: number) => varian.find((x) => x.id === vid);
     const { data, setData, post, put, processing, errors } = useForm({
         branch_id: cabang, name: paket?.name ?? '', is_active: paket ? !!paket.is_active : true,
-        items: paket ? paket.items.map((i) => ({ variant_id: String(i.variant_id), product_id: i.product_id ? String(i.product_id) : '', price: String(i.price) })) : [kosong, kosong],
+        items: paket ? paket.items.map((i) => ({ variant_id: String(i.variant_id), product_id: i.product_id ? String(i.product_id) : '', discount_mode: 'nominal' as const, discount: String(Math.max(0, (cari(i.variant_id)?.base_price ?? i.price) - i.price)) })) : [kosong, kosong],
     });
     const [hapus, setHapus] = useState(false);
     const [q, setQ] = useState('');
     const err = errors as Record<string, string>;
     const ubah = (n: number, patch: Partial<typeof kosong>) => setData('items', data.items.map((x, i) => (i === n ? { ...x, ...patch } : x)));
     const v = (id: string) => varian.find((x) => x.id === Number(id));
-    const total = data.items.reduce((n, i) => n + Number(i.price || 0), 0);
+    const potongan = (it: (typeof data.items)[number]) => it.discount_mode === 'percent' ? Math.round((v(it.variant_id)?.base_price ?? 0) * Number(it.discount || 0) / 100) : Number(it.discount || 0);
+    const harga = (it: (typeof data.items)[number]) => Math.max(0, (v(it.variant_id)?.base_price ?? 0) - potongan(it));
+    const total = data.items.reduce((n, i) => n + harga(i), 0);
     const normal = data.items.reduce((n, i) => n + (v(i.variant_id)?.base_price ?? 0), 0);
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
@@ -85,7 +88,7 @@ function PaketForm({ paket, varian, cabang, onClose }: { paket: Paket | null; va
     }
 
     return (
-        <Modal title={paket ? 'Edit paket' : 'Paket baru'} sub="Harga paket = jumlah harga tiap isi" onClose={onClose}>
+        <Modal title={paket ? 'Edit paket' : 'Paket baru'} sub="Tiap isi didiskon dari harga normalnya; harga paket = jumlah setelah diskon" onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
                 <Field label="Nama paket" error={errors.name}><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                 <div>
@@ -96,21 +99,28 @@ function PaketForm({ paket, varian, cabang, onClose }: { paket: Paket | null; va
                             const vv = v(it.variant_id);
                             return (
                                 <div key={n} className="rounded-xl bg-[#F7F7F7] p-3">
-                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_150px_auto]">
-                                        <select className={inputCls} value={it.variant_id} onChange={(e) => ubah(n, { variant_id: e.target.value, product_id: '', price: it.price || String(v(e.target.value)?.base_price ?? '') })}>
+                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_72px_110px_auto]">
+                                        <select className={inputCls} value={it.variant_id} onChange={(e) => ubah(n, { variant_id: e.target.value, product_id: '' })}>
                                             <option value="">Pilih layanan &amp; durasi</option>
                                             {varian.filter((x) => String(x.id) === it.variant_id || cocok(x.service, q)).map((x) => <option key={x.id} value={x.id}>{x.service} {x.duration_min} menit ({rp(x.base_price)})</option>)}
                                         </select>
-                                        <InputRp value={it.price} onChange={(d) => ubah(n, { price: d })} placeholder="Harga di paket" />
-                                        <button type="button" disabled={data.items.length <= 2} onClick={() => setData('items', data.items.filter((_, i) => i !== n))} className="text-[13px] font-semibold text-[#E5483B] disabled:text-[#B5B5B5]">Hapus</button>
+                                        <select className={inputCls} value={it.discount_mode} onChange={(e) => ubah(n, { discount_mode: e.target.value as 'nominal' | 'percent' })}>
+                                            <option value="nominal">Rp</option>
+                                            <option value="percent">%</option>
+                                        </select>
+                                        {it.discount_mode === 'percent'
+                                            ? <input inputMode="numeric" placeholder="Persen" value={it.discount} onChange={(e) => ubah(n, { discount: e.target.value.replace(/\D/g, '') })} className={inputCls} />
+                                            : <InputRp value={it.discount} onChange={(d) => ubah(n, { discount: d })} placeholder="Diskon" />}
+                                        <button type="button" title="Hapus" disabled={data.items.length <= 2} onClick={() => setData('items', data.items.filter((_, i) => i !== n))} className="grid place-items-center text-[#E5483B] disabled:text-[#B5B5B5]"><Icon name="trash" className="size-5" /></button>
                                     </div>
+                                    {vv && <div className="mt-1 text-[12px] text-[#8C8C8C]">Harga normal {rp(vv.base_price)} &rarr; jadi {rp(harga(it))}</div>}
                                     {vv && vv.bahan.length > 0 && (
                                         <select className={`${inputCls} mt-2`} value={it.product_id} onChange={(e) => ubah(n, { product_id: e.target.value })}>
                                             <option value="">Bahan dipilih CS di Agenda</option>
                                             {vv.bahan.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                                         </select>
                                     )}
-                                    {(err[`items.${n}.variant_id`] || err[`items.${n}.price`] || err[`items.${n}.product_id`]) && <div className="mt-1 text-[12px] text-[#E5483B]">{err[`items.${n}.variant_id`] || err[`items.${n}.price`] || err[`items.${n}.product_id`]}</div>}
+                                    {(err[`items.${n}.variant_id`] || err[`items.${n}.discount`] || err[`items.${n}.product_id`]) && <div className="mt-1 text-[12px] text-[#E5483B]">{err[`items.${n}.variant_id`] || err[`items.${n}.discount`] || err[`items.${n}.product_id`]}</div>}
                                 </div>
                             );
                         })}

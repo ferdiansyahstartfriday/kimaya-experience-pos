@@ -262,6 +262,29 @@ class AgendaController extends Controller
         return back();
     }
 
+    // Isi paket tidak bisa diedit/dihapus satu per satu (harganya saling terkait): hapus selalu seluruh isi paket ini sekaligus.
+    public function hapusPaket(Request $request, int $id, int $paket)
+    {
+        $a = $this->milik($request, $id);
+        abort_unless(in_array($a->status, ['booked', 'arrived', 'in_progress'], true), 422, 'Agenda ini sudah ditutup.');
+        abort_if($this->dibayar($id), 422, 'Agenda ini sudah dibayar, layanan tidak bisa dihapus.');
+
+        DB::transaction(function () use ($request, $id, $paket) {
+            $rows = DB::select('SELECT i.id, i.variant_id, i.therapist_id, i.start_at, i.end_at FROM appointment_items i
+                JOIN service_package_items pk ON pk.id = i.package_item_id WHERE i.appointment_id = ? AND pk.package_id = ? FOR UPDATE', [$id, $paket]);
+            abort_unless($rows, 404);
+            $total = (int) DB::selectOne('SELECT COUNT(*) AS n FROM appointment_items WHERE appointment_id = ?', [$id])->n;
+            abort_if($total <= count($rows), 422, 'Ini satu-satunya layanan. Batalkan agendanya bila memang tidak jadi.');
+            DB::delete('DELETE FROM appointment_items WHERE id IN ('.implode(',', array_fill(0, count($rows), '?')).')', array_column($rows, 'id'));
+            DB::update('UPDATE appointments SET start_at = (SELECT MIN(start_at) FROM appointment_items WHERE appointment_id = ?), updated_at = NOW() WHERE id = ?', [$id, $id]);
+            foreach ($rows as $r) {
+                Audit::catat($request->user()->id, 'agenda.hapus_layanan', 'appointment_items', $r->id, ['variant_id' => (int) $r->variant_id, 'therapist_id' => (int) $r->therapist_id, 'start_at' => $r->start_at, 'end_at' => $r->end_at], null);
+            }
+        });
+
+        return back();
+    }
+
     // Ubah jam mulai/selesai satu layanan (treatment molor dari durasi). Layanan sesudahnya di agenda ini ikut bergeser dengan
     // lamanya masing-masing tetap. Bentrok terapis TIDAK memblokir (molor sudah terjadi): ditampilkan sebagai peringatan di detail.
     // Boleh selama agenda tidak batal, termasuk sesudah dibayar/selesai; harga, komisi, dan stok tidak berubah.
@@ -358,7 +381,7 @@ class AgendaController extends Controller
         $a = $this->milik($request, $id);
         abort_unless(in_array($a->status, ['booked', 'arrived', 'in_progress'], true), 422, 'Agenda ini sudah ditutup.');
         abort_if($this->dibayar($id), 422, 'Agenda ini sudah dibayar, layanan tambahan dibuat sebagai transaksi baru.');
-        $d = $request->validate(['items' => 'required|array|size:1', ...$this->aturanItems()]);
+        $d = $request->validate($this->aturanItems());   // 1-8 sekaligus: satu layanan atau satu paket (beberapa isi sekaligus)
 
         DB::transaction(function () use ($d, $a, $id) {
             Jadwal::kunci(array_column($d['items'], 'therapist_id'));
@@ -419,7 +442,7 @@ class AgendaController extends Controller
     {
         return [
             'items' => 'required|array|min:1|max:8',
-            'items.*.variant_id' => 'required|integer', 'items.*.therapist_id' => 'required|integer',
+            'items.*.variant_id' => 'required|integer', 'items.*.therapist_id' => 'required|integer', 'items.*.package_item_id' => 'nullable|integer',
             'items.*.options' => 'nullable|array', 'items.*.options.*.product_id' => 'required|integer',
         ];
     }
@@ -446,10 +469,11 @@ class AgendaController extends Controller
                 c.id AS customer_id, c.name AS customer, c.phone, ".self::DIBAYAR." AS dibayar,
                 GROUP_CONCAT(CONCAT(s.name, ' ', v.duration_min, ' menit') ORDER BY i.start_at, i.id SEPARATOR ' + ') AS layanan,
                 GROUP_CONCAT(DISTINCT t.name ORDER BY t.name SEPARATOR ', ') AS terapis,
-                CAST(SUM(v.base_price) AS SIGNED) AS total
+                CAST(SUM(COALESCE(pk.price, v.base_price)) AS SIGNED) AS total
             FROM appointments a JOIN customers c ON c.id = a.customer_id
             JOIN appointment_items i ON i.appointment_id = a.id JOIN service_variants v ON v.id = i.variant_id
             JOIN services s ON s.id = v.service_id JOIN therapists t ON t.id = i.therapist_id
+            LEFT JOIN service_package_items pk ON pk.id = i.package_item_id
             WHERE $where GROUP BY a.id ORDER BY a.start_at", $bind);
     }
 
@@ -513,8 +537,12 @@ class AgendaController extends Controller
 
         // pilihan bahan per layanan (hanya yang 2+), dipakai pop-up Mulai dikerjakan
         $pilihan = collect(DB::select('SELECT m.service_id, p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.is_choice = 1 ORDER BY p.name'))->groupBy('service_id')->filter(fn ($g) => $g->count() > 1);
-        $items = DB::select('SELECT i.id, i.variant_id, i.therapist_id, i.options, i.start_at, i.end_at, s.id AS service_id, s.name AS service, v.duration_min, t.name AS terapis, v.base_price AS price
+        // isi paket: harga terkunci dari service_package_items, bukan harga normal variannya; package_id dipakai mengelompokkan isi paket
+        // jadi satu kartu di layar (tidak bisa diedit/dihapus satuan, hanya bersama seluruh paketnya)
+        $items = DB::select('SELECT i.id, i.variant_id, i.therapist_id, i.options, i.start_at, i.end_at, s.id AS service_id, s.name AS service, v.duration_min, t.name AS terapis,
+                COALESCE(pk.price, v.base_price) AS price, pk.package_id, sp.name AS paket_nama
             FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id JOIN services s ON s.id = v.service_id JOIN therapists t ON t.id = i.therapist_id
+            LEFT JOIN service_package_items pk ON pk.id = i.package_item_id LEFT JOIN service_packages sp ON sp.id = pk.package_id
             WHERE i.appointment_id = ? ORDER BY i.start_at, i.id', [$id]);
         $produk = DB::table('products')->whereIn('id', collect($items)->flatMap(fn ($i) => array_column(json_decode($i->options ?? '[]', true), 'product_id'))->all())->pluck('name', 'id');
 
@@ -532,6 +560,7 @@ class AgendaController extends Controller
                 'bentrok' => in_array($a->status, ['cancelled', 'no_show'], true) ? [] : array_map(fn ($b) => "{$b->number} ".$this->jam($b->start_at).' - '.$this->jam($b->end_at), DB::select("SELECT a.number, i.start_at, i.end_at FROM appointment_items i JOIN appointments a ON a.id = i.appointment_id
                     WHERE i.therapist_id = ? AND a.status NOT IN ('cancelled', 'no_show') AND i.start_at < ? AND i.end_at > ? AND a.id <> ? ORDER BY i.start_at", [$i->therapist_id, $i->end_at, $i->start_at, $id])),
                 'opsi' => array_map(fn ($o) => $produk[$o['product_id']] ?? '?', json_decode($i->options ?? '[]', true)),
+                'package_id' => $i->package_id ? (int) $i->package_id : null, 'paket_nama' => $i->paket_nama,
             ], $items),
             'logs' => array_map(fn ($l) => ['status' => $l->status, 'jam' => $this->jam($l->created_at), 'oleh' => $l->oleh],
                 DB::select('SELECT l.status, l.created_at, u.name AS oleh FROM appointment_logs l LEFT JOIN users u ON u.id = l.user_id WHERE l.appointment_id = ? ORDER BY l.id', [$id])),
@@ -556,7 +585,18 @@ class AgendaController extends Controller
             'variants' => $variants,
             'terapis' => DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'terapis' ORDER BY name", [$cabang]),
             'customer' => ($id = (int) $request->query('customer')) ? DB::selectOne('SELECT id, name, phone, member_id IS NOT NULL AS member, zenwel_visits FROM customers WHERE id = ?', [$id]) : null,
+            'paket' => $this->paket($cabang, array_column($variants, 'id')),
         ];
+    }
+
+    // Paket aktif cabang ini (sama seperti pilihan Paket di Kasir): harga per isi terkunci, dibawa ke appointment_items.package_item_id.
+    private function paket(int $cabang, array $variantIds): array
+    {
+        $isi = collect(DB::select('SELECT i.id, i.package_id, i.variant_id, i.product_id, i.price FROM service_package_items i JOIN service_packages p ON p.id = i.package_id WHERE p.is_active = 1 AND p.branch_id = ? ORDER BY i.id', [$cabang]))->groupBy('package_id');
+
+        return collect(DB::select('SELECT id, name FROM service_packages WHERE is_active = 1 AND branch_id = ? ORDER BY name', [$cabang]))
+            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'items' => ($isi[$p->id] ?? collect())->map(fn ($i) => ['id' => $i->id, 'variant_id' => $i->variant_id, 'product_id' => $i->product_id, 'price' => (int) $i->price])->values()])
+            ->filter(fn ($p) => $p['items']->isNotEmpty() && $p['items']->every(fn ($i) => in_array($i['variant_id'], $variantIds)))->values()->all();
     }
 
     private function dibayar(int $id): bool

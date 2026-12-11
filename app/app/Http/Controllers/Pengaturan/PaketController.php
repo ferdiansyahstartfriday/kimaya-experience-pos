@@ -11,8 +11,10 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
-// Paket layanan milik satu cabang: beberapa durasi layanan cabang itu dijual bersama dengan harga bagian masing-masing (harga paket = jumlahnya).
-// Di kasir semua isi masuk keranjang sekaligus; tiap isi tetap punya terapis, bahan, agenda, dan komisinya sendiri.
+// Paket layanan milik satu cabang: beberapa durasi layanan cabang itu dijual bersama. Tiap isi punya diskonnya sendiri dari harga
+// normal variannya (bukan satu harga flat untuk seluruh paket); harga final tiap isi = base_price - discount, dan harga paket yang
+// ditampilkan cuma jumlah dari situ. Tiap isi tetap punya harga, terapis, bahan, agenda, dan komisinya sendiri.
+// Di kasir semua isi masuk keranjang sekaligus.
 class PaketController extends Controller
 {
     public function index(Request $request)
@@ -88,17 +90,31 @@ class PaketController extends Controller
             'items' => 'required|array|min:2|max:10',
             'items.*.variant_id' => 'required|integer|exists:service_variants,id',
             'items.*.product_id' => 'nullable|integer',
-            'items.*.price' => 'required|integer|min:0|max:100000000',
+            'items.*.discount_mode' => 'required|in:nominal,percent',
+            'items.*.discount' => 'required|integer|min:0',
         ], ['items.min' => 'Paket berisi minimal 2 layanan.', 'name.unique' => 'Nama paket ini sudah ada di cabang ini.']);
         foreach ($d['items'] as $n => $i) {
-            // isi paket harus layanan cabang paket itu sendiri
-            if (! DB::selectOne('SELECT 1 AS x FROM service_variants v JOIN services s ON s.id = v.service_id WHERE v.id = ? AND s.branch_id = ?', [$i['variant_id'], $cabang])) {
+            // isi paket harus layanan cabang paket itu sendiri; harga finalnya = harga normal - diskon isi itu (nominal atau persen)
+            $v = DB::selectOne('SELECT v.base_price FROM service_variants v JOIN services s ON s.id = v.service_id WHERE v.id = ? AND s.branch_id = ?', [$i['variant_id'], $cabang]);
+            if (! $v) {
                 throw ValidationException::withMessages(["items.$n.variant_id" => 'Layanan ini bukan milik cabang paket.']);
+            }
+            if ($i['discount_mode'] === 'percent') {
+                if ($i['discount'] > 100) {
+                    throw ValidationException::withMessages(["items.$n.discount" => 'Diskon persen maksimal 100%.']);
+                }
+                $potongan = (int) round($v->base_price * $i['discount'] / 100);
+            } else {
+                if ($i['discount'] > $v->base_price) {
+                    throw ValidationException::withMessages(["items.$n.discount" => 'Diskon tidak boleh melebihi harga normal.']);
+                }
+                $potongan = $i['discount'];
             }
             // bahan bawaan harus salah satu bahan pilihan layanan itu
             if (! empty($i['product_id']) && ! DB::selectOne('SELECT 1 AS x FROM service_variants v JOIN service_materials m ON m.service_id = v.service_id AND m.is_choice = 1 WHERE v.id = ? AND m.product_id = ?', [$i['variant_id'], $i['product_id']])) {
                 throw ValidationException::withMessages(["items.$n.product_id" => 'Bahan ini bukan pilihan layanan tersebut.']);
             }
+            $d['items'][$n]['price'] = $v->base_price - $potongan;
         }
         $d['is_active'] = (int) ($d['is_active'] ?? true);
 
