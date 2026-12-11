@@ -664,7 +664,6 @@ class Penjualan
     private static function pembayaran(array $bayar, int $cabang, bool $member, ?object $cust, array $poin, array &$masalah, array $lines, array $ctx, ?array &$voucher): array
     {
         $out = [];
-        $adaMember = (bool) array_filter($lines, fn ($l) => $l['kind'] === 'member');
         foreach (array_values($bayar) as $j => $p) {
             $e = fn (string $pesan) => ValidationException::withMessages(["payments.$j.amount" => $pesan]);
             $m = DB::selectOne('SELECT id, name, type FROM payment_methods WHERE id = ? AND is_active = 1 AND (NOT EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id) OR EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id AND x.branch_id = ?))', [$p['method_id'] ?? 0, $cabang]);
@@ -674,9 +673,6 @@ class Penjualan
             $row = ['method_id' => (int) $m->id, 'type' => $m->type, 'name' => $m->name, 'amount' => 0, 'points_used' => 0, 'tendered' => null, 'reference' => trim((string) ($p['reference'] ?? '')) ?: null, 'voucher_code_id' => null, 'gift' => false];
 
             if ($m->type === 'voucher') {
-                if ($adaMember) {
-                    throw $e('Kode voucher tidak bisa dipakai bersama diskon member.');
-                }
                 if ($voucher) {
                     throw $e('Satu transaksi hanya boleh memakai satu kode voucher.');
                 }

@@ -310,7 +310,7 @@ export default function Kasir(props: Props) {
                     {cust && cust.vouchers.length > 0 && (
                         <div className="mt-2">
                             <div className="mb-1 text-[12px] font-semibold text-[#5F5F5F]">Voucher aktif ({cust.vouchers.length})</div>
-                            <DaftarVoucher items={cust.vouchers} onPakai={metodeVoucher ? (code) => setVch({ code }) : undefined} pakaiOff={!!vch || !lines.length || adaMember} />
+                            <DaftarVoucher items={cust.vouchers} onPakai={metodeVoucher ? (code) => setVch({ code }) : undefined} pakaiOff={!!vch || !lines.length} />
                         </div>
                     )}
 
@@ -405,7 +405,7 @@ export default function Kasir(props: Props) {
                             {metode.map((m) => (
                                 <button key={m.id} disabled={bayar.some((b) => b.method_id === m.id) || (m.type === 'point' && !cust?.memberId) || !lines.length} onClick={() => tambahBayar(m)} className="h-9 rounded-full border border-[#DADADA] px-4 text-[13px] disabled:text-[#B5B5B5]">+ {m.name}</button>
                             ))}
-                            {metodeVoucher && <button disabled={!!vch || !lines.length || adaMember} title={adaMember ? 'Tidak bisa digabung diskon member' : undefined} onClick={() => setVch({ code: '' })} className="h-9 rounded-full border border-[#DADADA] px-4 text-[13px] disabled:text-[#B5B5B5]">+ Voucher</button>}
+                            {metodeVoucher && <button disabled={!!vch || !lines.length} onClick={() => setVch({ code: '' })} className="h-9 rounded-full border border-[#DADADA] px-4 text-[13px] disabled:text-[#B5B5B5]">+ Voucher</button>}
                         </div>
 
                         {vch && (
