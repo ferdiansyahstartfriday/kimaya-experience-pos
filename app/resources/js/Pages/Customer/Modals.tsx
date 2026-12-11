@@ -1,5 +1,6 @@
 import { router, useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import { InputHp } from '@/Components/InputHp';
 import { Btn, Field, inputCls, Modal } from '@/Components/ui';
 import { hpTampil, num } from '@/lib/format';
 import { postJson } from '../Kasir/shared';
@@ -28,7 +29,7 @@ export function CustomerForm({ cust, onClose, onSaved }: { cust: Cust | null; on
     const hp = useCekHp(data.phone, cust?.id);
     const kunci = !!cust?.member_id && !!cust.birth_date; // tanggal lahir member dikunci untuk CS (server yang memutuskan)
 
-    // nomor tanpa awalan negara dianggap Indonesia (server menormalkan 0812 / 812 / 62812 jadi 62812...)
+    // Indonesia: server menormalkan 0812 / 812 / 62812 jadi 62812...; negara lain dikirim "+kode nomor" oleh InputHp
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
         if (onSaved) {
@@ -52,10 +53,7 @@ export function CustomerForm({ cust, onClose, onSaved }: { cust: Cust | null; on
             <form onSubmit={simpan} className="space-y-3">
                 <Field label="Nama lengkap *" error={errors.name}><input autoFocus className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                 <Field label="Nomor HP *" error={errors.phone}>
-                    <div className="flex">
-                        <span className="grid place-items-center rounded-l-xl border border-r-0 border-[#E4E4E4] bg-[#F4F4F4] px-4 text-[14px] font-semibold">+62</span>
-                        <input inputMode="tel" className={`${inputCls} rounded-l-none`} placeholder="812 6655 3301" value={data.phone} onChange={(e) => setData('phone', e.target.value)} />
-                    </div>
+                    <InputHp value={data.phone} onChange={(v) => setData('phone', v)} />
                 </Field>
                 {pesan && !errors.phone && <div className={`rounded-xl px-4 py-2.5 text-[13px] ${pesan.cls}`}>{pesan.t}</div>}
                 <div className="grid grid-cols-2 gap-3">

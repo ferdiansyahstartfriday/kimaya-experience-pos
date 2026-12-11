@@ -93,6 +93,9 @@ class CustomerTest extends TestCase
         $this->assertSame('6281266553301', Phone::normalize('+62 812-6655-3301'));
         $this->assertSame('6281266553301', Phone::normalize('812 6655 3301'));
         $this->assertSame('6581234567', Phone::normalize('+65 8123 4567'));   // luar negeri dibiarkan
+        $this->assertSame('84901234567', Phone::normalize('+84 901 234 567'));   // kode negara berawalan 8 tidak boleh dianggap Indonesia
+        $this->assertSame('81312345678', Phone::normalize('+81 3 1234 5678'));
+        $this->assertSame('6281266553301', Phone::normalize('+62 0812 6655 3301'));
         $this->assertNull(Phone::normalize('0812'));                          // terlalu pendek
         $this->assertNull(Phone::normalize('abc'));
         $this->assertNull(Phone::normalize(null));
