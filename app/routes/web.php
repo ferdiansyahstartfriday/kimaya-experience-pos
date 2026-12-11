@@ -154,6 +154,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('akses:customer')->prefix('customer')->group(function () {
         Route::get('/', [CustomerController::class, 'index'])->name('customer');
         Route::get('cari', [CustomerController::class, 'cari']);
+        Route::get('{id}', [CustomerController::class, 'show'])->whereNumber('id');
         Route::post('faktur/{id}/ajukan', [FakturController::class, 'ajukan'])->whereNumber('id')->middleware('akses:sale_ajukan');
         Route::put('faktur/{id}/komisi/{item}', [FakturController::class, 'koreksiKomisi'])->whereNumber(['id', 'item'])->middleware('akses:komisi_koreksi');
         Route::middleware('akses:customer_ubah')->group(function () {

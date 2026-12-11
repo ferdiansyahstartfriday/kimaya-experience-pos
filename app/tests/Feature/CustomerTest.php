@@ -132,7 +132,7 @@ class CustomerTest extends TestCase
     public function test_cs_menambah_customer_dan_hp_dinormalisasi(): void
     {
         $this->as('cs');
-        $this->post('/customer', $this->form())->assertSessionHasNoErrors();
+        $this->post('/customer', $this->form())->assertSessionHasNoErrors()->assertRedirect('/customer/'.DB::table('customers')->value('id'));   // setelah tambah, buka halaman rinciannya
         $c = DB::table('customers')->first();
         $this->assertSame('6281266553301', $c->phone);
         $this->assertSame('F', $c->gender);
@@ -193,9 +193,11 @@ class CustomerTest extends TestCase
         Poin::ubah($rina, 'migration', 1240, null);
 
         $this->get('/customer')->assertInertia(fn (Assert $p) => $p->where('customers.total', 2)->where('total', 2));
-        $this->get('/customer?q=rina')->assertInertia(fn (Assert $p) => $p->where('customers.total', 1)->where('customers.rows.0.points', 1240)->where('selected.id', $rina));
+        $this->get('/customer?q=rina')->assertInertia(fn (Assert $p) => $p->where('customers.total', 1)->where('customers.rows.0.points', 1240)->where('customers.rows.0.id', $rina)->missing('selected'));
         $this->get('/customer?q=0812-3456')->assertInertia(fn (Assert $p) => $p->where('customers.total', 1));  // cari lewat HP gaya 0xxx
-        $this->get('/customer?tab=member')->assertInertia(fn (Assert $p) => $p->where('customers.total', 1)->where('selected.points', 1240)->where('selected.points_rp', 20000));
+        $this->get('/customer?tab=member')->assertInertia(fn (Assert $p) => $p->where('customers.total', 1));
+        $this->get("/customer/$rina")->assertInertia(fn (Assert $p) => $p->component('Customer/Show')->where('c.points', 1240)->where('c.points_rp', 20000)->where('c.name', 'Rina Wijaya'));
+        $this->get('/customer/999999')->assertNotFound();
     }
 
     public function test_tab_ulang_tahun_dan_kartu_benefit_belum_dan_sudah_diklaim(): void
@@ -206,11 +208,11 @@ class CustomerTest extends TestCase
         $this->cust(['name' => 'Bukan Jendela', 'member_id' => 'MC-3', 'birth_date' => '1990-12-02']);
         $this->cust(['name' => 'Non Member', 'birth_date' => '1992-11-10']);
 
-        $this->get('/customer?tab=ulangtahun')->assertInertia(fn (Assert $p) => $p->where('customers.total', 1)->where('customers.rows.0.id', $aktif)
-            ->where('selected.birthday.claimed', false)->where('selected.birthday.until', '2026-12-10'));
+        $this->get('/customer?tab=ulangtahun')->assertInertia(fn (Assert $p) => $p->where('customers.total', 1)->where('customers.rows.0.id', $aktif));
+        $this->get("/customer/$aktif")->assertInertia(fn (Assert $p) => $p->where('c.birthday.claimed', false)->where('c.birthday.until', '2026-12-10'));
 
         DB::table('birthday_claims')->insert(['customer_id' => $aktif, 'year' => 2026]);
-        $this->get("/customer?id=$aktif")->assertInertia(fn (Assert $p) => $p->where('selected.birthday.claimed', true));
+        $this->get("/customer/$aktif")->assertInertia(fn (Assert $p) => $p->where('c.birthday.claimed', true));
     }
 
     public function test_filter_sql_ulang_tahun_sama_dengan_hitungan_php_untuk_29_februari(): void
@@ -271,7 +273,7 @@ class CustomerTest extends TestCase
         Poin::ubah($dup, 'migration', 40, null);
         DB::table('birthday_claims')->insert([['customer_id' => $target, 'year' => 2025], ['customer_id' => $dup, 'year' => 2025], ['customer_id' => $dup, 'year' => 2026]]);
 
-        $this->post("/customer/$dup/gabung", ['target_id' => $target])->assertRedirect("/customer?id=$target");
+        $this->post("/customer/$dup/gabung", ['target_id' => $target])->assertRedirect("/customer/$target");
 
         $this->assertDatabaseMissing('customers', ['id' => $dup]);
         $t = DB::table('customers')->where('id', $target)->first();

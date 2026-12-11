@@ -58,18 +58,19 @@ class CustomerController extends Controller
             $bind, 'last_visit DESC, c.id DESC', (int) $request->query('page', 1),
         );
 
-        $id = (int) $request->query('id');
-        if (! DB::table('customers')->where('id', $id)->exists()) {
-            $id = $list['rows'][0]->id ?? 0;
-        }
-
         return Inertia::render('Customer/Index', [
             'customers' => $list,
-            'selected' => $id ? $this->profil($id) : null,
             'total' => (int) DB::selectOne('SELECT COUNT(*) AS n FROM customers')->n,
             'filter' => ['q' => $q, 'tab' => $tab],
-            'poin' => Setting::get('poin'),
         ]);
+    }
+
+    // Halaman rincian satu customer (profil, poin, voucher, benefit ulang tahun).
+    public function show(int $id)
+    {
+        abort_unless(DB::table('customers')->where('id', $id)->exists(), 404);
+
+        return Inertia::render('Customer/Show', ['c' => $this->profil($id)]);
     }
 
     // Profil + saldo + benefit ulang tahun untuk panel kanan.
@@ -117,7 +118,7 @@ class CustomerController extends Controller
 
     public function store(Request $request)
     {
-        return redirect('/customer?id='.$this->simpan($this->validated($request)));
+        return redirect('/customer/'.$this->simpan($this->validated($request)));
     }
 
     // Tambah dari Kasir / Agenda baru: tidak pindah halaman supaya keranjang/form tidak hilang. Bentuk balasan sama dengan hasil /customer/cari.
@@ -205,7 +206,7 @@ class CustomerController extends Controller
             Audit::catat($request->user()->id, 'customer.gabung', 'customers', $target, (array) $s, ['merged_from' => $id]);
         });
 
-        return redirect("/customer?id=$target");
+        return redirect("/customer/$target");
     }
 
     // Penyesuaian poin manual (Admin): wajib alasan, tercatat di ledger dan audit log.

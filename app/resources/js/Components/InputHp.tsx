@@ -13,6 +13,11 @@ export function InputHp({ value, onChange, placeholder }: { value: string; onCha
     const cari = q.trim().toLowerCase().replace(/^\+/, '');
     const daftar = NEGARA.filter((x) => !cari || x.nama.toLowerCase().includes(cari) || x.iso.toLowerCase() === cari || x.dial.startsWith(cari));
     const tutup = () => { setBuka(false); setQ(''); };
+    // nomor yang diawali "+" (ditempel atau diketik) membawa kodenya sendiri: pemilih pindah ke negaranya, kode dipotong dari kolom nomor
+    const ubah = (t: string) => {
+        const p = t.trim().startsWith('+') ? pisahHp(t) : { iso, lokal: t };
+        setIso(p.iso); setLokal(p.lokal); onChange(rakitHp(p.iso, p.lokal));
+    };
 
     return (
         <div className="relative flex">
@@ -20,7 +25,7 @@ export function InputHp({ value, onChange, placeholder }: { value: string; onCha
                 <span className="text-[11px] text-[#8C8C8C]">{n.iso}</span>+{n.dial}
                 <svg viewBox="0 0 20 20" className="size-4 text-[#8C8C8C]" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 8 5 5 5-5" /></svg>
             </button>
-            <input inputMode="tel" className={`${inputCls} rounded-l-none`} placeholder={placeholder ?? (iso === 'ID' ? '812 6655 3301' : 'Nomor telepon')} value={lokal} onChange={(e) => { setLokal(e.target.value); onChange(rakitHp(iso, e.target.value)); }} />
+            <input inputMode="tel" className={`${inputCls} rounded-l-none`} placeholder={placeholder ?? (iso === 'ID' ? '812 6655 3301' : 'Nomor telepon')} value={lokal} onChange={(e) => ubah(e.target.value)} />
             {buka && (
                 <>
                     <div className="fixed inset-0 z-10" onClick={tutup} />

@@ -101,7 +101,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
     return (
         <AppLayout
             title={`Faktur ${sale.invoice_no}`}
-            back={customer && role !== 'owner' ? { href: `/customer?id=${customer.id}`, label: customer.name } : role === 'cs' ? { href: '/kasir', label: 'Kasir' } : { href: '/analitik', label: 'Analitik' }}
+            back={customer && role !== 'owner' ? { href: `/customer/${customer.id}`, label: customer.name } : role === 'cs' ? { href: '/kasir', label: 'Kasir' } : { href: '/analitik', label: 'Analitik' }}
             subtitle={<span className="flex items-center gap-2"><Badge tone={lunas ? 'green' : 'red'}>{lunas ? 'Lunas' : 'Void'}</Badge>{zenwel && <Badge tone="grey">Riwayat Zenwel</Badge>}{menunggu && <Badge tone="gold">Menunggu persetujuan {pengajuan!.type}</Badge>}{sale.refund_status === 'pending' && <Badge tone="gold">Refund menunggu uang kembali</Badge>}{sale.refund_status === 'refunded' && <Badge tone="green">Refund selesai</Badge>}{tgl(sale.sold_at)} &middot; {sale.branch} &middot; dibuat oleh {sale.cashier}{sale.cs ? ` · CS bertugas ${sale.cs}` : ''}</span>}
             action={<>{lunas && can.saleAjukan && !menunggu && !zenwel && <Btn tone="line" className="!border-0 !bg-[#FDE8E6] !text-[#E5483B]" onClick={() => setAjukan(true)}>Ajukan void</Btn>}<Btn onClick={() => window.print()}>Cetak struk</Btn></>}
         >
