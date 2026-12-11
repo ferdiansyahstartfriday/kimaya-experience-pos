@@ -209,14 +209,55 @@ class LayananTest extends TestCase
         $this->get("/layanan?kategori=$scrub")->assertInertia(fn ($p) => $p->where('services.total', 0));
     }
 
-    public function test_tanpa_layanan_halaman_tetap_terbuka_owner_dan_cs_ditolak(): void
+    public function test_tanpa_layanan_halaman_tetap_terbuka_dan_owner_ditolak(): void
     {
         $this->as('admin')->get('/layanan')->assertOk()->assertInertia(fn ($p) => $p->where('service', null));
         $this->as('owner')->get('/layanan')->assertForbidden();
         $this->post('/layanan', ['branch_id' => $this->a, 'name' => 'X', 'category' => 'Y'])->assertForbidden();
         $this->put('/varian/1', $this->varian())->assertForbidden();
         $this->delete('/varian/1')->assertForbidden();
-        $this->as('cs')->get('/layanan')->assertForbidden();
         $this->assertSame(0, DB::table('services')->count());
+    }
+
+    // CS mengelola layanan, durasi, dan bahan cabangnya sendiri; cabang lain ditolak di server (bukan hanya disembunyikan di UI)
+    public function test_cs_kelola_layanan_hanya_cabangnya_sendiri(): void
+    {
+        $this->as('admin');
+        $milikB = $this->buat('Hot Stone', 'Massage', $this->b);
+        $this->post("/layanan/$milikB/varian", $this->varian())->assertSessionHasNoErrors();
+        $varianB = (int) DB::table('service_variants')->where('service_id', $milikB)->value('id');
+        $produk = DB::table('products')->insertGetId(['sku' => 'P1', 'name' => 'Minyak', 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
+        $this->post("/layanan/$milikB/bahan", ['product_id' => $produk, 'qty' => 5])->assertSessionHasNoErrors();
+        $bahanB = (int) DB::table('service_materials')->where('service_id', $milikB)->value('id');
+
+        $this->actingAs(User::factory()->create(['role' => 'cs', 'branch_id' => $this->a]));
+        $this->get('/layanan')->assertOk()->assertInertia(fn ($p) => $p->where('cabang', $this->a)->where('can.layananUbah', true)->where('can.pengaturanUbah', false)->has('branches', 1));
+
+        // tambah, ubah, tambah durasi, tambah dan hapus bahan di cabang sendiri
+        $id = $this->buat('Balinese Massage', 'Massage', $this->a);
+        $this->put("/layanan/$id", ['name' => 'Balinese Signature', 'category' => 'Massage', 'is_active' => true])->assertSessionHasNoErrors();
+        $this->post("/layanan/$id/varian", $this->varian())->assertSessionHasNoErrors();
+        $v = (int) DB::table('service_variants')->where('service_id', $id)->value('id');
+        $this->put("/varian/$v", $this->varian(['base_price' => 275000]))->assertSessionHasNoErrors();
+        $this->post("/layanan/$id/bahan", ['product_id' => $produk, 'qty' => 3])->assertSessionHasNoErrors();
+        $this->delete('/bahan/'.DB::table('service_materials')->where('service_id', $id)->value('id'))->assertSessionHasNoErrors();
+        $this->delete("/varian/$v")->assertSessionHasNoErrors();
+        $this->assertSame(0, DB::table('service_variants')->where('service_id', $id)->count());
+
+        // cabang lain: semua ditolak dan data tidak berubah
+        $this->post('/layanan', ['branch_id' => $this->b, 'name' => 'Curang', 'category' => 'Massage'])->assertForbidden();
+        $this->put("/layanan/$milikB", ['name' => 'Ganti', 'category' => 'Massage', 'is_active' => false])->assertForbidden();
+        $this->post("/layanan/$milikB/varian", $this->varian(['duration_min' => 90]))->assertForbidden();
+        $this->put("/varian/$varianB", $this->varian(['base_price' => 1]))->assertForbidden();
+        $this->delete("/varian/$varianB")->assertForbidden();
+        $this->post("/layanan/$milikB/bahan", ['product_id' => $produk, 'qty' => 9])->assertForbidden();
+        $this->put("/bahan/$bahanB", ['product_id' => $produk, 'qty' => 9])->assertForbidden();
+        $this->delete("/bahan/$bahanB")->assertForbidden();
+        $this->assertSame(['Hot Stone', 250000, 5], [DB::table('services')->where('id', $milikB)->value('name'), (int) DB::table('service_variants')->where('id', $varianB)->value('base_price'), (int) DB::table('service_materials')->where('id', $bahanB)->value('qty')]);
+        $this->assertSame(0, DB::table('services')->where('name', 'Curang')->count());
+
+        // salin dari cabang lain dan paket tetap khusus Admin
+        $this->post('/layanan/salin', ['branch_id' => $this->a, 'dari' => $this->b])->assertForbidden();
+        $this->post('/paket', ['name' => 'P'])->assertForbidden();
     }
 }

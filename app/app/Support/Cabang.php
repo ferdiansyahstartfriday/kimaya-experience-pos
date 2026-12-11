@@ -20,6 +20,21 @@ class Cabang
         return [$branches, (int) $dipilih];
     }
 
+    // Aksi tulis pada data milik satu cabang: CS hanya boleh di cabangnya sendiri (Admin bebas)
+    public static function izinkan(Request $request, int $branchId): void
+    {
+        $u = $request->user();
+        abort_if($u->role === 'cs' && (int) $u->branch_id !== $branchId, 403, 'Hanya untuk cabang Anda sendiri.');
+    }
+
+    // Layanan harus ada dan (untuk CS) milik cabangnya
+    public static function izinkanLayanan(Request $request, int $serviceId): void
+    {
+        $b = DB::table('services')->where('id', $serviceId)->value('branch_id');
+        abort_unless($b, 404);
+        self::izinkan($request, (int) $b);
+    }
+
     // Cabang untuk laporan/beranda: CS terkunci ke cabangnya; Admin/Owner boleh ?cabang=id, kosong = semua cabang (null)
     public static function filter(Request $request): ?int
     {

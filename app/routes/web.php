@@ -125,9 +125,8 @@ Route::middleware('auth')->group(function () {
         Route::post('void/{id}/putuskan', [PersetujuanController::class, 'putuskan'])->whereNumber('id');
         Route::post('void/{id}/refund', [PersetujuanController::class, 'refund'])->whereNumber('id');
     });
-    Route::middleware('akses:pengaturan_ubah')->group(function () {
+    Route::middleware('akses:layanan_ubah')->group(function () {
         Route::post('layanan', [LayananController::class, 'store']);
-        Route::post('layanan/salin', [LayananController::class, 'salin']);
         Route::put('layanan/{id}', [LayananController::class, 'update'])->whereNumber('id');
         Route::post('layanan/{id}/varian', [LayananController::class, 'storeVarian'])->whereNumber('id');
         Route::put('varian/{id}', [LayananController::class, 'updateVarian'])->whereNumber('id');
@@ -135,6 +134,9 @@ Route::middleware('auth')->group(function () {
         Route::post('layanan/{id}/bahan', [ResepController::class, 'storeBahan'])->whereNumber('id');
         Route::put('bahan/{id}', [ResepController::class, 'updateBahan'])->whereNumber('id');
         Route::delete('bahan/{id}', [ResepController::class, 'destroyBahan'])->whereNumber('id');
+    });
+    Route::middleware('akses:pengaturan_ubah')->group(function () {
+        Route::post('layanan/salin', [LayananController::class, 'salin']);
         Route::post('paket', [PaketController::class, 'store']);
         Route::put('paket/{id}', [PaketController::class, 'update'])->whereNumber('id');
         Route::delete('paket/{id}', [PaketController::class, 'destroy'])->whereNumber('id');

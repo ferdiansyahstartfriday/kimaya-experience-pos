@@ -64,6 +64,7 @@ class LayananController extends Controller
     public function store(Request $request)
     {
         $cabang = $this->cabang($request);
+        Cabang::izinkan($request, $cabang);
         $d = $this->validatedService($request, $cabang);
         $id = DB::transaction(function () use ($d, $cabang) {
             DB::insert('INSERT INTO services (branch_id, category_id, name, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())', [$cabang, $this->kategori($d['category']), $d['name'], $d['is_active']]);
@@ -78,6 +79,7 @@ class LayananController extends Controller
     {
         $cabang = DB::table('services')->where('id', $id)->value('branch_id');
         abort_unless($cabang, 404);
+        Cabang::izinkan($request, (int) $cabang);
         $d = $this->validatedService($request, (int) $cabang, $id);
         DB::transaction(function () use ($d, $id) {
             DB::update('UPDATE services SET category_id=?, name=?, is_active=?, updated_at=NOW() WHERE id=?', [$this->kategori($d['category']), $d['name'], $d['is_active'], $id]);
@@ -89,7 +91,7 @@ class LayananController extends Controller
 
     public function storeVarian(Request $request, int $serviceId)
     {
-        abort_unless(DB::table('services')->where('id', $serviceId)->exists(), 404);
+        Cabang::izinkanLayanan($request, $serviceId);
         $d = $this->validatedVarian($request, $serviceId);
         DB::insert('INSERT INTO service_variants (service_id, name, duration_min, base_price, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())', [$serviceId, $d['name'], $d['duration_min'], $d['base_price'], $d['is_active']]);
 
@@ -100,14 +102,16 @@ class LayananController extends Controller
     {
         $serviceId = DB::table('service_variants')->where('id', $id)->value('service_id');
         abort_unless($serviceId, 404);
+        Cabang::izinkanLayanan($request, (int) $serviceId);
         $d = $this->validatedVarian($request, $serviceId, $id);
         DB::update('UPDATE service_variants SET name=?, duration_min=?, base_price=?, is_active=?, updated_at=NOW() WHERE id=?', [$d['name'], $d['duration_min'], $d['base_price'], $d['is_active'], $id]);
 
         return back();
     }
 
-    public function destroyVarian(int $id)
+    public function destroyVarian(Request $request, int $id)
     {
+        Cabang::izinkanLayanan($request, (int) DB::table('service_variants')->where('id', $id)->value('service_id'));
         // Varian yang sudah dipakai agenda/transaksi/paket ditolak foreign key: sarankan nonaktifkan.
         try {
             DB::delete('DELETE FROM service_variants WHERE id = ?', [$id]);

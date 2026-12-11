@@ -47,7 +47,7 @@ export default function LayananPage({ services, service, variants, materials, pr
         <KartuLayout
             title="Layanan & durasi"
             sub="Tiap cabang punya daftar layanan, durasi, harga, dan bahannya sendiri."
-            action={<><CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/layanan', { cabang: v })} /><Link href={`/layanan/paket?cabang=${cabang}`} className="flex h-11 items-center rounded-full border border-[#DADADA] bg-white px-6 text-[14px] font-semibold">Paket</Link>{can.pengaturanUbah && <Btn tone="line" onClick={() => setSalin(true)}>Salin dari cabang</Btn>}{can.pengaturanUbah && <Btn onClick={() => setLayanan('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Layanan baru</Btn>}</>}
+            action={<><CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/layanan', { cabang: v })} /><Link href={`/layanan/paket?cabang=${cabang}`} className="flex h-11 items-center rounded-full border border-[#DADADA] bg-white px-6 text-[14px] font-semibold">Paket</Link>{can.pengaturanUbah && <Btn tone="line" onClick={() => setSalin(true)}>Salin dari cabang</Btn>}{can.layananUbah && <Btn onClick={() => setLayanan('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Layanan baru</Btn>}</>}
         >
             <Head title="Layanan & durasi" />
             <div className="grid grid-cols-1 lg:grid-cols-[264px_1fr] gap-5 border-t border-[#EEE] pt-5">
@@ -85,12 +85,12 @@ export default function LayananPage({ services, service, variants, materials, pr
                                     <Badge tone="grey">{service.category}</Badge>
                                     <Badge tone={service.is_active ? 'green' : 'grey'}>{service.is_active ? 'Aktif' : 'Nonaktif'}</Badge>
                                 </div>
-                                {can.pengaturanUbah && <button onClick={() => setLayanan(service)} className={linkCls}>Edit layanan</button>}
+                                {can.layananUbah && <button onClick={() => setLayanan(service)} className={linkCls}>Edit layanan</button>}
                             </div>
 
                             <div className="mb-2 mt-3 flex items-center justify-between">
                                 <span className="text-[14px] font-semibold">Durasi</span>
-                                {can.pengaturanUbah && <button onClick={() => setVarian('baru')} className={linkCls}>+ Durasi</button>}
+                                {can.layananUbah && <button onClick={() => setVarian('baru')} className={linkCls}>+ Durasi</button>}
                             </div>
 
                             <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
@@ -102,7 +102,7 @@ export default function LayananPage({ services, service, variants, materials, pr
                                             <td className="px-3 py-3 text-[#8C8C8C]">{(variants.page - 1) * variants.per + i + 1}</td>
                                             <td className={`whitespace-nowrap px-3 py-3 font-semibold ${v.is_active ? '' : 'text-[#8C8C8C]'}`}>{v.duration_min} menit{!v.is_active && <span className="ml-2 align-middle"><Badge tone="grey">Nonaktif</Badge></span>}</td>
                                             <td className="whitespace-nowrap px-3 py-3 font-semibold">{rp(v.base_price)}</td>
-                                            {can.pengaturanUbah && (
+                                            {can.layananUbah && (
                                                 <td className="px-3 py-3">
                                                     <div className="flex gap-1.5">
                                                         <button onClick={() => setVarian(v)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</button>
@@ -115,7 +115,7 @@ export default function LayananPage({ services, service, variants, materials, pr
                                 </tbody>
                             </table></div>
                             <Pager total={variants.total} page={variants.page} per={variants.per} noun="durasi" param="vpage" />
-                            <ResepSection serviceId={service.id} materials={materials} products={products} canEdit={!!can.pengaturanUbah} />
+                            <ResepSection serviceId={service.id} materials={materials} products={products} canEdit={!!can.layananUbah} />
                         </>
                     )}
                 </div>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pengaturan;
 
 use App\Http\Controllers\Controller;
+use App\Support\Cabang;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -13,7 +14,7 @@ class ResepController extends Controller
 {
     public function storeBahan(Request $request, int $serviceId)
     {
-        abort_unless(DB::table('services')->where('id', $serviceId)->exists(), 404);
+        Cabang::izinkanLayanan($request, $serviceId);
         $d = $this->bahan($request, $serviceId);
         DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice) VALUES (?, ?, ?, ?)', [$serviceId, $d['product_id'], $d['qty'], $d['is_choice']]);
 
@@ -24,14 +25,16 @@ class ResepController extends Controller
     {
         $m = DB::table('service_materials')->where('id', $id)->first();
         abort_unless($m, 404);
+        Cabang::izinkanLayanan($request, (int) $m->service_id);
         $d = $this->bahan($request, (int) $m->service_id, $id);
         DB::update('UPDATE service_materials SET product_id = ?, qty = ?, is_choice = ? WHERE id = ?', [$d['product_id'], $d['qty'], $d['is_choice'], $id]);
 
         return back();
     }
 
-    public function destroyBahan(int $id)
+    public function destroyBahan(Request $request, int $id)
     {
+        Cabang::izinkanLayanan($request, (int) DB::table('service_materials')->where('id', $id)->value('service_id'));
         DB::delete('DELETE FROM service_materials WHERE id = ?', [$id]);
 
         return back();

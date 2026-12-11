@@ -12,7 +12,7 @@ return [
         'voucher'    => ['label' => 'Voucher',    'path' => '/voucher',    'roles' => ['cs', 'admin']],
         'toko'       => ['label' => 'Toko Online', 'path' => '/toko',      'roles' => ['cs', 'admin']],   // CS hanya cabangnya, Admin semua cabang
         'produk'     => ['label' => 'Produk',     'path' => '/produk',     'roles' => ['cs', 'admin']],
-        'layanan'    => ['label' => 'Layanan',    'path' => '/layanan',    'roles' => ['admin']],
+        'layanan'    => ['label' => 'Layanan',    'path' => '/layanan',    'roles' => ['cs', 'admin']],   // CS: layanan cabangnya sendiri
         'terapis'    => ['label' => 'Staff',      'path' => '/terapis',    'roles' => ['cs', 'admin']],   // CS: staf cabangnya sendiri (5 Des)
         'customer'   => ['label' => 'Customer',   'path' => '/customer',   'roles' => ['cs', 'admin']],
         'analitik'   => ['label' => 'Analitik',   'path' => '/analitik',   'roles' => ['cs', 'admin', 'owner']],
@@ -35,6 +35,7 @@ return [
     // Izin aksi di luar menu. Dipakai middleware `akses:<kunci>` dan dikirim ke UI sebagai `can`.
     'abilities' => [
         'pengaturan_ubah' => ['admin'],
+        'layanan_ubah' => ['cs', 'admin'],      // tambah/ubah layanan, durasi (harga), dan bahan; CS hanya cabangnya sendiri. Salin dari cabang lain dan Paket tetap Admin
         'produk_ubah' => ['admin'],
         'staf_ubah' => ['cs', 'admin'],  // tambah/ubah terapis & CS, jam kerja, libur; CS hanya cabangnya, tanpa pindah cabang (5 Des)     // tambah/ubah/hapus produk; CS hanya lihat
         'restock' => ['cs', 'admin'],   // CS hanya di cabangnya sendiri
