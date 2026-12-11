@@ -90,13 +90,41 @@ class LayananBanding extends Command
         }
 
         $dipakai = [];
+        // nama beda tapi harga dan durasi persis sama: layanan aktif POS lain (mis. "Mom & Kids Package Massage" untuk "Mom & Kids Package 60 mnt 275.000")
+        $cariHarga = function (string $nama, ?int $menit, int $harga) use ($svc, $var, &$dipakai): ?string {
+            $k = $this->kunci($nama);
+            $terbaik = null;
+            $skor = -1;
+            foreach ($svc as $s) {
+                if (! $s->is_active || ($s->kat ?? '') === 'Riwayat Zenwel') {
+                    continue;
+                }
+                foreach ($var[$s->id] ?? [] as $x) {
+                    if ($x->is_active && (int) $x->base_price === $harga && (! $menit || (int) $x->duration_min === $menit)) {
+                        similar_text($k, $this->kunci($s->name), $p);
+                        if ($p > $skor) {
+                            [$terbaik, $skor] = [$s, $p];
+                        }
+                    }
+                }
+            }
+            if ($terbaik) {
+                $dipakai[$terbaik->id] = true;
+            }
+
+            return $terbaik?->name;
+        };
         foreach ($menu['item'] as $it) {
             $kunci = $this->kunci($it['nama']);
             $cocok = $peta[$kunci] ?? [];
             if (! $cocok) {
                 $mirip = $this->mirip($kunci, $peta);
                 foreach ($it['varian'] as $v) {
-                    $catat('tidak_ada_di_pos', $it['nama'], $v['menit'], $v['harga'], null, $mirip ? "mirip: {$mirip}" : '');
+                    if ($alt = $cariHarga($it['nama'], $v['menit'], (int) $v['harga'])) {
+                        $catat('nama_beda_harga_cocok', $it['nama'], $v['menit'], $v['harga'], $v['harga'], 'di POS bernama: '.$alt);
+                    } else {
+                        $catat('tidak_ada_di_pos', $it['nama'], $v['menit'], $v['harga'], null, $mirip ? "mirip: {$mirip}" : '');
+                    }
                 }
 
                 continue;
@@ -116,7 +144,11 @@ class LayananBanding extends Command
                     $kena = array_values(array_filter($vs, fn ($x) => (int) $x->duration_min === (int) $v['menit']));
                     $hidup = array_values(array_filter($kena, fn ($x) => $x->is_active));
                     if (! $kena) {
-                        $catat('durasi_tidak_ada_di_pos', $it['nama'], $v['menit'], $hm, null, $v['ket'] ?? '');
+                        if ($alt = $cariHarga($it['nama'], (int) $v['menit'], $hm)) {
+                            $catat('nama_beda_harga_cocok', $it['nama'], $v['menit'], $hm, $hm, 'di POS bernama: '.$alt);
+                        } else {
+                            $catat('durasi_tidak_ada_di_pos', $it['nama'], $v['menit'], $hm, null, $v['ket'] ?? '');
+                        }
                     } elseif (! $hidup) {
                         $catat('durasi_nonaktif', $it['nama'], $v['menit'], $hm, (int) $kena[0]->base_price);
                     } elseif (! array_filter($hidup, fn ($x) => (int) $x->base_price === $hm)) {
@@ -169,6 +201,7 @@ class LayananBanding extends Command
 
         $judul = [
             'tidak_ada_di_pos' => 'ADA DI MENU, TIDAK ADA DI POS',
+            'nama_beda_harga_cocok' => 'NAMA BEDA DI POS, TAPI HARGA DAN DURASI COCOK (aman, hanya penamaan)',
             'layanan_nonaktif' => 'ADA DI POS TAPI NONAKTIF',
             'durasi_tidak_ada_di_pos' => 'DURASI DI MENU TIDAK ADA DI POS',
             'durasi_nonaktif' => 'DURASI ADA TAPI NONAKTIF',

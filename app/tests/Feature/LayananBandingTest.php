@@ -25,6 +25,7 @@ class LayananBandingTest extends TestCase
         $s = $svc('Signature Body Mask', false);   // ada tapi nonaktif
         $var($s, 60, 280000);
         $svc('Layanan Khusus Sendiri');            // tidak ada di menu
+        $var($svc('Hair Removal Treatment Legs'), 30, 310000);   // menu "Full Legs" 30 mnt 310.000: nama beda, harga cocok
         $sebelum = DB::table('service_variants')->count();
 
         $this->artisan('layanan:banding', ['--cabang' => ['KMYSBY']])
@@ -33,6 +34,7 @@ class LayananBandingTest extends TestCase
             ->expectsOutputToContain('Traditional Massage 45 mnt')
             ->expectsOutputToContain('Signature Body Mask | menu - | POS - | ada di POS tapi NONAKTIF')
             ->expectsOutputToContain('Layanan Khusus Sendiri')
+            ->expectsOutputToContain('Full Legs 30 mnt | menu 310.000 | POS 310.000 | di POS bernama: Hair Removal Treatment Legs')
             ->doesntExpectOutputToContain('Traditional Massage 60 mnt | menu 180.000')
             ->assertSuccessful();
 
