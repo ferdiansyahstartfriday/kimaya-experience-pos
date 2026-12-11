@@ -845,6 +845,7 @@ class KasirTest extends TestCase
         $this->delete("/paket/$id")->assertRedirect();
         $this->assertSame(0, DB::table('service_package_items')->count());
         $this->actingAs($this->cs);
-        $this->post('/paket', ['name' => 'X', 'items' => []])->assertForbidden();
+        // CS mengelola paket cabangnya sendiri (10 Des); paket cabang lain ditolak
+        $this->post('/paket', ['branch_id' => $this->b, 'name' => 'X', 'items' => []])->assertForbidden();
     }
 }

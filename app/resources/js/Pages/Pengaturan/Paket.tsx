@@ -26,13 +26,13 @@ export default function PaketPage({ packages, varian, branches, cabang, filter }
             action={<>
                 <CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/layanan/paket', { cabang: v })} />
                 <Link href={`/layanan?cabang=${cabang}`} className="text-[14px] font-semibold text-pri">&lsaquo; Layanan &amp; durasi</Link>
-                {can.pengaturanUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Paket baru</Btn>}
+                {can.layananUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Paket baru</Btn>}
             </>}
         >
             <Head title="Paket layanan" />
             <div className="mb-4"><Cari initial={filter.q} placeholder="Cari paket" className="w-full sm:w-[260px]" /></div>
             <table className="w-full border-separate border-spacing-0 text-[14px]">
-                <thead><tr><Th className="w-14">No</Th><Th>Nama paket</Th><Th>Isi</Th><Th>Harga paket</Th><Th>Status</Th>{can.pengaturanUbah && <Th>Aksi</Th>}</tr></thead>
+                <thead><tr><Th className="w-14">No</Th><Th>Nama paket</Th><Th>Isi</Th><Th>Harga paket</Th><Th>Status</Th>{can.layananUbah && <Th>Aksi</Th>}</tr></thead>
                 <tbody>
                     {packages.rows.length === 0 && <tr><td colSpan={6} className="px-4 py-10 text-center text-[#8C8C8C]">Belum ada paket di cabang ini.</td></tr>}
                     {packages.rows.map((p, i) => {
@@ -44,7 +44,7 @@ export default function PaketPage({ packages, varian, branches, cabang, filter }
                                 <td className="px-4 py-3.5 align-top text-[13px]">{p.items.map((x) => <div key={x.id}>{x.service} {x.duration_min} mnt{x.bahan && ` - ${x.bahan}`} <span className="text-[#8C8C8C]">({rp(x.price)})</span></div>)}</td>
                                 <td className="whitespace-nowrap px-4 py-3.5 align-top"><b>{rp(harga)}</b>{normal(p) > harga && <s className="ml-2 text-[12px] text-[#8C8C8C]">{rp(normal(p))}</s>}</td>
                                 <td className="px-4 py-3.5 align-top">{p.is_active ? <Badge tone="green">Aktif</Badge> : <Badge tone="grey">Nonaktif</Badge>}</td>
-                                {can.pengaturanUbah && <td className="px-4 py-3.5 align-top"><button onClick={() => setForm(p)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</button></td>}
+                                {can.layananUbah && <td className="px-4 py-3.5 align-top"><button onClick={() => setForm(p)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</button></td>}
                             </tr>
                         );
                     })}

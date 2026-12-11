@@ -126,6 +126,7 @@ class LayananController extends Controller
     public function salin(Request $request)
     {
         $ke = $this->cabang($request);
+        Cabang::izinkan($request, $ke);
         $dari = (int) $request->validate(['dari' => ['required', 'integer', Rule::exists('branches', 'id')->where('kind', 'outlet'), Rule::notIn([$ke])]], ['dari.not_in' => 'Pilih cabang lain sebagai sumber.'])['dari'];
 
         $n = DB::transaction(function () use ($dari, $ke) {

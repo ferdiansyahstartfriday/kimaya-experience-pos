@@ -135,7 +135,7 @@ Route::middleware('auth')->group(function () {
         Route::put('bahan/{id}', [ResepController::class, 'updateBahan'])->whereNumber('id');
         Route::delete('bahan/{id}', [ResepController::class, 'destroyBahan'])->whereNumber('id');
     });
-    Route::middleware('akses:pengaturan_ubah')->group(function () {
+    Route::middleware('akses:layanan_ubah')->group(function () {
         Route::post('layanan/salin', [LayananController::class, 'salin']);
         Route::post('paket', [PaketController::class, 'store']);
         Route::put('paket/{id}', [PaketController::class, 'update'])->whereNumber('id');

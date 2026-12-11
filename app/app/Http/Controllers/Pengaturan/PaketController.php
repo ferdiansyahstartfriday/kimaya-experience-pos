@@ -37,6 +37,7 @@ class PaketController extends Controller
     public function store(Request $request)
     {
         $cabang = (int) $request->validate(['branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('kind', 'outlet')]])['branch_id'];
+        Cabang::izinkan($request, $cabang);
         $d = $this->validated($request, $cabang);
         DB::transaction(function () use ($d, $cabang) {
             $id = DB::table('service_packages')->insertGetId(['branch_id' => $cabang, 'name' => $d['name'], 'is_active' => $d['is_active'], 'created_at' => now(), 'updated_at' => now()]);
@@ -50,6 +51,7 @@ class PaketController extends Controller
     {
         $cabang = DB::table('service_packages')->where('id', $id)->value('branch_id');
         abort_unless($cabang, 404);
+        Cabang::izinkan($request, (int) $cabang);
         $d = $this->validated($request, (int) $cabang, $id);
         DB::transaction(function () use ($d, $id) {
             DB::table('service_packages')->where('id', $id)->update(['name' => $d['name'], 'is_active' => $d['is_active'], 'updated_at' => now()]);
@@ -61,8 +63,11 @@ class PaketController extends Controller
         return back();
     }
 
-    public function destroy(int $id)
+    public function destroy(Request $request, int $id)
     {
+        $cabang = DB::table('service_packages')->where('id', $id)->value('branch_id');
+        abort_unless($cabang, 404);
+        Cabang::izinkan($request, (int) $cabang);
         DB::table('service_packages')->where('id', $id)->delete();
 
         return back();

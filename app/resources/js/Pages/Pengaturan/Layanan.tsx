@@ -47,7 +47,7 @@ export default function LayananPage({ services, service, variants, materials, pr
         <KartuLayout
             title="Layanan & durasi"
             sub="Tiap cabang punya daftar layanan, durasi, harga, dan bahannya sendiri."
-            action={<><CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/layanan', { cabang: v })} /><Link href={`/layanan/paket?cabang=${cabang}`} className="flex h-11 items-center rounded-full border border-[#DADADA] bg-white px-6 text-[14px] font-semibold">Paket</Link>{can.pengaturanUbah && <Btn tone="line" onClick={() => setSalin(true)}>Salin dari cabang</Btn>}{can.layananUbah && <Btn onClick={() => setLayanan('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Layanan baru</Btn>}</>}
+            action={<><CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => router.get('/layanan', { cabang: v })} /><Link href={`/layanan/paket?cabang=${cabang}`} className="flex h-11 items-center rounded-full border border-[#DADADA] bg-white px-6 text-[14px] font-semibold">Paket</Link>{can.layananUbah && <Btn tone="line" onClick={() => setSalin(true)}>Salin dari cabang</Btn>}{can.layananUbah && <Btn onClick={() => setLayanan('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> Layanan baru</Btn>}</>}
         >
             <Head title="Layanan & durasi" />
             <div className="grid grid-cols-1 lg:grid-cols-[264px_1fr] gap-5 border-t border-[#EEE] pt-5">
@@ -94,7 +94,7 @@ export default function LayananPage({ services, service, variants, materials, pr
                             </div>
 
                             <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
-                                <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Durasi</Th><Th className="!px-3">Harga</Th>{can.pengaturanUbah && <Th className="!px-3">Aksi</Th>}</tr></thead>
+                                <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Durasi</Th><Th className="!px-3">Harga</Th>{can.layananUbah && <Th className="!px-3">Aksi</Th>}</tr></thead>
                                 <tbody>
                                     {variants.rows.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-[#8C8C8C]">Belum ada durasi.</td></tr>}
                                     {variants.rows.map((v, i) => (
