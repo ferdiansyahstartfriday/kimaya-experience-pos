@@ -779,6 +779,27 @@ class KasirTest extends TestCase
         $this->assertSame(2, DB::table('sales')->count());
     }
 
+    public function test_hapus_uji_membalik_stok_dan_poin_lalu_menghapus_faktur_dan_agenda_cabang_uji(): void
+    {
+        User::factory()->create(['role' => 'admin']);
+        DB::table('customers')->where('id', $this->cust)->update(['branch_id' => $this->a]);
+        $stokBahan = (int) DB::table('product_stocks')->where('product_id', $this->bahan)->value('qty');
+        $this->bayarLayananTunai()->assertSessionDoesntHaveErrors();
+        $this->assertLessThan($stokBahan, (int) DB::table('product_stocks')->where('product_id', $this->bahan)->value('qty'));
+
+        $this->artisan('data:hapus-uji', ['--cabang' => 'AAA'])->assertFailed();           // tanpa --ya atau --dry-run: menolak
+        $this->artisan('data:hapus-uji', ['--cabang' => 'AAA', '--dry-run' => true])->assertSuccessful();
+        $this->assertSame(1, DB::table('sales')->count());                                  // dry-run tidak menyimpan
+
+        $this->artisan('data:hapus-uji', ['--cabang' => 'AAA', '--ya' => true])->assertSuccessful();
+        $this->assertSame(0, DB::table('sales')->count());
+        $this->assertSame(0, DB::table('appointments')->count());
+        $this->assertSame(0, DB::table('sale_items')->count() + DB::table('sale_payments')->count() + DB::table('point_ledger')->count());
+        $this->assertSame($stokBahan, (int) DB::table('product_stocks')->where('product_id', $this->bahan)->value('qty'));   // stok balik
+        $this->assertNull(DB::table('customers')->where('id', $this->cust)->value('branch_id'));                             // pelanggan tetap ada
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'data.hapus_uji')->count());
+    }
+
     // ---------- paket layanan
 
     protected function paket(): array
