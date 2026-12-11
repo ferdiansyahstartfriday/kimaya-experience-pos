@@ -1,0 +1,573 @@
+{
+ "menu": "Jabodetabek",
+ "sumber": "contact.kimayaexperience.com/menu/jabodetabek/ (16 halaman gambar)",
+ "cabang": [
+  "KMYSPG",
+  "KMYBTR",
+  "KMYCBR",
+  "KMYGLK"
+ ],
+ "pilihan_umum": {
+  "oil": [
+   "Relaxing",
+   "Energizing",
+   "Ylang-ylang",
+   "Jasmine"
+  ],
+  "scrub": [
+   "Rice Milk",
+   "Rose",
+   "Honey",
+   "White Tea"
+  ],
+  "mask": [
+   "Rice Milk",
+   "Rose",
+   "Honey",
+   "White Tea"
+  ],
+  "lotion": [
+   "Green Tea"
+  ]
+ },
+ "item": [
+  {
+   "kategori": "Spa",
+   "nama": "\"Divine\" Signature Massage",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 200000,
+     "ket": null
+    },
+    {
+     "menit": 90,
+     "rentang": null,
+     "harga": 275000,
+     "ket": null
+    },
+    {
+     "menit": 120,
+     "rentang": null,
+     "harga": 335000,
+     "ket": null
+    }
+   ],
+   "ket": "Aromatherapy Footbath + Full Body Massage (Combination of Heated Stone & Lomi-Lomi Massage Technique) + Face Acupressure"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Traditional Massage",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 190000,
+     "ket": null
+    },
+    {
+     "menit": 90,
+     "rentang": null,
+     "harga": 265000,
+     "ket": null
+    },
+    {
+     "menit": 120,
+     "rentang": null,
+     "harga": 325000,
+     "ket": null
+    }
+   ],
+   "ket": "Aromatherapy Footbath + Full Body Massage (Combination of Balinese and Thai massage techniques) + Face Acupressure"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Signature Body Scrub",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 220000,
+     "ket": "Aromatherapy Footbath + Full Body Scrub + Exfoliating Massage Technique + Shower + Body Lotion Application"
+    },
+    {
+     "menit": 100,
+     "rentang": null,
+     "harga": 305000,
+     "ket": "Aromatherapy Footbath + Full Body Massage + Full Body Scrub + Shower + Body Lotion Application"
+    }
+   ],
+   "pilihan": {
+    "scrub": [
+     "Rice Milk",
+     "Rose",
+     "Honey",
+     "White Tea"
+    ]
+   }
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Signature Body Mask",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 295000,
+     "ket": "Aromatherapy Footbath + Full Body Scrub + Full Body Mask + Shower"
+    }
+   ]
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Signature Body Wrap",
+   "varian": [
+    {
+     "menit": 120,
+     "rentang": null,
+     "harga": 370000,
+     "ket": "Aromatherapy Footbath + Full Body Massage + Steam + Full Body Scrub + Full Body Mask + Shower + Body Lotion Application"
+    },
+    {
+     "menit": 150,
+     "rentang": null,
+     "harga": 420000,
+     "ket": "Aromatherapy Footbath + Full Body Massage + Steam + Full Body Scrub + Full Body Mask + Milk Bath + Body Lotion Application"
+    }
+   ]
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Body Steam",
+   "varian": [
+    {
+     "menit": 30,
+     "rentang": null,
+     "harga": 85000,
+     "ket": null
+    }
+   ],
+   "grup": "Additional Body Treatment"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Ratus Treatment",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 190000,
+     "ket": "Aromatherapy footbath, Herbal feminine cleanse, Lower body massage & acupressure, Lower body scrub, V-fogging, Body lotion application"
+    },
+    {
+     "menit": 35,
+     "rentang": null,
+     "harga": 95000,
+     "ket": "V-Fogging Only"
+    }
+   ]
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Reflexology Therapy",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 125000,
+     "ket": null
+    }
+   ]
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Classic Manicure",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 105000,
+     "ket": null
+    }
+   ],
+   "grup": "Hand & Foot Therapy"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Classic Pedicure",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 125000,
+     "ket": null
+    }
+   ],
+   "grup": "Hand & Foot Therapy"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Hand Spa",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 145000,
+     "ket": null
+    }
+   ],
+   "grup": "Hand & Foot Therapy",
+   "ket": "Additional: Hand scrub and hand lotion"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Foot Spa",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 190000,
+     "ket": null
+    }
+   ],
+   "grup": "Hand & Foot Therapy",
+   "ket": "Cleaning + shaping + cuticle + massage + scrub + lotion"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Callus",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 200000,
+     "ket": null
+    }
+   ],
+   "grup": "Hand & Foot Therapy"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Hand Spa + Mask By La Palm",
+   "varian": [
+    {
+     "menit": 90,
+     "rentang": null,
+     "harga": 210000,
+     "ket": null
+    }
+   ],
+   "grup": "Hand & Foot Therapy",
+   "ket": "Cleaning + shaping + cuticle + massage + scrub + mask + lotion"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Foot Spa + Mask By La Palm",
+   "varian": [
+    {
+     "menit": 90,
+     "rentang": null,
+     "harga": 220000,
+     "ket": null
+    }
+   ],
+   "grup": "Hand & Foot Therapy",
+   "ket": "Cleaning + shaping + cuticle + massage + scrub + mask + lotion"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Foot Spa + Callus Treatment",
+   "varian": [
+    {
+     "menit": 90,
+     "rentang": null,
+     "harga": 250000,
+     "ket": null
+    }
+   ],
+   "grup": "Hand & Foot Therapy",
+   "ket": "Cleaning + shaping + cuticle + massage + scrub + callus + lotion"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Foot Spa + Callus + Mask By La Palm",
+   "varian": [
+    {
+     "menit": 120,
+     "rentang": null,
+     "harga": 295000,
+     "ket": null
+    }
+   ],
+   "grup": "Hand & Foot Therapy",
+   "ket": "Cleaning + shaping + cuticle + massage + scrub + callus + mask + lotion"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Remove Nail Art",
+   "varian": [
+    {
+     "menit": null,
+     "rentang": null,
+     "harga": 55000,
+     "ket": null
+    }
+   ],
+   "grup": "Additional Treatment"
+  },
+  {
+   "kategori": "Spa",
+   "nama": "Signature Lymphatic Massage",
+   "varian": [
+    {
+     "menit": 120,
+     "rentang": null,
+     "harga": 449000,
+     "ket": "Basic"
+    },
+    {
+     "menit": 150,
+     "rentang": null,
+     "harga": 589000,
+     "ket": "Pro Max (guaranteed 1-3 cm smaller)"
+    }
+   ],
+   "ket": "Aromatherapy Foot Bath + Full Body Massage (with lymphatic techniques)",
+   "paket": [
+    {
+     "nama": "Ultimate 3x",
+     "menit": 120,
+     "harga": 1200000
+    },
+    {
+     "nama": "Supreme 6x",
+     "menit": 120,
+     "harga": 2300000
+    },
+    {
+     "nama": "Ultimate 3x",
+     "menit": 150,
+     "harga": 1580000
+    },
+    {
+     "nama": "Supreme 6x",
+     "menit": 150,
+     "harga": 2850000
+    }
+   ]
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Mom & Kids Package",
+   "varian": [
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 315000,
+     "ket": "Massage (2 orang)"
+    },
+    {
+     "menit": 60,
+     "rentang": null,
+     "harga": 380000,
+     "ket": "Scrub (2 orang)"
+    },
+    {
+     "menit": 120,
+     "rentang": null,
+     "harga": 430000,
+     "ket": "Manicure - Pedicure (2 orang)"
+    }
+   ]
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Face Acupressure (Totok Wajah)",
+   "varian": [
+    {
+     "menit": 45,
+     "rentang": null,
+     "harga": 135000,
+     "ket": null
+    }
+   ]
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Hair Creambath",
+   "varian": [
+    {
+     "menit": null,
+     "rentang": null,
+     "harga": 160000,
+     "ket": null
+    }
+   ],
+   "ket": "Hair Wash + Hair Creambath + Back Massage + Hair Blow Dry",
+   "pilihan": {
+    "creambath": [
+     "All Hair Type",
+     "Aloevera",
+     "Red Pome",
+     "Ginseng",
+     "Kiwi",
+     "Anti Dandruff"
+    ]
+   }
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Hair Spa",
+   "varian": [
+    {
+     "menit": 75,
+     "rentang": null,
+     "harga": 240000,
+     "ket": "Hair Wash + Hair Spa + Back Scrub/Back Massage + Hair Blow Dry"
+    },
+    {
+     "menit": 90,
+     "rentang": null,
+     "harga": 370000,
+     "ket": "HAIR SCALP: Hair Wash + Scalp Treatment + Hair Spa + Back Massage + Back Scrub + Hair Blow Dry"
+    }
+   ],
+   "pilihan": {
+    "hair spa": [
+     "Deep Nourishing (for dry hair, by L'Oreal)",
+     "Repair (for repairing damaged hair)"
+    ]
+   }
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Hair Mask",
+   "varian": [
+    {
+     "menit": 75,
+     "rentang": null,
+     "harga": 190000,
+     "ket": "All Hair Type Mask"
+    },
+    {
+     "menit": 75,
+     "rentang": null,
+     "harga": 390000,
+     "ket": "L'oreal Gold Quinoa + Protein"
+    }
+   ],
+   "pilihan": {
+    "hair mask": [
+     "Classic",
+     "Silk",
+     "Damaged"
+    ]
+   }
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Full Legs",
+   "varian": [
+    {
+     "menit": 30,
+     "rentang": null,
+     "harga": 325000,
+     "ket": null
+    }
+   ],
+   "grup": "Hair Removal Treatment"
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Full Arms",
+   "varian": [
+    {
+     "menit": 30,
+     "rentang": null,
+     "harga": 315000,
+     "ket": null
+    }
+   ],
+   "grup": "Hair Removal Treatment"
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Under Arms",
+   "varian": [
+    {
+     "menit": 30,
+     "rentang": null,
+     "harga": 200000,
+     "ket": null
+    }
+   ],
+   "grup": "Hair Removal Treatment"
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Bikini",
+   "varian": [
+    {
+     "menit": 30,
+     "rentang": null,
+     "harga": 265000,
+     "ket": null
+    }
+   ],
+   "grup": "Hair Removal Treatment"
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Back Massage",
+   "varian": [
+    {
+     "menit": 20,
+     "rentang": null,
+     "harga": 95000,
+     "ket": null
+    }
+   ],
+   "grup": "Additional Hair Treatment"
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Back Scrub",
+   "varian": [
+    {
+     "menit": 20,
+     "rentang": null,
+     "harga": 95000,
+     "ket": null
+    }
+   ],
+   "grup": "Additional Hair Treatment"
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Hair Wash & Blow Dry",
+   "varian": [
+    {
+     "menit": 30,
+     "rentang": null,
+     "harga": 95000,
+     "ket": null
+    }
+   ],
+   "grup": "Additional Hair Treatment"
+  },
+  {
+   "kategori": "Beauty",
+   "nama": "Hair Wash & Blow Style",
+   "varian": [
+    {
+     "menit": 30,
+     "rentang": null,
+     "harga": 115000,
+     "ket": null
+    }
+   ],
+   "grup": "Additional Hair Treatment"
+  }
+ ]
+}
