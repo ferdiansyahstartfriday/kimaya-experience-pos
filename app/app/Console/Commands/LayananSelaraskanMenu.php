@@ -20,6 +20,7 @@ class LayananSelaraskanMenu extends Command
         ['Ombre / French', 15, 10000],
         ['Marble', 15, 5000],
         ['Mask By La Palm', 60, 130000],
+        ['Nail Art 250.000', 90, 250000],   // menu: Nail Art 200-250rb; aplikasi menolak 2 varian semenit, jadi layanan terpisah
     ];
 
     public function handle(): int
