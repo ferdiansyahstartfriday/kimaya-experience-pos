@@ -1,6 +1,6 @@
 import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
-import { Badge, Btn, Field, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
+import { Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import { num } from '@/lib/format';
 import type { Paged } from '@/types';
 
@@ -19,12 +19,43 @@ function Konfirmasi({ title, sub, onYes, onClose }: { title: string; sub: string
     );
 }
 
-const SelectProduk = ({ products, value, onChange }: { products: ProdukOpt[]; value: string; onChange: (v: string) => void }) => (
-    <select className={inputCls} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Pilih produk</option>
-        {products.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.unit})</option>)}
-    </select>
-);
+// Dropdown ke bawah dengan kolom cari (nama atau SKU); klik di luar menutup
+const SelectProduk = ({ products, value, onChange }: { products: ProdukOpt[]; value: string; onChange: (v: string) => void }) => {
+    const [buka, setBuka] = useState(false);
+    const [q, setQ] = useState('');
+    const dipilih = products.find((p) => String(p.id) === value);
+    const daftar = products.filter((p) => (p.name + ' ' + p.sku).toLowerCase().includes(q.trim().toLowerCase()));
+    const tutup = () => { setBuka(false); setQ(''); };
+
+    return (
+        <div className="relative">
+            <button type="button" onClick={() => setBuka(!buka)} className={`${inputCls} flex items-center justify-between gap-2 text-left`}>
+                <span className={`truncate ${dipilih ? '' : 'text-[#8C8C8C]'}`}>{dipilih ? `${dipilih.name} (${dipilih.unit})` : 'Pilih produk'}</span>
+                <svg viewBox="0 0 20 20" className="size-4 shrink-0 text-[#8C8C8C]" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 8 5 5 5-5" /></svg>
+            </button>
+            {buka && (
+                <>
+                    <div className="fixed inset-0 z-10" onClick={tutup} />
+                    <div className="absolute left-0 right-0 top-full z-20 mt-1 rounded-2xl border border-[#E4E4E4] bg-white p-2 shadow-lg">
+                        <label className="flex h-10 items-center gap-2 rounded-xl bg-[#F7F7F7] px-3">
+                            <Icon name="search" className="size-4 shrink-0 text-[#8C8C8C]" />
+                            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau SKU" className="w-full min-w-0 bg-transparent text-[13px] outline-none" />
+                        </label>
+                        <div className="mt-2 max-h-56 overflow-y-auto">
+                            {daftar.map((p) => (
+                                <button key={p.id} type="button" onClick={() => { onChange(String(p.id)); tutup(); }} className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-[13px] hover:bg-pri-tint ${String(p.id) === value ? 'bg-pri-tint font-semibold' : ''}`}>
+                                    <span className="min-w-0 truncate">{p.name}</span>
+                                    <span className="shrink-0 text-[11px] text-[#8C8C8C]">{p.sku} · {p.unit}</span>
+                                </button>
+                            ))}
+                            {!daftar.length && <p className="py-4 text-center text-[12px] text-[#8C8C8C]">Tidak ada produk yang cocok.</p>}
+                        </div>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+};
 
 // ---------- Bahan layanan: berlaku di semua cabang. 1 bahan = terpotong otomatis, 2+ bahan = CS memilih satu di Agenda saat Mulai dikerjakan.
 export function ResepSection({ serviceId, materials, products, canEdit }: { serviceId: number; materials: Paged<Bahan>; products: ProdukOpt[]; canEdit: boolean }) {

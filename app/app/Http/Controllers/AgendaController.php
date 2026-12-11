@@ -57,7 +57,7 @@ class AgendaController extends Controller
         ], DB::select('SELECT i.id, i.appointment_id, i.therapist_id, i.start_at, i.end_at, a.status, c.name AS customer, s.name AS service, v.duration_min, '.self::DIBAYAR.' AS dibayar
             FROM appointment_items i JOIN appointments a ON a.id = i.appointment_id JOIN customers c ON c.id = a.customer_id
             JOIN service_variants v ON v.id = i.variant_id JOIN services s ON s.id = v.service_id
-            WHERE a.branch_id = ? AND i.start_at >= ? AND i.start_at < ? ORDER BY i.start_at', [$cabang, $dari, $sampai]));
+            WHERE a.branch_id = ? AND a.status NOT IN (\'cancelled\', \'no_show\') AND i.start_at >= ? AND i.start_at < ? ORDER BY i.start_at', [$cabang, $dari, $sampai]));
 
         $awal = array_filter([...array_column($terapis, 'mulai'), ...array_column($blok, 's')], 'is_int');
         $akhir = array_filter([...array_column($terapis, 'selesai'), ...array_column($blok, 'e')], 'is_int');
@@ -73,7 +73,7 @@ class AgendaController extends Controller
             'rentang' => ['dari' => $awal ? intdiv(min($awal), 60) * 60 : 9 * 60, 'sampai' => $akhir ? (int) ceil(max($akhir) / 60) * 60 : 18 * 60],
             'jumlah' => (int) DB::selectOne("SELECT COUNT(*) AS n FROM appointments WHERE branch_id = ? AND start_at >= ? AND start_at < ? AND status NOT IN ('cancelled','no_show')", [$cabang, $dari, $sampai])->n,
             'belumBayar' => array_map(fn ($a) => $this->baris($a), $this->ringkas('a.branch_id = ? AND a.start_at >= ? AND a.start_at < ? AND '.self::BELUM_BAYAR, [$cabang, $dari, $sampai])),
-            'besok' => ['tgl' => $besok, 'rows' => array_map(fn ($a) => $this->baris($a, 'pengingat', $namaCabang), $this->ringkas("a.branch_id = ? AND a.start_at >= ? AND a.start_at < ? AND a.status = 'booked'", [$cabang, $bDari, $bSampai]))],
+            'besok' => ['tgl' => $besok, 'rows' => array_map(fn ($a) => $this->baris($a, 'pengingat', $namaCabang), $this->gabungPelanggan($this->ringkas("a.branch_id = ? AND a.start_at >= ? AND a.start_at < ? AND a.status = 'booked'", [$cabang, $bDari, $bSampai])))],
             'selected' => $selected,
             'form' => $ubah ? $this->formData($cabang, $request) : null,
         ]);
@@ -375,8 +375,14 @@ class AgendaController extends Controller
     public function wa(Request $request, int $id)
     {
         $this->milik($request, $id);
-        $kolom = $request->validate(['jenis' => 'required|in:konfirmasi,pengingat'])['jenis'] === 'konfirmasi' ? 'confirmation_sent_at' : 'reminder_sent_at';
-        DB::update("UPDATE appointments SET $kolom = NOW() WHERE id = ?", [$id]);
+        $d = $request->validate(['jenis' => 'required|in:konfirmasi,pengingat', 'ids' => 'array|max:20', 'ids.*' => 'integer']);
+        $kolom = $d['jenis'] === 'konfirmasi' ? 'confirmation_sent_at' : 'reminder_sent_at';
+        // satu tombol WA bisa mewakili beberapa agenda pelanggan yang sama (Reservasi besok)
+        $ids = array_values(array_unique([$id, ...($d['ids'] ?? [])]));
+        foreach ($ids as $i) {
+            $this->milik($request, (int) $i);
+        }
+        DB::update("UPDATE appointments SET $kolom = NOW() WHERE id IN (".implode(',', array_fill(0, count($ids), '?')).')', $ids);
 
         return back();
     }
@@ -447,10 +453,37 @@ class AgendaController extends Controller
             WHERE $where GROUP BY a.id ORDER BY a.start_at", $bind);
     }
 
+    // Reservasi besok: satu baris per pelanggan (agenda-agendanya digabung) supaya satu tombol WA mencakup semuanya
+    private function gabungPelanggan(array $rows): array
+    {
+        $out = [];
+        foreach ($rows as $a) {
+            if (! isset($out[$a->customer_id])) {
+                $a->ids = [$a->id];
+                $out[$a->customer_id] = $a;
+
+                continue;
+            }
+            $o = $out[$a->customer_id];
+            if (count($o->ids) === 1) {
+                $o->layanan = $this->jam($o->start_at).' '.$o->layanan;
+            }
+            $o->layanan .= '; '.$this->jam($a->start_at).' '.$a->layanan;
+            $o->terapis = implode(', ', array_unique([...explode(', ', $o->terapis), ...explode(', ', $a->terapis)]));
+            $o->total += $a->total;
+            $o->ids[] = $a->id;
+            if (! $a->reminder_sent_at) {
+                $o->reminder_sent_at = null;   // masih ada agenda yang belum diingatkan
+            }
+        }
+
+        return array_values($out);
+    }
+
     // Baris panel samping (Belum dibayar / Reservasi besok); $jenisWa terisi = sertakan tautan WhatsApp
     private function baris(object $a, ?string $jenisWa = null, string $cabang = ''): array
     {
-        $r = ['id' => $a->id, 'customer' => $a->customer, 'jam' => $this->jam($a->start_at), 'layanan' => $a->layanan, 'terapis' => $a->terapis, 'total' => (int) $a->total];
+        $r = ['id' => $a->id, 'customer' => $a->customer, 'jam' => $this->jam($a->start_at), 'layanan' => $a->layanan, 'terapis' => $a->terapis, 'total' => (int) $a->total, 'ids' => $a->ids ?? [(int) $a->id]];
         if ($jenisWa) {
             $kirim = $jenisWa === 'konfirmasi' ? $a->confirmation_sent_at : $a->reminder_sent_at;
             $r += ['wa' => $this->urlWa($a, $jenisWa, $cabang), 'jenis' => $jenisWa, 'terkirim' => $kirim ? $this->jam($kirim) : null];

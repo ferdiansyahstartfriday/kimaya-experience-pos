@@ -26,39 +26,10 @@ const gabung = (rows: Blok[]) => rows.reduce<Blok[]>((acc, b) => {
     return acc;
 }, []);
 
-const batal = (b: Blok) => b.status === 'cancelled' || b.status === 'no_show';
-
-// Agenda batal / tidak datang tidak lagi menempel di terapis: satu kartu per agenda, kartu yang jamnya bertumpuk dibagi ke jalur sejajar
-const lajur = (rows: Blok[]) => {
-    const per = Object.values(rows.reduce<Record<number, Blok>>((a, b) => {
-        const x = a[b.agenda];
-        a[b.agenda] = x ? { ...x, s: Math.min(x.s, b.s), e: Math.max(x.e, b.e), layanan: `${x.layanan} + ${b.layanan}` } : b;
-        return a;
-    }, {})).sort((p, q) => p.s - q.s);
-    const kartu: { b: Blok; j: number; jalur: number }[] = [];
-    let akhir: number[] = [];   // jam selesai terakhir tiap jalur pada kelompok kartu yang saling bertumpuk
-    let awal = 0;               // indeks kartu pertama kelompok ini
-    const tutup = () => kartu.slice(awal).forEach((k) => { k.jalur = akhir.length; });
-    per.forEach((b) => {
-        if (akhir.length && Math.max(...akhir) <= b.s) {   // tidak bertumpuk lagi: kelompok baru, lebar jalur dihitung ulang
-            tutup();
-            akhir = [];
-            awal = kartu.length;
-        }
-        const j = akhir.findIndex((e) => e <= b.s);
-        const pakai = j < 0 ? akhir.length : j;
-        akhir[pakai] = b.e;
-        kartu.push({ b, j: pakai, jalur: 1 });
-    });
-    tutup();
-    return { kartu };
-};
-
 export default function AgendaIndex(props: Props) {
     const { branches, cabang, cabangNama, tgl, today, terapis, rentang, jumlah, belumBayar, besok, selected, form } = props;
     const { can, auth } = usePage<SharedProps>().props;
-    const blok = gabung(props.blok.filter((b) => !batal(b)));
-    const dibatalkan = lajur(props.blok.filter(batal));
+    const blok = gabung(props.blok);
     const [baru, setBaru] = useState(!!form?.customer);   // datang dari "Buat agenda" di Customer
     const [libur, setLibur] = useState<Terapis | null>(null);
     const [now, setNow] = useState(wibMenit());
@@ -68,7 +39,7 @@ export default function AgendaIndex(props: Props) {
     const y = (m: number) => ((m - rentang.dari) / 60) * H;
     const jamList = Array.from({ length: (rentang.sampai - rentang.dari) / 60 + 1 }, (_, i) => rentang.dari + i * 60);
     const garis = { backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${H - 1}px, #EEEEEE ${H - 1}px, #EEEEEE ${H}px)` };
-    const kolom = `56px repeat(${Math.max(1, terapis.length)}, minmax(120px, 1fr))${dibatalkan.kartu.length ? ' minmax(200px, 1fr)' : ''}`;
+    const kolom = `56px repeat(${Math.max(1, terapis.length)}, minmax(120px, 1fr))`;
     const pill = 'h-10 rounded-full bg-[#F4F4F4] px-5 text-[13px] font-medium outline-none';
 
     return (
@@ -108,12 +79,6 @@ export default function AgendaIndex(props: Props) {
                                     </span>
                                 </button>
                             ))}
-                            {dibatalkan.kartu.length > 0 && (
-                                <div className="flex items-center gap-2 px-1.5 pb-3">
-                                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#FDE8E6] text-[11px] font-semibold text-[#E5483B]">{dibatalkan.kartu.length}</span>
-                                    <span className="block truncate text-[14px] font-semibold text-[#E5483B]">Dibatalkan</span>
-                                </div>
-                            )}
 
                             <div className="relative" style={{ height: tinggi }}>
                                 {jamList.map((m) => <span key={m} className="absolute right-2 -translate-y-1/2 text-[12px] text-[#8C8C8C]" style={{ top: y(m) }}>{jamStr(m)}</span>)}
@@ -137,22 +102,6 @@ export default function AgendaIndex(props: Props) {
                                     })}
                                 </div>
                             ))}
-                            {dibatalkan.kartu.length > 0 && (
-                                <div className="relative border-l border-[#EEEEEE]" style={{ height: tinggi, ...garis }}>
-                                    {dibatalkan.kartu.map(({ b, j, jalur }) => {
-                                        const c = ST[b.status];
-                                        const lebar = 100 / jalur;
-                                        return (
-                                            <button key={b.agenda} onClick={() => nav({ buka: String(b.agenda) })} className={`absolute overflow-hidden rounded-lg px-2.5 py-1.5 text-left ${selected?.id === b.agenda ? 'ring-2 ring-pri' : ''}`}
-                                                style={{ top: y(b.s) + 2, height: Math.max(28, ((b.e - b.s) / 60) * H - 4), left: `calc(${j * lebar}% + 4px)`, width: `calc(${lebar}% - 8px)`, background: c.bg, borderLeft: `4px solid ${c.bar}` }}>
-                                                <span className="block truncate text-[11px]" style={{ color: c.fg }}>{jamStr(b.s)} - {jamStr(b.e)} · {c.label}</span>
-                                                <span className="block truncate text-[13px] font-bold text-[#8C8C8C] line-through">{b.customer}</span>
-                                                <span className="block truncate text-[11px] text-[#5F5F5F]">{b.layanan}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
                             {tgl === today && now >= rentang.dari && now <= rentang.sampai && (
                                 <div className="pointer-events-none relative" style={{ gridColumn: '1 / -1', gridRow: 2, height: 0, top: y(now) }}>
                                     <span className="absolute -top-3 left-0 rounded-full bg-[#E5483B] px-2 py-0.5 text-[12px] font-semibold text-white">{jamStr(now)}</span>
@@ -182,11 +131,13 @@ export default function AgendaIndex(props: Props) {
 
                     <Kartu judul="Reservasi besok" sub={`${tglPanjang(besok.tgl)} · kirim pengingat H-1`} n={besok.rows.length} tone="gold">
                         {besok.rows.length === 0 && <p className="text-[13px] text-[#8C8C8C]">Belum ada reservasi.</p>}
-                        {besok.rows.map((a) => <Pengingat key={a.id} a={a} bisa={can.agendaUbah} />)}
+                        <div className="max-h-[320px] overflow-y-auto pr-1">
+                            {besok.rows.map((a) => <Pengingat key={a.id} a={a} bisa={can.agendaUbah} />)}
+                        </div>
                     </Kartu>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 rounded-3xl bg-white p-5 text-[13px]">
-                        {(['booked', 'arrived', 'in_progress', 'done', 'cancelled'] as const).map((s) => (
+                        {(['booked', 'arrived', 'in_progress', 'done'] as const).map((s) => (
                             <span key={s} className="flex items-center gap-2"><i className="h-4 w-1 rounded-full" style={{ background: ST[s].bar }} />{ST[s].label}</span>
                         ))}
                     </div>
@@ -210,9 +161,9 @@ const Kartu = ({ judul, sub, n, tone, children }: { judul: string; sub: string; 
     </div>
 );
 
-// Satu baris "Reservasi besok": sudah terkirim = centang + jam; belum = tombol hijau Kirim WA (wa.me, CS tinggal tekan kirim)
+// Satu baris "Reservasi besok" = satu pelanggan (semua agendanya besok): sudah terkirim = centang + jam; belum = tombol hijau Kirim WA (wa.me, CS tinggal tekan kirim)
 function Pengingat({ a, bisa }: { a: Baris; bisa: boolean }) {
-    const catat = () => router.post(`/agenda/${a.id}/wa`, { jenis: 'pengingat' }, { preserveScroll: true, preserveState: true });
+    const catat = () => router.post(`/agenda/${a.id}/wa`, { jenis: 'pengingat', ids: a.ids }, { preserveScroll: true, preserveState: true });
     return (
         <div className="flex items-center justify-between border-b border-[#F0F0F0] py-2.5 last:border-0">
             <button onClick={() => nav({ buka: String(a.id) })} className="min-w-0 text-left">

@@ -427,6 +427,20 @@ class AgendaTest extends TestCase
         $this->get('/agenda?tgl=ngawur')->assertInertia(fn (Assert $p) => $p->where('tgl', '2026-11-26'));   // tanggal rusak -> hari ini
     }
 
+    public function test_reservasi_besok_satu_baris_per_pelanggan_dan_satu_tombol_wa_mencatat_semua_agendanya(): void
+    {
+        $this->as('cs');
+        $x = $this->agenda('10:00', 60, 'booked', $this->aya, '2026-12-02');
+        $y = $this->agenda('14:00', 60, 'booked', $this->bela, '2026-12-02');   // pelanggan yang sama, agenda terpisah
+
+        $this->get('/agenda?tgl='.self::HARI)->assertInertia(fn (Assert $p) => $p
+            ->has('besok.rows', 1)->where('besok.rows.0.ids', [$x, $y])->where('besok.rows.0.jam', '10.00')
+            ->where('besok.rows.0.wa', fn ($u) => str_contains($u, '14.00')));
+
+        $this->post("/agenda/$x/wa", ['jenis' => 'pengingat', 'ids' => [$x, $y]])->assertRedirect();
+        $this->assertSame(2, DB::table('appointments')->whereIn('id', [$x, $y])->whereNotNull('reminder_sent_at')->count());
+    }
+
     public function test_hapus_layanan_jam_lain_tidak_bergeser_layanan_terakhir_dan_yang_sudah_dibayar_ditolak(): void
     {
         $this->as('cs');
@@ -462,8 +476,8 @@ class AgendaTest extends TestCase
         $this->agenda('11:00', 60, 'no_show', $zeta);
         $this->agenda('12:00', 60, 'booked', $this->aya);
 
-        // batal tetap dikirim di blok (kolom "Dibatalkan" dibentuk di frontend), tapi Zeta tidak lagi punya kolom
-        $this->get('/agenda?tgl='.self::HARI)->assertInertia(fn (Assert $p) => $p->has('terapis', 2)->has('blok', 3));
+        // agenda batal dan tidak datang tidak ditampilkan di kalender (keputusan user 11 Des), dan Zeta tidak lagi punya kolom
+        $this->get('/agenda?tgl='.self::HARI)->assertInertia(fn (Assert $p) => $p->has('terapis', 2)->has('blok', 1));
 
         // detail agenda batal tidak lagi memberi tanda bentrok dengan agenda aktif di jam yang sama; agenda aktif itu sendiri tetap diberi tanda
         $batal = $this->agenda('12:00', 60, 'cancelled', $this->aya);

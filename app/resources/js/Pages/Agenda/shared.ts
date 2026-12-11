@@ -3,7 +3,7 @@ import type { CabangOpt } from '@/Components/CabangScope';
 
 export type Terapis = { id: number; name: string; aktif: boolean; tipe: 'kerja' | 'libur' | 'cuti'; alasan: string | null; mulai: number | null; selesai: number | null };
 export type Blok = { id: number; agenda: number; terapis: number; status: Status; customer: string; layanan: string; bayar: boolean; dibayar: boolean; s: number; e: number };
-export type Baris = { id: number; customer: string; jam: string; layanan: string; terapis: string; total: number; wa?: string | null; jenis?: 'konfirmasi' | 'pengingat'; terkirim?: string | null };
+export type Baris = { id: number; ids: number[]; customer: string; jam: string; layanan: string; terapis: string; total: number; wa?: string | null; jenis?: 'konfirmasi' | 'pengingat'; terkirim?: string | null };
 export type Status = 'booked' | 'arrived' | 'in_progress' | 'done' | 'cancelled' | 'no_show';
 export type Detail = {
     id: number; number: string; tgl: string; status: Status; source: string; notes: string | null; total: number; bayar: boolean; dibayar: boolean; alasan: string | null;
