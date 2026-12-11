@@ -79,6 +79,14 @@ class LayananLengkapiTest extends TestCase
         $this->assertSame(0, DB::table('services')->where('branch_id', $this->cab['TEST'])->count());
     }
 
+    public function test_lewati_tidak_menyebar_layanan_yang_namanya_cocok(): void
+    {
+        $this->layanan('A', '(New Customer) Pijat', [60 => [99, 1]]);
+        $this->artisan('layanan:lengkapi', ['--lewati' => '(New Customer)'])->assertSuccessful();
+        $this->assertNull($this->harga('B', '(New Customer) Pijat', 60));
+        $this->assertSame(150, $this->harga('B', 'X', 90));   // yang lain tetap disebar
+    }
+
     public function test_dry_run_tidak_menyimpan_dan_perintah_aman_diulang(): void
     {
         $awal = $this->snapshot();

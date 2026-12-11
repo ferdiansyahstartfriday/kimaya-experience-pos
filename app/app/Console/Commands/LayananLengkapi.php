@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 // harganya mengikuti sumber. Bahan layanan baru disalin dari sumber. Aman diulang (hasil kedua = tidak ada perubahan).
 class LayananLengkapi extends Command
 {
-    protected $signature = 'layanan:lengkapi {--dry-run : hitung dan tulis laporan tanpa menyimpan} {--kecuali=TEST : kode cabang yang dilewati, pisah koma}';
+    protected $signature = 'layanan:lengkapi {--dry-run : hitung dan tulis laporan tanpa menyimpan} {--kecuali=TEST : kode cabang yang dilewati, pisah koma} {--lewati= : potongan nama layanan yang tidak disebar, pisah koma (mis. "(New Customer)")}';
 
     protected $description = 'Lengkapi layanan dan varian semua cabang outlet dari gabungan katalog (tidak menimpa harga yang ada)';
 
@@ -26,6 +26,7 @@ class LayananLengkapi extends Command
 
             return self::FAILURE;
         }
+        $lewatiNama = array_filter(array_map(fn ($p) => mb_strtolower(trim($p)), explode(',', (string) $this->option('lewati'))));
         $kode = $cab->pluck('code', 'id')->all();
         $ids = implode(',', array_keys($kode));
 
@@ -41,6 +42,9 @@ class LayananLengkapi extends Command
         $ada = [];   // ada["nama|durasi"][cabang] = harga
         foreach ($kat as $b => $layanan) {
             foreach ($layanan as $n => $s) {
+                if (collect($lewatiNama)->contains(fn ($p) => str_contains($n, $p))) {
+                    continue;   // dikecualikan: tidak ikut gabungan dan tidak disebar
+                }
                 foreach ($s['aktif'] ? $s['var'] : [] as $d => $v) {
                     if ($v['aktif']) {
                         $aktif[$b]["$n|$d"] = $v['harga'];
