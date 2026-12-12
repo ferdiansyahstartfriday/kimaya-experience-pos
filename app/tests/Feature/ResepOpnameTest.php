@@ -80,6 +80,25 @@ class ResepOpnameTest extends TestCase
         $this->assertSame(1, DB::table('service_materials')->count());
     }
 
+    public function test_tambah_banyak_bahan_sekaligus_ke_satu_kelompok(): void
+    {
+        $this->as('admin');
+        $oil2 = $this->produk('OIL2', 'Oil Lavender', 'ml', 1);
+        $kirim = fn (array $items, ?int $grup) => $this->post("/layanan/{$this->svc}/bahan", ['is_choice' => (bool) $grup, 'choice_group' => $grup, 'items' => $items]);
+
+        $kirim([['product_id' => $this->minyak, 'qty' => 10], ['product_id' => $oil2, 'qty' => 10]], 2)->assertSessionHasNoErrors();
+        $kirim([['product_id' => $this->handuk, 'qty' => 1]], null)->assertSessionHasNoErrors();
+        $this->assertEqualsCanonicalizing([[$this->minyak, 1, 2], [$oil2, 1, 2], [$this->handuk, 0, 1]],
+            DB::table('service_materials')->get()->map(fn ($m) => [(int) $m->product_id, (int) $m->is_choice, (int) $m->choice_group])->all());
+
+        // satu yang sudah dipakai atau qty kosong: semua ditolak, tidak ada yang tersimpan sebagian
+        $baru = $this->produk('SCRUB', 'Scrub', 'gr', 1);
+        $kirim([['product_id' => $baru, 'qty' => 5], ['product_id' => $oil2, 'qty' => 5]], 3)->assertSessionHasErrors('items.1.product_id');
+        $kirim([['product_id' => $baru, 'qty' => '']], 3)->assertSessionHasErrors('items.0.qty');
+        $this->assertSame(3, DB::table('service_materials')->count());
+        $this->get("/layanan?id={$this->svc}&cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->has('bahanAda', 3));
+    }
+
     public function test_produk_yang_dipakai_resep_tidak_bisa_dihapus(): void
     {
         $this->as('admin');

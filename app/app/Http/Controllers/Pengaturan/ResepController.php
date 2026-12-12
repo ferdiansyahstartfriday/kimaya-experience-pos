@@ -15,8 +15,26 @@ class ResepController extends Controller
     public function storeBahan(Request $request, int $serviceId)
     {
         Cabang::izinkanLayanan($request, $serviceId);
-        $d = $this->bahan($request, $serviceId);
-        DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice, choice_group) VALUES (?, ?, ?, ?, ?)', [$serviceId, $d['product_id'], $d['qty'], $d['is_choice'], $d['choice_group']]);
+        // banyak bahan sekaligus ke satu kelompok (Tetap / Bahan N); satu product_id+qty = format lama, tetap diterima
+        if (! $request->has('items')) {
+            $b = $this->bahan($request, $serviceId);
+            DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice, choice_group) VALUES (?, ?, ?, ?, ?)', [$serviceId, $b['product_id'], $b['qty'], $b['is_choice'], $b['choice_group']]);
+
+            return back();
+        }
+        $d = $request->validate([
+            'items' => 'required|array|min:1|max:50',
+            'items.*.product_id' => ['required', 'distinct', Rule::exists('products', 'id')->where('is_active', 1), Rule::unique('service_materials', 'product_id')->where('service_id', $serviceId)],
+            'items.*.qty' => 'required|integer|min:1|max:10000000',
+            'is_choice' => 'boolean',
+            'choice_group' => 'required_if:is_choice,1|nullable|integer|min:1|max:20',
+        ], ['items.*.product_id.unique' => 'Bahan ini sudah ada di layanan ini, ubah qty-nya saja.', 'items.*.qty.required' => 'Isi qty bahan yang dicentang.']);
+        $pilihan = (int) ($d['is_choice'] ?? false);
+        DB::transaction(function () use ($d, $serviceId, $pilihan) {
+            foreach ($d['items'] as $i) {
+                DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice, choice_group) VALUES (?, ?, ?, ?, ?)', [$serviceId, $i['product_id'], $i['qty'], $pilihan, $pilihan ? (int) $d['choice_group'] : 1]);
+            }
+        });
 
         return back();
     }

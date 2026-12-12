@@ -50,7 +50,8 @@ class LayananController extends Controller
             'variants' => $variants,
             'materials' => $materials,
             // semua angka kelompok bahan pilihan yang sudah dipakai layanan ini (tidak kena paginasi materials)
-            'bahanKelompok' => $service ? array_column(DB::select('SELECT DISTINCT choice_group FROM service_materials WHERE service_id = ? AND is_choice = 1 ORDER BY choice_group', [$id]), 'choice_group') : [],
+            // semua bahan layanan (tidak dipaging): form tambah menandai produk yang sudah dipakai + daftar kelompok
+            'bahanAda' => $service ? DB::select('SELECT product_id, is_choice, choice_group FROM service_materials WHERE service_id = ?', [$id]) : [],
             'products' => DB::select('SELECT id, sku, name, unit FROM products WHERE is_active = 1 ORDER BY name'),
             'branches' => $branches,
             'cabang' => $cabang,
