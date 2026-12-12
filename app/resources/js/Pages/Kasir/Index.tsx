@@ -55,13 +55,13 @@ export default function Kasir(props: Props) {
     const adaMember = lines.some((l) => l.discount.kind === 'member');
     const kategori = [...new Set(layanan.map((s) => s.kategori))];
 
-    // ---- diskon otomatis: member untuk layanan yang berhak; dicabut bila customer bukan member
+    // ---- diskon member/ulang tahun dipilih manual oleh kasir (dropdown), tidak otomatis; tapi tetap dicabut otomatis
+    // bila jadi tidak berhak lagi (customer diganti, bukan member, treatment tidak eligible, dsb)
     const nilai = (l: Line, c: Cust | null): Line => {
         const d = l.discount;
         if (l.type !== 'service' || l.package_item_id) return l;
         if (d.kind === 'birthday' && !(c?.birthday && !c.birthday.claimed && l.variant_id === c.birthday.variantId)) return { ...l, discount: { kind: 'none' } };
         if (d.kind === 'member' && !(c?.memberId && eligible(l.variant_id))) return { ...l, discount: { kind: 'none' } };
-        if (d.kind === 'none' && c?.memberId && eligible(l.variant_id)) return { ...l, discount: { kind: 'member' } };
 
         return l;
     };
@@ -177,7 +177,7 @@ export default function Kasir(props: Props) {
 
         return [
             { v: 'none', t: 'Tanpa diskon', off: false },
-            ...(cust?.memberId && l.type === 'service' && eligible(l.variant_id) ? [{ v: 'member', t: `Member ${member.percent}% (otomatis)`, off: false }] : []),
+            ...(cust?.memberId && l.type === 'service' && eligible(l.variant_id) ? [{ v: 'member', t: `Member ${member.percent}%`, off: false }] : []),
             ...(ultah ? [{ v: 'birthday', t: 'Ulang tahun (gratis)', off: false }] : []),
             ...diskon.map((d) => ({ v: `preset:${d.id}`, t: `${d.name} (${d.type === 'percent' ? `${d.value}%` : rp(d.value)})`, off: !bebas })),
             { v: 'manual', t: 'Manual...', off: !bebas },
