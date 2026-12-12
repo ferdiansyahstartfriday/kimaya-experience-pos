@@ -36,7 +36,7 @@ class FakturController extends Controller
                 }
             }
         }
-        $bayar = DB::select('SELECT p.amount, p.tendered, p.points_used, p.reference, m.name, m.type, vc.name AS voucher_name, vc.balance AS voucher_balance FROM sale_payments p JOIN payment_methods m ON m.id = p.payment_method_id LEFT JOIN voucher_codes vc ON vc.id = p.voucher_code_id WHERE p.sale_id = ? ORDER BY m.type = \'voucher\' DESC, p.id', [$id]);
+        $bayar = DB::select('SELECT p.id, p.amount, p.tendered, p.points_used, p.reference, p.payment_method_id, p.settlement_id, m.name, m.type, vc.name AS voucher_name, vc.balance AS voucher_balance FROM sale_payments p JOIN payment_methods m ON m.id = p.payment_method_id LEFT JOIN voucher_codes vc ON vc.id = p.voucher_code_id WHERE p.sale_id = ? ORDER BY m.type = \'voucher\' DESC, p.id', [$id]);
         $cust = $s->customer_id ? DB::selectOne('SELECT id, name, member_id, member_sale_id FROM customers WHERE id = ?', [$s->customer_id]) : null;
         // kode voucher yang terbit dari faktur ini (untuk struk, QR, dan Kirim WA ke pembeli)
         $hp = $s->customer_id ? DB::table('customers')->where('id', $s->customer_id)->value('phone') : null;
@@ -99,6 +99,8 @@ class FakturController extends Controller
             // terapis cabang faktur untuk Koreksi komisi (baris voucher tidak berkomisi)
             'terapisCabang' => $cs ? [] : DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'terapis' ORDER BY name", [$s->branch_id]),
             'tips' => DB::select('SELECT t.name, x.amount FROM sale_tips x JOIN therapists t ON t.id = x.therapist_id WHERE x.sale_id = ? ORDER BY x.id', [$id]),
+            // metode bayar buat koreksi baris pembayaran (voucher/poin tidak lewat sini, lihat ubahPembayaran)
+            'metode' => DB::select("SELECT id, name, type FROM payment_methods WHERE is_active = 1 AND type NOT IN ('voucher', 'point') AND (NOT EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id) OR EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id AND x.branch_id = ?)) ORDER BY FIELD(type, 'cash', 'qris', 'edc', 'transfer'), name", [$s->branch_id]),
             'riwayat' => $riwayat, 'vouchers' => $kodeJual, 'waVoucher' => ['url' => $waSemua, 'jumlah' => count($aktif)],
             'pengajuan' => $pengajuan ? end($pengajuan) : null,   // pengajuan terakhir menentukan tombol di layar
         ]);
@@ -161,6 +163,94 @@ class FakturController extends Controller
             }
             DB::insert('INSERT INTO sale_requests (sale_id, type, reason, requested_by, requested_at) VALUES (?, ?, ?, ?, ?)', [$id, $d['type'], trim($d['reason']), $u->id, now()->toDateTimeString()]);
             Audit::catat($u->id, 'penjualan.ajukan_'.$d['type'], 'sales', $id, null, ['invoice' => $s->invoice_no, 'alasan' => trim($d['reason'])]);
+        });
+
+        return back();
+    }
+
+    // Ganti customer yang tertaut ke faktur selesai (mis. salah pilih saat transaksi). Poin dan kode voucher yang terbit dari
+    // faktur ini ikut pindah ke customer baru; kalau faktur ini yang membuat customer lama jadi member, status member ikut
+    // pindah (kecuali customer baru sudah member sendiri). Wajib alasan, tercatat audit. Voucher MILIK ORANG LAIN yang dipakai
+    // (bukan diterbitkan) di faktur ini tidak ikut pindah karena tidak terkait identitas pembeli faktur.
+    public function ubahCustomer(Request $request, int $id)
+    {
+        $d = $request->validate(['customer_id' => 'required|integer|exists:customers,id', 'reason' => 'required|string|min:3|max:255']);
+        $u = $request->user();
+
+        DB::transaction(function () use ($id, $d, $u) {
+            $s = DB::selectOne('SELECT id, branch_id, customer_id, status, origin, invoice_no FROM sales WHERE id = ? FOR UPDATE', [$id]);
+            abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
+            if ($s->origin === 'zenwel') {
+                throw ValidationException::withMessages(['customer_id' => 'Faktur riwayat Zenwel tidak bisa dikoreksi.']);
+            }
+            if ($s->status !== 'completed') {
+                throw ValidationException::withMessages(['customer_id' => 'Faktur void tidak bisa dikoreksi.']);
+            }
+            if ((int) $s->customer_id === (int) $d['customer_id']) {
+                throw ValidationException::withMessages(['customer_id' => 'Customer tidak berubah.']);
+            }
+            $lama = $s->customer_id ? DB::selectOne('SELECT id, name, member_id, member_since, member_sale_id FROM customers WHERE id = ?', [$s->customer_id]) : null;
+            $baru = DB::selectOne('SELECT id, name, member_id FROM customers WHERE id = ?', [$d['customer_id']]);
+
+            DB::update('UPDATE sales SET customer_id = ? WHERE id = ?', [$d['customer_id'], $id]);
+            DB::update('UPDATE point_ledger SET customer_id = ? WHERE sale_id = ?', [$d['customer_id'], $id]);
+            DB::update('UPDATE voucher_codes SET customer_id = ? WHERE sale_id = ?', [$d['customer_id'], $id]);
+
+            if ($lama && (int) $lama->member_sale_id === $id && ! $baru->member_id) {
+                DB::update('UPDATE customers SET member_id = NULL, member_since = NULL, member_sale_id = NULL WHERE id = ?', [$lama->id]);
+                DB::update('UPDATE customers SET member_id = ?, member_since = ?, member_sale_id = ? WHERE id = ?', [$lama->member_id, $lama->member_since, $id, $d['customer_id']]);
+            }
+
+            Audit::catat($u->id, 'penjualan.ubah_customer', 'sales', $id,
+                ['customer' => $lama->name ?? 'Umum'],
+                ['customer' => $baru->name, 'invoice' => $s->invoice_no, 'alasan' => trim($d['reason'])]);
+        });
+
+        return back();
+    }
+
+    // Koreksi metode/nominal satu baris pembayaran faktur selesai (mis. salah pilih metode bayar). Baris voucher/poin tidak
+    // bisa diedit di sini (efeknya ke saldo/ledger terlalu kompleks untuk koreksi sederhana; void & ulang faktur untuk itu),
+    // begitu juga baris yang sudah masuk batch settlement. Total semua baris pembayaran wajib tetap sama dengan total faktur.
+    public function ubahPembayaran(Request $request, int $id, int $payment)
+    {
+        $d = $request->validate(['payment_method_id' => 'required|integer', 'amount' => 'required|integer|min:1|max:999999999', 'reason' => 'required|string|min:3|max:255']);
+        $u = $request->user();
+
+        DB::transaction(function () use ($id, $payment, $d, $u) {
+            $s = DB::selectOne('SELECT id, branch_id, status, origin, invoice_no, grand_total FROM sales WHERE id = ? FOR UPDATE', [$id]);
+            abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
+            if ($s->origin === 'zenwel') {
+                throw ValidationException::withMessages(['amount' => 'Faktur riwayat Zenwel tidak bisa dikoreksi.']);
+            }
+            if ($s->status !== 'completed') {
+                throw ValidationException::withMessages(['amount' => 'Faktur void tidak bisa dikoreksi.']);
+            }
+            $p = DB::selectOne('SELECT p.*, m.type, m.name FROM sale_payments p JOIN payment_methods m ON m.id = p.payment_method_id WHERE p.id = ? AND p.sale_id = ?', [$payment, $id]);
+            abort_unless($p, 404);
+            if (in_array($p->type, ['voucher', 'point'], true)) {
+                throw ValidationException::withMessages(['amount' => 'Baris voucher/poin tidak bisa diedit di sini.']);
+            }
+            if ($p->settlement_id) {
+                throw ValidationException::withMessages(['amount' => 'Baris ini sudah masuk batch settlement, tidak bisa diedit.']);
+            }
+            $metodeBaru = DB::selectOne("SELECT id, name, type FROM payment_methods WHERE id = ? AND is_active = 1 AND type NOT IN ('voucher', 'point')", [$d['payment_method_id']]);
+            if (! $metodeBaru) {
+                throw ValidationException::withMessages(['payment_method_id' => 'Metode bayar tidak valid untuk koreksi ini.']);
+            }
+            $totalLain = (int) DB::selectOne('SELECT COALESCE(SUM(amount), 0) AS s FROM sale_payments WHERE sale_id = ? AND id <> ?', [$id, $payment])->s;
+            if ($totalLain + $d['amount'] !== (int) $s->grand_total) {
+                throw ValidationException::withMessages(['amount' => 'Total semua pembayaran harus tetap sama dengan total faktur ('.number_format((float) $s->grand_total, 0, ',', '.').').']);
+            }
+            if ((int) $p->payment_method_id === (int) $d['payment_method_id'] && (int) $p->amount === (int) $d['amount']) {
+                throw ValidationException::withMessages(['amount' => 'Tidak ada yang berubah.']);
+            }
+
+            DB::update('UPDATE sale_payments SET payment_method_id = ?, amount = ?, tendered = ? WHERE id = ?',
+                [$d['payment_method_id'], $d['amount'], $metodeBaru->type === 'cash' ? $p->tendered : null, $payment]);
+            Audit::catat($u->id, 'penjualan.ubah_pembayaran', 'sale_payments', $payment,
+                ['metode' => $p->name, 'nominal' => (int) $p->amount],
+                ['metode' => $metodeBaru->name, 'nominal' => $d['amount'], 'invoice' => $s->invoice_no, 'alasan' => trim($d['reason'])]);
         });
 
         return back();

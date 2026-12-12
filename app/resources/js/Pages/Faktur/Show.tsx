@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Qr from '@/Components/Qr';
 import Struk from '@/Components/Struk';
 import { InputRp, Badge, Btn, Field, inputCls, Modal, Th, zebra } from '@/Components/ui';
@@ -10,16 +10,18 @@ import { num, rp, tgl, tglPendek } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
 type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; mulai: string | null; selesai: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; therapist_id: number | null; commission_amount: number; commission_label: string | null; commission_corrected: number };
+type Payment = { id: number; name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null; payment_method_id: number; settlement_id: number | null; voucher_name: string | null; voucher_balance: number | null };
 type Props = {
     sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; branch_address: string | null; cashier: string; cs: string | null; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number; tip_total: number; origin: 'pos' | 'zenwel' };
     items: Item[]; customer: { id: number; name: string; member_id: string | null } | null;
-    payments: { name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null; voucher_name: string | null; voucher_balance: number | null }[];
+    payments: Payment[];
     poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
     pengajuan: { type: 'void' | 'refund'; status: 'pending' | 'approved' | 'rejected' } | null;
     terapisCabang: { id: number; name: string }[];
     tips: { name: string; amount: number }[];
     vouchers: { code: string; name: string; nominal: number | null; syarat: string | null; berlaku: string; cabang: string; state: State }[];
     waVoucher: { url: string | null; jumlah: number };
+    metode: { id: number; name: string; type: string }[];
 };
 
 const JENIS: Record<string, string> = { service: 'Layanan', product: 'Produk', voucher: 'Voucher', membership: 'Magic Card' };
@@ -80,11 +82,82 @@ function Ajukan({ saleId, onClose }: { saleId: number; onClose: () => void }) {
     );
 }
 
-export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers, waVoucher, terapisCabang, tips }: Props) {
+// Ganti customer yang tertaut ke faktur ini (mis. salah pilih saat transaksi). Cari minimal 2 huruf, sama seperti pencarian customer di Agenda/Kasir.
+function UbahCustomer({ saleId, nama, onClose }: { saleId: number; nama: string; onClose: () => void }) {
+    const [q, setQ] = useState('');
+    const [hasil, setHasil] = useState<{ id: number; name: string; phone: string | null }[]>([]);
+    const [pilih, setPilih] = useState<{ id: number; name: string } | null>(null);
+    const [reason, setReason] = useState('');
+    const [err, setErr] = useState<Record<string, string>>({});
+
+    useEffect(() => {
+        if (pilih || q.trim().length < 2) { setHasil([]); return; }
+        const t = setTimeout(() => fetch(`/customer/cari?q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } }).then((r) => r.json()).then(setHasil), 300);
+        return () => clearTimeout(t);
+    }, [q, pilih]);
+
+    return (
+        <Modal title="Ganti customer" sub={`Faktur ini atas nama ${nama}`} onClose={onClose}>
+            <div className="space-y-3">
+                {pilih ? (
+                    <div className="flex items-center justify-between rounded-xl bg-pri-tint px-4 py-3"><b className="text-[14px]">{pilih.name}</b><button onClick={() => setPilih(null)} className="text-[13px] font-semibold text-pri">Ganti</button></div>
+                ) : (
+                    <Field label="Cari customer baru" error={err.customer_id}>
+                        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nama atau nomor HP" className={inputCls} />
+                        {hasil.length > 0 && (
+                            <div className="mt-1 space-y-1">
+                                {hasil.map((c) => <button key={c.id} type="button" onClick={() => { setPilih(c); setQ(''); }} className="flex w-full items-center justify-between rounded-xl bg-[#F8F8F8] px-4 py-2 text-left text-[13px]"><b>{c.name}</b><span className="text-[#8C8C8C]">{c.phone ?? ''}</span></button>)}
+                            </div>
+                        )}
+                    </Field>
+                )}
+                <Field label="Alasan (wajib)" error={err.reason}>
+                    <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Contoh: Salah pilih customer saat kasir" className={inputCls} />
+                </Field>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Batal</Btn>
+                <Btn disabled={!pilih || reason.trim().length < 3} onClick={() => router.put(`/customer/faktur/${saleId}/customer`, { customer_id: pilih!.id, reason }, { preserveScroll: true, onError: setErr, onSuccess: onClose })}>Simpan</Btn>
+            </div>
+        </Modal>
+    );
+}
+
+// Koreksi metode/nominal satu baris pembayaran (voucher/poin tidak lewat sini). Total semua baris tetap harus sama dengan total faktur.
+function UbahPembayaran({ saleId, payment, metode, onClose }: { saleId: number; payment: Payment; metode: { id: number; name: string; type: string }[]; onClose: () => void }) {
+    const [m, setM] = useState(String(payment.payment_method_id));
+    const [nilai, setNilai] = useState(String(payment.amount));
+    const [reason, setReason] = useState('');
+    const [err, setErr] = useState<Record<string, string>>({});
+
+    return (
+        <Modal title="Koreksi pembayaran" sub={`${payment.name} - ${rp(payment.amount)}`} onClose={onClose}>
+            <div className="space-y-3">
+                <Field label="Metode bayar" error={err.payment_method_id}>
+                    <select value={m} onChange={(e) => setM(e.target.value)} className={inputCls}>
+                        {metode.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                </Field>
+                <Field label="Nominal" error={err.amount}><InputRp value={nilai} onChange={setNilai} /></Field>
+                <Field label="Alasan (wajib)" error={err.reason}>
+                    <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Contoh: Salah pilih metode bayar saat kasir" className={inputCls} />
+                </Field>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Batal</Btn>
+                <Btn disabled={nilai === '' || reason.trim().length < 3} onClick={() => router.put(`/customer/faktur/${saleId}/pembayaran/${payment.id}`, { payment_method_id: Number(m), amount: Number(nilai), reason }, { preserveScroll: true, onError: setErr, onSuccess: onClose })}>Simpan koreksi</Btn>
+            </div>
+        </Modal>
+    );
+}
+
+export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers, waVoucher, terapisCabang, tips, metode }: Props) {
     const { can, auth } = usePage<SharedProps>().props;
     const role = auth.user?.role;
     const [ajukan, setAjukan] = useState(false);
     const [koreksi, setKoreksi] = useState<Item | null>(null);
+    const [ubahCust, setUbahCust] = useState(false);
+    const [ubahBayar, setUbahBayar] = useState<Payment | null>(null);
     const lunas = sale.status === 'completed';
     const menunggu = pengajuan?.status === 'pending';
     const pctSvc = Number(sale.service_percent), pctTax = Number(sale.tax_percent);
@@ -92,6 +165,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
     // Koreksi komisi: semua baris selain voucher (termasuk yang belum punya terapis); tanpa izin: hanya yang berkomisi
     const zenwel = sale.origin === 'zenwel';   // riwayat impor Zenwel: hanya dibaca
     const bisaKoreksi = can.komisiKoreksi && lunas && !zenwel;
+    const bisaUbah = can.saleUbah && lunas && !zenwel;
     const barisKomisi = bisaKoreksi ? items.filter((i) => i.item_type !== 'voucher') : komisi;
     // voucher yang dipakai memotong tagihan: tampil sebagai "Dikurangi voucher", sisanya dibayar dengan metode lain
     const potong = payments.filter((p) => p.type === 'voucher');
@@ -151,7 +225,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
 
                 <aside className="space-y-5 rounded-3xl bg-white p-6">
                     <div>
-                        <h2 className="text-[16px] font-semibold">Customer</h2>
+                        <div className="flex items-center justify-between"><h2 className="text-[16px] font-semibold">Customer</h2>{bisaUbah && <button onClick={() => setUbahCust(true)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Ubah</button>}</div>
                         <div className="mt-2 rounded-2xl bg-[#F7F7F7] px-4 py-3">
                             <div className="flex items-center gap-2 text-[15px] font-semibold">{customer?.name ?? 'Umum'}{customer?.member_id && <Badge tone="gold">Member</Badge>}</div>
                             {poin && customer?.member_id && <div className="text-[12px] text-[#2EAE74]">Poin didapat +{num(poin.earned)} &middot; saldo sekarang {num(poin.balance)}</div>}
@@ -168,7 +242,10 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                                         ? <div><div className="text-[14px] font-semibold">Dikurangi voucher</div><div className="text-[11px] text-[#8C8C8C]">{p.voucher_name} &middot; {p.reference}{p.voucher_balance !== null && <> &middot; sisa saldo {rp(p.voucher_balance)}</>}</div></div>
                                         : <div><div className="text-[14px] font-semibold">{p.name}</div>
                                         <div className="text-[11px] text-[#8C8C8C]">{p.type === 'point' ? `${num(p.points_used)} poin` : p.type === 'cash' && p.tendered && p.tendered > p.amount ? `diterima ${rp(p.tendered)} · kembali ${rp(p.tendered - p.amount)}` : p.reference ?? ''}</div></div>}
-                                    <b className="text-[15px]">{p.type === 'voucher' ? '-' : ''}{rp(p.amount)}</b>
+                                    <div className="flex shrink-0 items-center gap-3">
+                                        <b className="text-[15px]">{p.type === 'voucher' ? '-' : ''}{rp(p.amount)}</b>
+                                        {bisaUbah && p.type !== 'voucher' && p.type !== 'point' && !p.settlement_id && <button onClick={() => setUbahBayar(p)} className="rounded-full border border-[#DADADA] bg-white px-3 py-1 text-[12px] font-semibold">Ubah</button>}
+                                    </div>
                                 </div>
                                 </div>
                             ))}
@@ -218,6 +295,8 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
 
             {ajukan && <Ajukan saleId={sale.id} onClose={() => setAjukan(false)} />}
             {koreksi && <KoreksiKomisi saleId={sale.id} item={koreksi} terapis={terapisCabang} onClose={() => setKoreksi(null)} />}
+            {ubahCust && <UbahCustomer saleId={sale.id} nama={customer?.name ?? 'Umum'} onClose={() => setUbahCust(false)} />}
+            {ubahBayar && <UbahPembayaran saleId={sale.id} payment={ubahBayar} metode={metode} onClose={() => setUbahBayar(null)} />}
 
             {/* Struk thermal (lihat Components/Struk), susunan sama dengan Kimaya Reserve: kop, nomor faktur, layanan + jam + terapis, total, bayar, poin */}
             <Struk>
