@@ -16,7 +16,7 @@ class ResepController extends Controller
     {
         Cabang::izinkanLayanan($request, $serviceId);
         $d = $this->bahan($request, $serviceId);
-        DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice) VALUES (?, ?, ?, ?)', [$serviceId, $d['product_id'], $d['qty'], $d['is_choice']]);
+        DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice, choice_group) VALUES (?, ?, ?, ?, ?)', [$serviceId, $d['product_id'], $d['qty'], $d['is_choice'], $d['choice_group']]);
 
         return back();
     }
@@ -27,7 +27,7 @@ class ResepController extends Controller
         abort_unless($m, 404);
         Cabang::izinkanLayanan($request, (int) $m->service_id);
         $d = $this->bahan($request, (int) $m->service_id, $id);
-        DB::update('UPDATE service_materials SET product_id = ?, qty = ?, is_choice = ? WHERE id = ?', [$d['product_id'], $d['qty'], $d['is_choice'], $id]);
+        DB::update('UPDATE service_materials SET product_id = ?, qty = ?, is_choice = ?, choice_group = ? WHERE id = ?', [$d['product_id'], $d['qty'], $d['is_choice'], $d['choice_group'], $id]);
 
         return back();
     }
@@ -46,8 +46,9 @@ class ResepController extends Controller
             'product_id' => ['required', Rule::exists('products', 'id')->where('is_active', 1), Rule::unique('service_materials', 'product_id')->where('service_id', $serviceId)->ignore($id)],
             'qty' => 'required|integer|min:1|max:10000000',
             'is_choice' => 'boolean',
+            'choice_group' => 'required_if:is_choice,1|nullable|integer|min:1|max:20',
         ], ['product_id.unique' => 'Bahan ini sudah ada di layanan ini, ubah qty-nya saja.']);
 
-        return ['product_id' => (int) $d['product_id'], 'qty' => (int) $d['qty'], 'is_choice' => (int) ($d['is_choice'] ?? false)];
+        return ['product_id' => (int) $d['product_id'], 'qty' => (int) $d['qty'], 'is_choice' => (int) ($d['is_choice'] ?? false), 'choice_group' => ($d['is_choice'] ?? false) ? (int) $d['choice_group'] : 1];
     }
 }

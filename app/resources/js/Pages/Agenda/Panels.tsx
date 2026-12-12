@@ -5,7 +5,21 @@ import { hpTampil, rp } from '@/lib/format';
 import type { SharedProps } from '@/types';
 import { CustomerForm } from '../Customer/Modals';
 import PilihLayanan from './PilihLayanan';
-import { durasiStr, jamStr, ST, STATUS_TERAPIS, SUMBER, tglPanjang, type Detail, type FormData, type Paket, type Terapis, type Varian } from './shared';
+import { bahanDi, bahanLengkap, durasiStr, jamStr, setBahanDi, ST, STATUS_TERAPIS, SUMBER, tglPanjang, type Detail, type FormData, type GrupBahan, type Paket, type Terapis, type Varian } from './shared';
+
+// Satu dropdown per kelompok bahan pilihan (Bahan 1, Bahan 2, ...); kosong = "kosong" (pilih nanti / wajib dipilih)
+function PilihBahan({ pilihan, value, onChange, kosong, className = inputCls }: { pilihan: GrupBahan[]; value: string[]; onChange: (v: string[]) => void; kosong: string; className?: string }) {
+    return (
+        <div className="space-y-2">
+            {pilihan.map((g) => (
+                <select key={g.group} className={className} value={bahanDi(value, g)} onChange={(e) => onChange(setBahanDi(value, g, e.target.value))} aria-label={`Bahan ${g.group}`}>
+                    <option value="">{pilihan.length > 1 ? `Bahan ${g.group} (${kosong})` : `Bahan (${kosong})`}</option>
+                    {g.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+            ))}
+        </div>
+    );
+}
 
 // Panel geser dari kanan (detail agenda dan agenda baru), klik latar untuk menutup
 const Panel = ({ title, sub, onClose, children }: { title: string; sub?: string; onClose: () => void; children: React.ReactNode }) => (
@@ -41,7 +55,7 @@ const kelompokkanBundle = (items: Detail['items']): Detail['items'][number][][] 
 
 export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | null; onClose: () => void }) {
     const { can, auth } = usePage<SharedProps>().props;
-    const [modal, setModal] = useState<'batal' | 'layanan' | 'mulai' | 'jadwal' | null>(null);
+    const [modal, setModal] = useState<'batal' | 'hapus' | 'layanan' | 'mulai' | 'jadwal' | null>(null);
     const [hapus, setHapus] = useState<Detail['items'][number] | null>(null);
     const [hapusBundle, setHapusBundle] = useState<Detail['items'] | null>(null);
     const [ubah, setUbah] = useState<Detail['items'][number] | null>(null);
@@ -50,7 +64,7 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
     const buka = s.status === 'booked' || s.status === 'arrived' || s.status === 'in_progress';
     const tutup = s.status === 'cancelled' || s.status === 'no_show';
     const maju = s.status === 'booked' ? 'Tandai hadir' : s.status === 'arrived' ? 'Mulai dikerjakan' : s.status === 'in_progress' && s.dibayar ? 'Tandai selesai' : null;
-    const kurang = s.items.filter((i) => i.pilihan.length > 0 && !i.bahan);   // layanan yang bahannya belum dipilih: wajib diisi sebelum Mulai dikerjakan
+    const kurang = s.items.filter((i) => !bahanLengkap(i.bahan.map(String), i.pilihan));   // layanan yang bahannya belum dipilih: wajib diisi sebelum Mulai dikerjakan
     const langkah = tutup ? s.logs.map((l) => l.status) : (['booked', 'arrived', 'in_progress', 'done'] as const);
     const catatWa = () => router.post(`/agenda/${s.id}/wa`, { jenis: s.waJenis }, { preserveScroll: true, preserveState: true });
 
@@ -58,7 +72,10 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
         <Panel title="Detail agenda" sub={`${s.number} · ${sumberLabel(s.source)}`} onClose={onClose}>
             <div className="mt-2 flex items-center justify-between gap-2">
                 <div className="flex gap-2"><Badge tone={ST[s.status].tone}>{ST[s.status].label}</Badge>{s.bayar && <Badge tone="red">Belum dibayar</Badge>}{s.dibayar && <Badge tone="green">Sudah dibayar</Badge>}</div>
-                {can.agendaUbah && buka && s.status !== 'in_progress' && !s.dibayar && <IconBtn icon="batal" label="Batalkan agenda" merah onClick={() => setModal('batal')} />}
+                <div className="flex gap-2">
+                    {can.agendaUbah && buka && s.status !== 'in_progress' && !s.dibayar && <IconBtn icon="batal" label="Batalkan agenda" merah onClick={() => setModal('batal')} />}
+                    {can.agendaUbah && <IconBtn icon="trash" label="Hapus agenda" merah onClick={() => setModal('hapus')} />}
+                </div>
             </div>
 
             <div className="mt-4 rounded-2xl bg-[#F8F8F8] p-4">
@@ -122,7 +139,7 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                             {i.bentrok.length > 0 && <div className="mt-1 text-[12px] text-[#B7791F]">Bentrok dengan {i.bentrok.join(', ')}</div>}
                             {aksi && (
                                 <div className="mt-3 flex justify-end gap-2 border-t border-[#F0F0F0] pt-3">
-                                    {bisaUbah && <IconBtn icon="edit" label={s.dibayar ? (i.bahan ? 'Ganti bahan' : 'Pilih bahan') : 'Ubah layanan'} onClick={() => setUbah(i)} />}
+                                    {bisaUbah && <IconBtn icon="edit" label={s.dibayar ? (i.bahan.length ? 'Ganti bahan' : 'Pilih bahan') : 'Ubah layanan'} onClick={() => setUbah(i)} />}
                                     {can.agendaUbah && !tutup && <IconBtn icon="clock" label="Ubah jam" onClick={() => setUbahJam(i)} />}
                                     {can.agendaUbah && buka && form && <IconBtn icon="user" label="Ganti terapis" onClick={() => setGantiTerapis(i)} />}
                                     {can.agendaUbah && buka && !s.dibayar && s.items.length > 1 && <IconBtn icon="trash" label="Hapus layanan" merah onClick={() => setHapus(i)} />}
@@ -165,6 +182,7 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
             )}
 
             {modal === 'batal' && <BatalModal s={s} onClose={() => setModal(null)} />}
+            {modal === 'hapus' && <HapusAgendaModal s={s} onClose={() => setModal(null)} />}
             {hapus && <HapusLayananModal s={s} item={hapus} onClose={() => setHapus(null)} />}
             {hapusBundle && <HapusBundleModal s={s} grp={hapusBundle} onClose={() => setHapusBundle(null)} />}
             {modal === 'mulai' && <MulaiModal s={s} items={kurang} onClose={() => setModal(null)} />}
@@ -182,7 +200,13 @@ function UbahJam({ s, item, onClose }: { s: Detail; item: Detail['items'][number
     const { errors } = usePage<SharedProps>().props;
     const [mulai, setMulai] = useState(item.mulai);
     const [selesai, setSelesai] = useState(item.selesai);
-    const lanjut = s.items.length - 1 - s.items.findIndex((x) => x.id === item.id);
+    // hanya layanan yang menyambung (mulai = selesai sebelumnya) ikut bergeser; yang berjam sendiri tetap (sama dengan server)
+    let lanjut = 0;
+    for (let k = s.items.findIndex((x) => x.id === item.id), u = item.selesai; k + 1 < s.items.length; k++) {
+        if (s.items[k + 1].mulai !== u) continue;
+        u = s.items[k + 1].selesai;
+        lanjut++;
+    }
     return (
         <Modal title="Ubah jam treatment" sub={`${item.service} ${item.durasi} menit · ${item.terapis}`} onClose={onClose}>
             <div className="grid grid-cols-2 gap-3">
@@ -241,23 +265,21 @@ function UbahJadwal({ s, onClose }: { s: Detail; onClose: () => void }) {
 
 // Mulai dikerjakan: isi bahan untuk tiap layanan yang belum punya, lalu status langsung maju (satu permintaan, server mengecek ulang)
 function MulaiModal({ s, items, onClose }: { s: Detail; items: Detail['items']; onClose: () => void }) {
-    const [bahan, setBahan] = useState<Record<number, string>>({});
-    const lengkap = items.every((i) => bahan[i.id]);
+    const [bahan, setBahan] = useState<Record<number, string[]>>(() => Object.fromEntries(items.map((i) => [i.id, i.bahan.map(String)])));
+    const lengkap = items.every((i) => bahanLengkap(bahan[i.id] ?? [], i.pilihan));
+    const kirim = Object.fromEntries(Object.entries(bahan).map(([k, v]) => [k, v.map(Number)]));
     return (
         <Modal title="Pilih bahan treatment" sub={`${s.customer.name} · wajib diisi sebelum mulai dikerjakan`} onClose={onClose}>
             <div className="space-y-3">
                 {items.map((i) => (
                     <Field key={i.id} label={`${i.service} ${i.durasi} menit · ${i.terapis}`}>
-                        <select className={inputCls} value={bahan[i.id] ?? ''} onChange={(e) => setBahan({ ...bahan, [i.id]: e.target.value })}>
-                            <option value="">Pilih bahan</option>
-                            {i.pilihan.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                        </select>
+                        <PilihBahan pilihan={i.pilihan} value={bahan[i.id] ?? []} onChange={(v) => setBahan({ ...bahan, [i.id]: v })} kosong="wajib dipilih" />
                     </Field>
                 ))}
             </div>
             <div className="mt-5 grid grid-cols-2 gap-3">
                 <Btn tone="line" onClick={onClose}>Batal</Btn>
-                <Btn disabled={!lengkap} onClick={() => router.post(`/agenda/${s.id}/maju`, { bahan }, { preserveScroll: true, onSuccess: onClose })}>Mulai dikerjakan</Btn>
+                <Btn disabled={!lengkap} onClick={() => router.post(`/agenda/${s.id}/maju`, { bahan: kirim }, { preserveScroll: true, onSuccess: onClose })}>Mulai dikerjakan</Btn>
             </div>
         </Modal>
     );
@@ -288,6 +310,19 @@ function HapusBundleModal({ s, grp, onClose }: { s: Detail; grp: Detail['items']
     );
 }
 
+// Hapus permanen apa pun statusnya. Faktur yang tertaut tetap ada (tautannya saja yang dilepas server).
+function HapusAgendaModal({ s, onClose }: { s: Detail; onClose: () => void }) {
+    return (
+        <Modal title="Hapus agenda?" sub={`${s.customer.name} · ${s.number}`} onClose={onClose}>
+            <p className="text-[13px] text-[#5F5F5F]">Agenda dan riwayat statusnya dihapus permanen dan tidak bisa dikembalikan.{s.dibayar && ' Faktur pembayarannya tetap tersimpan di menu Faktur.'}</p>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Tidak</Btn>
+                <Btn tone="danger" onClick={() => router.delete(`/agenda/${s.id}`, { onSuccess: onClose })}>Ya, hapus</Btn>
+            </div>
+        </Modal>
+    );
+}
+
 function BatalModal({ s, onClose }: { s: Detail; onClose: () => void }) {
     return (
         <Modal title="Batalkan agenda?" sub={`${s.customer.name} · ${s.number}`} onClose={onClose}>
@@ -303,12 +338,12 @@ function BatalModal({ s, onClose }: { s: Detail; onClose: () => void }) {
 function UbahLayanan({ s, item, form, onClose }: { s: Detail; item: Detail['items'][number]; form: FormData; onClose: () => void }) {
     const { errors } = usePage<SharedProps>().props;
     const [variant, setVariant] = useState(item.variant_id);
-    const [bahan, setBahan] = useState(item.bahan ? String(item.bahan) : '');
+    const [bahan, setBahan] = useState<string[]>(item.bahan.map(String));
     const [pilih, setPilih] = useState(false);
     const v = form.variants.find((x) => x.id === variant);
     // server menyusun ulang semua layanan agenda, jadi galat bisa datang dari baris mana pun (items.N.*)
     const galat = Object.entries(errors).find(([k]) => k.startsWith('items.') || k === 'variant_id' || k === 'options')?.[1];
-    const simpan = () => router.post(`/agenda/${s.id}/layanan/${item.id}`, { variant_id: variant, options: bahan ? [{ product_id: Number(bahan) }] : [] }, { preserveScroll: true, onSuccess: onClose });
+    const simpan = () => router.post(`/agenda/${s.id}/layanan/${item.id}`, { variant_id: variant, options: bahan.map((id) => ({ product_id: Number(id) })) }, { preserveScroll: true, onSuccess: onClose });
     return (
         <Modal title={s.dibayar ? 'Bahan layanan' : 'Ubah layanan'} sub={`${s.customer.name} · ${item.terapis}`} onClose={onClose}>
             {s.dibayar ? (
@@ -321,15 +356,10 @@ function UbahLayanan({ s, item, form, onClose }: { s: Detail; item: Detail['item
                     </button>
                 </Field>
             )}
-            {pilih && <PilihLayanan variants={form.variants} onClose={() => setPilih(false)} onPilih={(id) => { setVariant(id); setBahan(''); setPilih(false); }} />}
+            {pilih && <PilihLayanan variants={form.variants} onClose={() => setPilih(false)} onPilih={(id) => { setVariant(id); setBahan([]); setPilih(false); }} />}
             {v && v.pilihan.length > 0 && (
                 <div className="mt-3">
-                    <Field label="Bahan">
-                        <select className={inputCls} value={bahan} onChange={(e) => setBahan(e.target.value)}>
-                            <option value="">Pilih nanti</option>
-                            {v.pilihan.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                        </select>
-                    </Field>
+                    <Field label="Bahan"><PilihBahan pilihan={v.pilihan} value={bahan} onChange={setBahan} kosong="pilih nanti" /></Field>
                 </div>
             )}
             {!s.dibayar && v && v.durasi !== item.durasi && <p className="mt-2 text-[12px] text-[#8C8C8C]">Durasi berubah, jam layanan sesudahnya ikut bergeser.</p>}
@@ -350,11 +380,11 @@ function TambahLayanan({ s, form, onClose }: { s: Detail; form: FormData; onClos
     // dipanggil dari "Pilih layanan" tiap baris (daftarnya ikut menampilkan paket, label "Bundle"): tambah semua isi paket sekaligus
     const pilihPaket = (p: Paket) => setItems((cur) => [...cur.filter((i) => i.variant_id || i.therapist_id), ...p.items.map((i) => itemDariPaket(p, i))]);
     return (
-        <Modal title="Tambah layanan" sub={`${s.customer.name} · menyambung setelah layanan terakhir`} onClose={onClose}>
+        <Modal title="Tambah layanan" sub={`${s.customer.name} · jam kosong = menyambung setelah layanan terakhir`} onClose={onClose}>
             <div className="space-y-3">
                 {items.map((it, n) => (
-                    <LayananRow key={n} idx={n} it={it} variants={form.variants} terapis={form.terapis} paket={form.paket} onPilihPaket={pilihPaket}
-                        error={errors[`items.${n}.variant_id`] ?? errors[`items.${n}.therapist_id`] ?? errors[`items.${n}.options`] ?? errors[`items.${n}.package_item_id`]}
+                    <LayananRow key={n} idx={n} it={it} variants={form.variants} terapis={form.terapis} paket={form.paket} onPilihPaket={pilihPaket} jam
+                        error={errors[`items.${n}.variant_id`] ?? errors[`items.${n}.therapist_id`] ?? errors[`items.${n}.options`] ?? errors[`items.${n}.package_item_id`] ?? errors[`items.${n}.selesai`]}
                         onChange={(i) => set(n, i)} onRemove={items.length > 1 ? () => setItems(items.filter((_, k) => k !== n)) : undefined} />
                 ))}
             </div>
@@ -371,17 +401,20 @@ function TambahLayanan({ s, form, onClose }: { s: Detail; form: FormData; onClos
 // ------------------------------------------------------------------ baris layanan (dipakai form baru dan tambah layanan)
 
 // bahan = pilihan bahan (diisi di Agenda, wajib sebelum Mulai dikerjakan); package_item_id+harga = isi paket, harga terkunci beda dari harga normal variannya
-type Item = { variant_id: string; therapist_id: string; bahan: string; package_item_id?: number; harga?: number };
-const kosong = (): Item => ({ variant_id: '', therapist_id: '', bahan: '' });
-const itemDariPaket = (p: Paket, i: Paket['items'][number]): Item => ({ variant_id: String(i.variant_id), therapist_id: '', bahan: i.product_id ? String(i.product_id) : '', package_item_id: i.id, harga: i.price });
+const jamCls = 'h-10 min-w-0 flex-1 rounded-xl border border-[#E4E4E4] bg-white px-2 text-[13px] text-[#1A1A1A] outline-none focus:border-pri';
+// mulai/selesai 'HH:mm' = jam sendiri per layanan (mis. 2 treatment bersamaan); kosong = menyambung layanan sebelumnya / dari durasi
+type Item = { variant_id: string; therapist_id: string; bahan: string[]; mulai: string; selesai: string; package_item_id?: number; harga?: number };
+const kosong = (): Item => ({ variant_id: '', therapist_id: '', bahan: [], mulai: '', selesai: '' });
+const itemDariPaket = (p: Paket, i: Paket['items'][number]): Item => ({ ...kosong(), variant_id: String(i.variant_id), bahan: i.product_id ? [String(i.product_id)] : [], package_item_id: i.id, harga: i.price });
 const payloadItem = (i: Item) => ({
     variant_id: Number(i.variant_id), therapist_id: Number(i.therapist_id),
-    options: i.bahan ? [{ product_id: Number(i.bahan) }] : [], package_item_id: i.package_item_id ?? null,
+    options: i.bahan.map((id) => ({ product_id: Number(id) })), package_item_id: i.package_item_id ?? null,
+    mulai: i.mulai || null, selesai: i.selesai || null,
 });
 
-function LayananRow({ idx, it, variants, terapis, paket, onPilihPaket, status, waktu, error, onChange, onRemove }: {
+function LayananRow({ idx, it, variants, terapis, paket, onPilihPaket, status, waktu, error, jam, onChange, onRemove }: {
     idx: number; it: Item; variants: Varian[]; terapis: { id: number; name: string }[]; paket?: Paket[]; onPilihPaket?: (p: Paket) => void; status?: string; waktu?: string; error?: string;
-    onChange: (i: Item) => void; onRemove?: () => void;
+    jam?: boolean; onChange: (i: Item) => void; onRemove?: () => void;
 }) {
     const [pilih, setPilih] = useState(false);
     const v = variants.find((x) => String(x.id) === it.variant_id);
@@ -397,14 +430,15 @@ function LayananRow({ idx, it, variants, terapis, paket, onPilihPaket, status, w
             </button>
             {pilih && (
                 <PilihLayanan variants={variants} paket={paket} onClose={() => setPilih(false)}
-                    onPilih={(id) => { onChange({ ...it, variant_id: String(id), bahan: '', package_item_id: undefined, harga: undefined }); setPilih(false); }}
+                    onPilih={(id) => { onChange({ ...it, variant_id: String(id), bahan: [], package_item_id: undefined, harga: undefined }); setPilih(false); }}
                     onPilihPaket={onPilihPaket && ((p) => { onPilihPaket(p); setPilih(false); })} />
             )}
-            {v && v.pilihan.length > 0 && (
-                <select className={`${inputCls} mt-2 h-10`} value={it.bahan} onChange={(e) => onChange({ ...it, bahan: e.target.value })}>
-                    <option value="">Bahan (pilih nanti)</option>
-                    {v.pilihan.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
+            {v && v.pilihan.length > 0 && <div className="mt-2"><PilihBahan pilihan={v.pilihan} value={it.bahan} onChange={(b) => onChange({ ...it, bahan: b })} kosong="pilih nanti" className={`${inputCls} h-10`} /></div>}
+            {jam && (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                    <div className="min-w-0 text-[11px] text-[#8C8C8C]">Mulai<JamInput kosong="Otomatis" className={jamCls} value={it.mulai} onChange={(m) => onChange({ ...it, mulai: m })} /></div>
+                    <div className="min-w-0 text-[11px] text-[#8C8C8C]">Selesai<JamInput kosong="Otomatis" className={jamCls} value={it.selesai} onChange={(m) => onChange({ ...it, selesai: m })} /></div>
+                </div>
             )}
             <div className="mt-2 flex items-center gap-3">
                 <select className={`${inputCls} h-10 flex-1 ${salah || peringatan ? 'border-[#E5483B] text-[#E5483B]' : ''}`} value={it.therapist_id} onChange={(e) => onChange({ ...it, therapist_id: e.target.value })}>
@@ -458,12 +492,16 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
     const lengkap = items.findIndex((i) => !i.variant_id || !i.therapist_id);
     const siap = lengkap === -1 ? items : items.slice(0, lengkap);
     const akhir = lengkap === -1 ? selesai : '';   // jam selesai hanya untuk layanan terakhir, jadi dipakai setelah semua baris lengkap
-    const kunci = JSON.stringify([tanggal, jam, akhir, cabang, siap.map((i) => [i.variant_id, i.therapist_id])]);
+    const kunci = JSON.stringify([tanggal, jam, akhir, cabang, siap.map((i) => [i.variant_id, i.therapist_id, i.mulai, i.selesai])]);
     useEffect(() => {
         if (!siap.length || !tanggal || !jam) { setCek([]); return; }
         const p = new URLSearchParams({ cabang: String(cabang), tgl: tanggal, jam });
         if (akhir) p.set('selesai', akhir);
-        siap.forEach((i, n) => { p.set(`items[${n}][variant_id]`, i.variant_id); p.set(`items[${n}][therapist_id]`, i.therapist_id); });
+        siap.forEach((i, n) => {
+            p.set(`items[${n}][variant_id]`, i.variant_id); p.set(`items[${n}][therapist_id]`, i.therapist_id);
+            if (i.mulai) p.set(`items[${n}][mulai]`, i.mulai);
+            if (i.selesai) p.set(`items[${n}][selesai]`, i.selesai);
+        });
         const t = setTimeout(() => fetch(`/agenda/cek?${p}`, { headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : [])).then(setCek).catch(() => setCek([])), 300);
         return () => clearTimeout(t);
     }, [kunci]);
@@ -521,8 +559,8 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
             <div className="mt-3 text-[13px] font-medium">Layanan</div>
             <div className="mt-1 space-y-3">
                 {items.map((it, n) => (
-                    <LayananRow key={n} idx={n} it={it} variants={form.variants} terapis={form.terapis} paket={form.paket} onPilihPaket={tambahPaket} status={cek[n]?.status} waktu={cek[n] ? `${cek[n].start} - ${cek[n].end}` : ''}
-                        error={errors[`items.${n}.variant_id`] ?? errors[`items.${n}.therapist_id`] ?? errors[`items.${n}.options`]} onChange={(i) => set(n, i)} onRemove={items.length > 1 ? () => setItems(items.filter((_, k) => k !== n)) : undefined} />
+                    <LayananRow key={n} idx={n} it={it} variants={form.variants} terapis={form.terapis} paket={form.paket} onPilihPaket={tambahPaket} status={cek[n]?.status} waktu={cek[n] ? `${cek[n].start} - ${cek[n].end}` : ''} jam={items.length > 1}
+                        error={errors[`items.${n}.variant_id`] ?? errors[`items.${n}.therapist_id`] ?? errors[`items.${n}.options`] ?? errors[`items.${n}.selesai`]} onChange={(i) => set(n, i)} onRemove={items.length > 1 ? () => setItems(items.filter((_, k) => k !== n)) : undefined} />
                 ))}
             </div>
             <div className="mt-2 flex gap-4">

@@ -93,7 +93,7 @@ class LayananSelaraskanMenu extends Command
             $p = DB::selectOne("SELECT id FROM products WHERE name = 'Creambath All Hair Type'");
             $this->info('Creambath: + produk "Creambath All Hair Type"');
         }
-        $n = DB::affectingStatement('INSERT IGNORE INTO service_materials (service_id, product_id, qty, is_choice) SELECT service_id, ?, qty, 1 FROM service_materials WHERE product_id = ? AND is_choice = 1', [$p->id, $kiwi->id]);
+        $n = DB::affectingStatement('INSERT IGNORE INTO service_materials (service_id, product_id, qty, is_choice, choice_group) SELECT service_id, ?, qty, 1, choice_group FROM service_materials WHERE product_id = ? AND is_choice = 1', [$p->id, $kiwi->id]);
         $this->info("Creambath: pilihan All Hair Type ditambahkan ke $n layanan.");
     }
 }

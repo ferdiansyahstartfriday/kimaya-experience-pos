@@ -142,6 +142,6 @@ class LayananLengkapi extends Command
 
     private function bahan(int $dari, int $ke): void
     {
-        DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice) SELECT ?, product_id, qty, is_choice FROM service_materials WHERE service_id = ?', [$ke, $dari]);
+        DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice, choice_group) SELECT ?, product_id, qty, is_choice, choice_group FROM service_materials WHERE service_id = ?', [$ke, $dari]);
     }
 }

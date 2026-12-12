@@ -170,7 +170,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
     // voucher yang dipakai memotong tagihan: tampil sebagai "Dikurangi voucher", sisanya dibayar dengan metode lain
     const potong = payments.filter((p) => p.type === 'voucher');
     const sisa = sale.grand_total - potong.reduce((t, p) => t + p.amount, 0);
-    const keterangan = (i: Item) => (i.options.length ? `${i.options[0].group}: ${i.options.map((o) => o.product).join(', ')}` : JENIS[i.item_type]);
+    const keterangan = (i: Item) => (i.options.length ? i.options.map((o) => `${o.group}: ${o.product}`).join(' · ') : JENIS[i.item_type]);
 
     return (
         <AppLayout

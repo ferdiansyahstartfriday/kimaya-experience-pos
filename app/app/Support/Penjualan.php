@@ -249,7 +249,7 @@ class Penjualan
 
         // jam sekarang/lewat: Selesai, kecuali ada layanan yang bahannya belum dipilih -> Hadir, menunggu Mulai dikerjakan di Agenda (isi bahan di situ)
         $lewat = $mulai->lte(now());
-        $perluBahan = (bool) array_filter($rows, fn ($r) => ! $r['options'] && Agenda::perluBahan((int) $r['variant_id']));
+        $perluBahan = (bool) array_filter($rows, fn ($r) => Agenda::bahanKurang((int) $r['variant_id'], $r['options']));
         $langkah = ! $lewat ? ['booked'] : ($perluBahan ? ['booked', 'arrived'] : ['booked', 'arrived', 'in_progress', 'done']);
         $kode = DB::selectOne('SELECT code FROM branches WHERE id = ?', [$cabang])->code;
         DB::insert('INSERT INTO appointments (number, branch_id, customer_id, start_at, status, source, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, \'kasir\', ?, NOW(), NOW())', [
@@ -443,27 +443,26 @@ class Penjualan
         return $l;
     }
 
-    // Layanan dengan 2+ bahan pilihan: pilihan kosong hanya boleh bila $bahanNanti; bila diisi harus salah satunya. Bahan tetap tidak dipilih. Hasil disnapshot dengan nama.
+    // Bahan pilihan per kelompok (kelompok dengan 2+ produk wajib satu): kurang lengkap hanya boleh bila $bahanNanti.
+    // Bahan tetap dan kelompok 1 produk tidak dipilih (otomatis terpotong). Hasil disnapshot dengan nama: "Bahan N: produk".
     private static function opsi(int $i, array $l, int $cabang, array $pilihan, array &$masalah, bool $bahanNanti = false): ?array
     {
-        $ada = DB::select('SELECT p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ? AND m.is_choice = 1 ORDER BY p.name', [$l['service_id']]);
-        if (count($ada) < 2) {
+        $butuh = Agenda::kelompokButuhPilihan($l['service_id']);
+        if (! $butuh) {
             return null;
         }
-        $pid = (int) ($pilihan[0]['product_id'] ?? 0);
-        if (! $pid) {
+        $pilih = Agenda::opsi($l['service_id'], $pilihan, $i);   // validasi: tiap product_id milik kelompok yang benar, maks satu per kelompok
+        if (count($pilih) < $butuh) {
             if (! $bahanNanti) {
-                $masalah[] = "Bahan {$l['name']} belum dipilih. Buka Agenda, tekan Mulai dikerjakan, dan pilih bahannya dulu.";
+                $masalah[] = "Bahan {$l['name']} belum dipilih lengkap. Buka Agenda, tekan Mulai dikerjakan, dan pilih bahannya dulu.";
             }
+            if (! $pilih) {
+                return null;
+            }
+        }
+        $info = collect(DB::select('SELECT m.product_id, m.choice_group, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ? AND m.is_choice = 1', [$l['service_id']]))->keyBy('product_id');
 
-            return null;
-        }
-        foreach ($ada as $p) {
-            if ((int) $p->id === $pid) {
-                return [['product_id' => (int) $p->id, 'group' => 'Bahan', 'product' => $p->name]];
-            }
-        }
-        throw ValidationException::withMessages(["items.$i.options" => 'Pilihan bahan tidak valid untuk layanan ini.']);
+        return array_map(fn ($o) => ['product_id' => $o['product_id'], 'group' => 'Bahan '.$info[$o['product_id']]->choice_group, 'product' => $info[$o['product_id']]->name], $pilih);
     }
 
     // Paket harus utuh: tiap isi paket muncul sama banyak (2 paket yang sama = tiap isi 2 kali), supaya harga paket tidak dipakai sebagian
@@ -731,12 +730,12 @@ class Penjualan
         if ($l['type'] !== 'service') {
             return;
         }
-        // bahan tetap selalu terpotong; bahan pilihan: kalau 2+ hanya yang dipilih CS, kalau cuma 1 dianggap tetap
-        $pilih = array_column($l['options'] ?? [], 'product_id');
-        $resep = DB::select('SELECT product_id, qty, is_choice FROM service_materials WHERE service_id = ?', [$l['service_id']]);
-        $nPilihan = count(array_filter($resep, fn ($m) => $m->is_choice));
+        // bahan tetap selalu terpotong; bahan pilihan per kelompok: kalau kelompoknya 2+ produk hanya yang dipilih CS, kalau cuma 1 dianggap tetap
+        $pilih = array_map('intval', array_column($l['options'] ?? [], 'product_id'));
+        $resep = DB::select('SELECT product_id, qty, is_choice, choice_group FROM service_materials WHERE service_id = ?', [$l['service_id']]);
+        $isiKelompok = array_count_values(array_map(fn ($m) => (int) $m->choice_group, array_filter($resep, fn ($m) => $m->is_choice)));
         foreach ($resep as $m) {
-            if ($m->is_choice && $nPilihan > 1 && ! in_array((int) $m->product_id, $pilih, true)) {
+            if ($m->is_choice && ($isiKelompok[(int) $m->choice_group] ?? 0) > 1 && ! in_array((int) $m->product_id, $pilih, true)) {
                 continue;
             }
             Stok::ubah($m->product_id, $cabang, 'usage', -$m->qty * $l['qty'], $user, "$invoice: {$l['name']}", null, $sale);

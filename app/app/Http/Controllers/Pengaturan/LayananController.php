@@ -38,9 +38,9 @@ class LayananController extends Controller
         if ($service) {
             $variants = Page::of('v.id, v.name, v.duration_min, v.base_price, v.is_active', 'FROM service_variants v WHERE v.service_id = ?', [$id], 'v.duration_min, v.id', (int) $request->query('vpage', 1), null, 'vpage');
             $materials = Page::of(
-                'm.id, m.product_id, p.name AS product, p.sku, p.unit, m.qty, m.is_choice',
+                'm.id, m.product_id, p.name AS product, p.sku, p.unit, m.qty, m.is_choice, m.choice_group',
                 'FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.service_id = ?',
-                [$id], 'm.is_choice, p.name', (int) $request->query('rpage', 1), null, 'rpage',
+                [$id], 'm.is_choice, m.choice_group, p.name', (int) $request->query('rpage', 1), null, 'rpage',
             );
         }
 
@@ -49,6 +49,8 @@ class LayananController extends Controller
             'service' => $service,
             'variants' => $variants,
             'materials' => $materials,
+            // semua angka kelompok bahan pilihan yang sudah dipakai layanan ini (tidak kena paginasi materials)
+            'bahanKelompok' => $service ? array_column(DB::select('SELECT DISTINCT choice_group FROM service_materials WHERE service_id = ? AND is_choice = 1 ORDER BY choice_group', [$id]), 'choice_group') : [],
             'products' => DB::select('SELECT id, sku, name, unit FROM products WHERE is_active = 1 ORDER BY name'),
             'branches' => $branches,
             'cabang' => $cabang,
@@ -139,7 +141,7 @@ class LayananController extends Controller
                 $baru = DB::table('services')->insertGetId(['branch_id' => $ke, 'category_id' => $s->category_id, 'name' => $s->name, 'is_active' => $s->is_active, 'created_at' => now(), 'updated_at' => now()]);
                 DB::insert('INSERT INTO service_variants (service_id, name, duration_min, base_price, is_active, created_at, updated_at)
                     SELECT ?, name, duration_min, base_price, is_active, NOW(), NOW() FROM service_variants WHERE service_id = ?', [$baru, $s->id]);
-                DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice) SELECT ?, product_id, qty, is_choice FROM service_materials WHERE service_id = ?', [$baru, $s->id]);
+                DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice, choice_group) SELECT ?, product_id, qty, is_choice, choice_group FROM service_materials WHERE service_id = ?', [$baru, $s->id]);
                 $n++;
             }
 

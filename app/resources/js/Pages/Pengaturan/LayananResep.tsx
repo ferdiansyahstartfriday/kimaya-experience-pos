@@ -4,7 +4,7 @@ import { Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } fr
 import { num } from '@/lib/format';
 import type { Paged } from '@/types';
 
-export type Bahan = { id: number; product_id: number; product: string; sku: string; unit: string; qty: number; is_choice: boolean | number };
+export type Bahan = { id: number; product_id: number; product: string; sku: string; unit: string; qty: number; is_choice: boolean | number; choice_group: number };
 export type ProdukOpt = { id: number; sku: string; name: string; unit: string };
 
 const linkCls = 'whitespace-nowrap text-[13px] font-semibold text-pri';
@@ -57,15 +57,16 @@ const SelectProduk = ({ products, value, onChange }: { products: ProdukOpt[]; va
     );
 };
 
-// ---------- Bahan layanan: berlaku di semua cabang. 1 bahan = terpotong otomatis, 2+ bahan = CS memilih satu di Agenda saat Mulai dikerjakan.
-export function ResepSection({ serviceId, materials, products, canEdit }: { serviceId: number; materials: Paged<Bahan>; products: ProdukOpt[]; canEdit: boolean }) {
+// ---------- Bahan layanan: berlaku di semua cabang. 1 bahan = terpotong otomatis. Bahan pilihan dikelompokkan (Bahan 1, Bahan 2, ...):
+// tiap kelompok dengan 2+ produk wajib dipilih satu CS di Agenda saat Mulai dikerjakan (mis. kelompok Oil dan kelompok Scrub sekaligus).
+export function ResepSection({ serviceId, materials, bahanKelompok, products, canEdit }: { serviceId: number; materials: Paged<Bahan>; bahanKelompok: number[]; products: ProdukOpt[]; canEdit: boolean }) {
     const [form, setForm] = useState<Bahan | 'baru' | null>(null);
     const [hapus, setHapus] = useState<Bahan | null>(null);
 
     return (
         <div className="mt-6 border-t border-[#EEE] pt-5">
             <div className="flex items-center justify-between">
-                <div><div className="text-[14px] font-semibold">Bahan</div><div className="text-[11px] text-[#8C8C8C]">Dipotong dari stok cabang saat dibayar. Bahan tetap selalu terpotong; dari bahan pilihan, CS memilih satu di Agenda saat Mulai dikerjakan.</div></div>
+                <div><div className="text-[14px] font-semibold">Bahan</div><div className="text-[11px] text-[#8C8C8C]">Dipotong dari stok cabang saat dibayar. Bahan tetap selalu terpotong; bahan pilihan dikelompokkan, CS memilih satu per kelompok di Agenda saat Mulai dikerjakan.</div></div>
                 {canEdit && <button onClick={() => setForm('baru')} className={linkCls}>+ Bahan</button>}
             </div>
 
@@ -79,7 +80,7 @@ export function ResepSection({ serviceId, materials, products, canEdit }: { serv
                                 <td className="px-3 py-3 text-[#8C8C8C]">{(materials.page - 1) * materials.per + i + 1}</td>
                                 <td className="px-3 py-3 font-semibold">{m.product}</td>
                                 <td className="whitespace-nowrap px-3 py-3 font-semibold">{num(m.qty)} {m.unit}</td>
-                                <td className="px-3 py-3">{m.is_choice ? <Badge tone="blue">Pilihan</Badge> : <span className="text-[#8C8C8C]">Tetap</span>}</td>
+                                <td className="px-3 py-3">{m.is_choice ? <Badge tone="blue">Pilihan &middot; Bahan {m.choice_group}</Badge> : <span className="text-[#8C8C8C]">Tetap</span>}</td>
                                 {canEdit && <td className="px-3 py-3"><div className="flex gap-1.5"><button onClick={() => setForm(m)} className={mini}>Edit</button><button onClick={() => setHapus(m)} className={miniHapus}>Hapus</button></div></td>}
                             </tr>
                         ))}
@@ -88,14 +89,15 @@ export function ResepSection({ serviceId, materials, products, canEdit }: { serv
             </div>
             <Pager total={materials.total} page={materials.page} per={materials.per} noun="bahan" param="rpage" />
 
-            {form && <BahanForm key={form === 'baru' ? 'baru' : form.id} serviceId={serviceId} bahan={form === 'baru' ? null : form} products={products} onClose={() => setForm(null)} />}
+            {form && <BahanForm key={form === 'baru' ? 'baru' : form.id} serviceId={serviceId} bahan={form === 'baru' ? null : form} bahanKelompok={bahanKelompok} products={products} onClose={() => setForm(null)} />}
             {hapus && <Konfirmasi title="Hapus bahan?" sub={hapus.product} onClose={() => setHapus(null)} onYes={() => router.delete(`/bahan/${hapus.id}`, { preserveScroll: true, onSuccess: () => setHapus(null) })} />}
         </div>
     );
 }
 
-function BahanForm({ serviceId, bahan, products, onClose }: { serviceId: number; bahan: Bahan | null; products: ProdukOpt[]; onClose: () => void }) {
-    const { data, setData, post, put, processing, errors } = useForm({ product_id: bahan ? String(bahan.product_id) : '', qty: bahan ? String(bahan.qty) : '', is_choice: !!bahan?.is_choice });
+function BahanForm({ serviceId, bahan, bahanKelompok, products, onClose }: { serviceId: number; bahan: Bahan | null; bahanKelompok: number[]; products: ProdukOpt[]; onClose: () => void }) {
+    const berikutnya = (bahanKelompok.length ? Math.max(...bahanKelompok) : 0) + 1;
+    const { data, setData, post, put, processing, errors } = useForm({ product_id: bahan ? String(bahan.product_id) : '', qty: bahan ? String(bahan.qty) : '', is_choice: !!bahan?.is_choice, choice_group: String(bahan?.choice_group ?? bahanKelompok[0] ?? 1) });
     const unit = products.find((p) => String(p.id) === data.product_id)?.unit;
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
@@ -111,9 +113,17 @@ function BahanForm({ serviceId, bahan, products, onClose }: { serviceId: number;
                     <input type="number" min="1" className={inputCls} value={data.qty} onChange={(e) => setData('qty', e.target.value)} />
                 </Field>
                 <label className="flex items-center justify-between gap-4 rounded-xl bg-[#F7F7F7] px-4 py-3">
-                    <span><span className="block text-[14px] font-semibold">Dipilih di agenda</span><span className="block text-[12px] text-[#8C8C8C]">Mati = bahan tetap, selalu terpotong. Nyala = salah satu pilihan (mis. jenis oil), CS memilih satu.</span></span>
+                    <span><span className="block text-[14px] font-semibold">Dipilih di agenda</span><span className="block text-[12px] text-[#8C8C8C]">Mati = bahan tetap, selalu terpotong. Nyala = ikut satu kelompok pilihan (mis. jenis oil); treatment bisa punya beberapa kelompok sekaligus, CS pilih satu per kelompok.</span></span>
                     <Toggle on={data.is_choice} onChange={(v) => setData('is_choice', v)} />
                 </label>
+                {data.is_choice && (
+                    <Field label="Kelompok" error={errors.choice_group} hint="Bahan di kelompok yang sama = pilih salah satu (mis. jenis oil). Kelompok beda = wajib pilih satu dari tiap kelompok (mis. Oil dan Scrub).">
+                        <select className={inputCls} value={data.choice_group} onChange={(e) => setData('choice_group', e.target.value)}>
+                            {bahanKelompok.map((g) => <option key={g} value={g}>Bahan {g}</option>)}
+                            <option value={berikutnya}>+ Bahan {berikutnya} (kelompok baru)</option>
+                        </select>
+                    </Field>
+                )}
                 <div className="grid grid-cols-2 gap-3 pt-2"><Btn type="button" tone="line" onClick={onClose}>Batal</Btn><Btn disabled={processing}>{bahan ? 'Simpan perubahan' : 'Simpan bahan'}</Btn></div>
             </form>
         </Modal>

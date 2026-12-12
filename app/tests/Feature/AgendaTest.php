@@ -234,6 +234,71 @@ class AgendaTest extends TestCase
         $this->assertSame([['product_id' => $p1]], json_decode(DB::table('appointment_items')->value('options'), true));
     }
 
+    public function test_bahan_berkelompok_wajib_satu_per_kelompok_sebelum_mulai(): void
+    {
+        $this->as('cs');
+        $p = fn (string $n) => DB::table('products')->insertGetId(['sku' => $n, 'name' => $n, 'unit' => 'ml', 'created_at' => now(), 'updated_at' => now()]);
+        [$oilJ, $oilL, $scrubJ, $scrubL] = [$p('Oil Jasmine'), $p('Oil Lavender'), $p('Scrub Jasmine'), $p('Scrub Lavender')];
+        DB::table('service_materials')->insert([
+            ['service_id' => $this->service, 'product_id' => $oilJ, 'qty' => 10, 'is_choice' => 1, 'choice_group' => 1],
+            ['service_id' => $this->service, 'product_id' => $oilL, 'qty' => 10, 'is_choice' => 1, 'choice_group' => 1],
+            ['service_id' => $this->service, 'product_id' => $scrubJ, 'qty' => 20, 'is_choice' => 1, 'choice_group' => 2],
+            ['service_id' => $this->service, 'product_id' => $scrubL, 'qty' => 20, 'is_choice' => 1, 'choice_group' => 2],
+        ]);
+        $opsi = fn (array $ids) => $this->payload(['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'options' => array_map(fn ($i) => ['product_id' => $i], $ids)]]]);
+
+        $this->post('/agenda', $opsi([$oilJ, $oilL]))->assertSessionHasErrors('items.0.options');   // dua dari kelompok yang sama
+        $this->post('/agenda', $opsi([$oilJ]))->assertSessionDoesntHaveErrors();                      // sebagian boleh, sisanya nanti
+        $id = (int) DB::table('appointments')->value('id');
+        $item = (int) DB::table('appointment_items')->value('id');
+        DB::table('appointments')->where('id', $id)->update(['status' => 'arrived']);
+
+        $this->post("/agenda/$id/maju")->assertStatus(422);                                            // Scrub belum dipilih
+        $this->post("/agenda/$id/maju", ['bahan' => [$item => [$oilJ, $scrubL]]])->assertSessionDoesntHaveErrors();
+        $this->assertSame('in_progress', DB::table('appointments')->where('id', $id)->value('status'));
+        $this->assertEqualsCanonicalizing([['product_id' => $oilJ], ['product_id' => $scrubL]], json_decode(DB::table('appointment_items')->value('options'), true));
+    }
+
+    public function test_tiap_layanan_bisa_berjam_sendiri_dan_ikut_bergeser_saat_pindah_jadwal(): void
+    {
+        $this->as('cs');
+        $dua = fn (array $kedua) => $this->payload(['items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya], ['variant_id' => $this->v90, 'therapist_id' => $this->bela, ...$kedua]]]);
+
+        $this->post('/agenda', $dua(['mulai' => '10:30', 'selesai' => '10:00']))->assertSessionHasErrors('items.1.selesai');
+        // dua treatment bersamaan dengan terapis berbeda, yang kedua selesai lebih cepat dari durasinya
+        $this->post('/agenda', $dua(['mulai' => '10:00', 'selesai' => '11:00']))->assertSessionDoesntHaveErrors();
+        $id = (int) DB::table('appointments')->value('id');
+        $jam = fn () => DB::table('appointment_items')->orderBy('id')->get(['start_at', 'end_at'])->map(fn ($r) => [$r->start_at, $r->end_at])->all();
+        $this->assertSame([['2026-12-01 03:00:00', '2026-12-01 04:00:00'], ['2026-12-01 03:00:00', '2026-12-01 04:00:00']], $jam());
+
+        // terapis yang sama di jam bersamaan tetap ditolak
+        $this->post('/agenda', $this->payload(['jam' => '14:00', 'items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya], ['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'mulai' => '14:00']]]))
+            ->assertSessionHasErrors();
+
+        // pindah jadwal 3 jam: jam sendiri ikut bergeser sama banyak, durasi kustom tetap
+        $this->post("/agenda/$id/jadwal", ['tgl' => self::HARI, 'jam' => '13:00'])->assertSessionDoesntHaveErrors();
+        $this->assertSame([['2026-12-01 06:00:00', '2026-12-01 07:00:00'], ['2026-12-01 06:00:00', '2026-12-01 07:00:00']], $jam());
+    }
+
+    public function test_hapus_agenda_apa_pun_statusnya_faktur_tetap_ada(): void
+    {
+        $u = $this->as('cs');
+        $selesai = $this->agenda('10:00', 60, 'done');
+        $sale = DB::table('sales')->insertGetId(['invoice_no' => 'KE-T-1', 'branch_id' => $this->a, 'customer_id' => $this->cust, 'appointment_id' => $selesai, 'cashier_id' => $u->id,
+            'subtotal' => 200000, 'discount_total' => 0, 'grand_total' => 200000, 'sold_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $batal = $this->agenda('12:00', 60, 'cancelled');
+        $lain = $this->agenda('10:00', 60, 'booked', $this->cici, null, $this->b);
+
+        $this->delete("/agenda/$selesai")->assertRedirect();
+        $this->delete("/agenda/$batal")->assertRedirect();
+        $this->delete("/agenda/$lain")->assertNotFound();                                  // CS cabang lain
+
+        $this->assertSame([$lain], DB::table('appointments')->pluck('id')->map(fn ($i) => (int) $i)->all());
+        $this->assertSame(1, DB::table('appointment_items')->count());
+        $this->assertNull(DB::table('sales')->where('id', $sale)->value('appointment_id'));   // faktur tetap, tautannya lepas
+        $this->assertSame(2, DB::table('audit_logs')->where('action', 'agenda.hapus')->count());
+    }
+
     // ---------- status, batal, tambah layanan
 
     public function test_status_maju_satu_langkah_dan_tercatat(): void

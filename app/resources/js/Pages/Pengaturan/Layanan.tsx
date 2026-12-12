@@ -15,6 +15,7 @@ type Props = {
     service: Layanan | null;
     variants: Paged<Varian>;
     materials: Paged<Bahan>;
+    bahanKelompok: number[];
     products: ProdukOpt[];
     branches: CabangOpt[];
     cabang: number;
@@ -27,7 +28,7 @@ type Props = {
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const linkCls = 'text-[13px] font-semibold text-pri';
 
-export default function LayananPage({ services, service, variants, materials, products, branches, cabang, jumlah, categories, kategoriCabang, filter }: Props) {
+export default function LayananPage({ services, service, variants, materials, bahanKelompok, products, branches, cabang, jumlah, categories, kategoriCabang, filter }: Props) {
     const { can, errors } = usePage<SharedProps>().props as SharedProps & { errors: Record<string, string> };
     const [layanan, setLayanan] = useState<Layanan | 'baru' | null>(null);
     const [varian, setVarian] = useState<Varian | 'baru' | null>(null);
@@ -115,7 +116,7 @@ export default function LayananPage({ services, service, variants, materials, pr
                                 </tbody>
                             </table></div>
                             <Pager total={variants.total} page={variants.page} per={variants.per} noun="durasi" param="vpage" />
-                            <ResepSection serviceId={service.id} materials={materials} products={products} canEdit={!!can.layananUbah} />
+                            <ResepSection serviceId={service.id} materials={materials} bahanKelompok={bahanKelompok} products={products} canEdit={!!can.layananUbah} />
                         </>
                     )}
                 </div>

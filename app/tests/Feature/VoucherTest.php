@@ -102,8 +102,8 @@ class VoucherTest extends TestCase
         $this->assertEqualsCanonicalizing([$beli, $kirim], $aktif);
 
         $this->actingAs($this->admin);
-        $this->get("/customer?id={$this->cust}")->assertInertia(fn (Assert $p) => $p->has('selected.vouchers', 3)
-            ->where('selected.vouchers.2.code', $pakai)->where('selected.vouchers.2.status', 'used')->where('selected.vouchers.0.status', 'active'));
+        $this->get("/customer/{$this->cust}")->assertInertia(fn (Assert $p) => $p->has('c.vouchers', 3)
+            ->where('c.vouchers.2.code', $pakai)->where('c.vouchers.2.status', 'used')->where('c.vouchers.0.status', 'active'));
     }
 
     protected function metode(string $type): int
@@ -675,13 +675,13 @@ class VoucherTest extends TestCase
         $this->assertSame(1, DB::table('sales')->count());
     }
 
-    public function test_voucher_tidak_bisa_digabung_diskon_member_dan_hanya_satu_per_transaksi(): void
+    public function test_voucher_boleh_bareng_diskon_member_tapi_hanya_satu_per_transaksi(): void
     {
         $k1 = $this->kode($this->tpl());
         $k2 = $this->kode($this->tpl());
-        $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [[...$this->layanan(), 'discount' => ['kind' => 'member']]], 'payments' => [$this->vc($k1)]])->assertStatus(422);
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [[...$this->layanan(), 'discount' => ['kind' => 'member']]], 'payments' => [$this->vc($k1)]])->assertOk();
         $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($k1), $this->vc($k2)]])->assertStatus(422);
-        $this->hitung(['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [$this->vc($k1)]]);   // member tanpa diskon member boleh pakai voucher
+        $this->hitung(['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [$this->vc($k1)]]);
     }
 
     public function test_voucher_tidak_membayar_penjualan_voucher(): void
@@ -764,7 +764,7 @@ class VoucherTest extends TestCase
         $this->assertSame(3, $this->getJson("/kasir/customer/{$this->cust}")->assertOk()->json('vouchers.0.uses_left'));
 
         $this->actingAs($this->admin);
-        $this->get("/customer?id={$this->cust}")->assertInertia(fn (Assert $p) => $p->where('selected.vouchers.0.uses_left', 3));
+        $this->get("/customer/{$this->cust}")->assertInertia(fn (Assert $p) => $p->where('c.vouchers.0.uses_left', 3));
         $this->get('/voucher/kode')->assertInertia(fn (Assert $p) => $p->where('codes.rows.0.uses_left', 3));
         $this->get("/voucher/cek?kode=$kode")->assertInertia(fn (Assert $p) => $p->where('detail.sekali', 'voucher multi-pakai, sisa 3x'));
         DB::table('voucher_codes')->where('code', $kode)->update(['uses_left' => 0, 'status' => 'used']);

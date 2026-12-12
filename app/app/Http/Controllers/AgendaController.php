@@ -86,6 +86,7 @@ class AgendaController extends Controller
         $d = $request->validate([
             'tgl' => 'required|date_format:Y-m-d', 'jam' => 'required|date_format:H:i', 'selesai' => 'nullable|date_format:H:i', 'kecuali' => 'nullable|integer',
             'items' => 'required|array|max:8', 'items.*.variant_id' => 'required|integer', 'items.*.therapist_id' => 'required|integer',
+            'items.*.mulai' => 'nullable|date_format:H:i', 'items.*.selesai' => 'nullable|date_format:H:i',
         ]);
         $rows = Agenda::susun($cabang, Jadwal::utc($d['tgl'], $d['jam']), $d['items'], $d['kecuali'] ?? null);
         try {
@@ -116,7 +117,7 @@ class AgendaController extends Controller
 
             $kode = DB::selectOne('SELECT code FROM branches WHERE id = ?', [$cabang])->code;
             DB::insert('INSERT INTO appointments (number, branch_id, customer_id, start_at, status, source, notes, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
-                Nomor::buat('AG-'.$kode.'-'.now(Jadwal::TZ)->format('ymd')), $cabang, $d['customer_id'], $rows[0]['start'], 'booked', $d['source'], trim((string) ($d['notes'] ?? '')) ?: null, $request->user()->id,
+                Nomor::buat('AG-'.$kode.'-'.now(Jadwal::TZ)->format('ymd')), $cabang, $d['customer_id'], min(array_column($rows, 'start')), 'booked', $d['source'], trim((string) ($d['notes'] ?? '')) ?: null, $request->user()->id,
             ]);
             $id = (int) DB::getPdo()->lastInsertId();
             Cabang::daftar((int) $d['customer_id'], $cabang);
@@ -138,20 +139,23 @@ class AgendaController extends Controller
             $next = 'done';   // sudah dibayar dari kasir: tidak ada pembayaran lagi yang menutupnya
         }
         abort_unless($next, 422, 'Status agenda ini tidak bisa dimajukan.');
-        $d = $request->validate(['bahan' => 'nullable|array', 'bahan.*' => 'nullable|integer']);   // bahan[itemId] = product_id, diisi dari pop-up Mulai dikerjakan
+        // bahan[itemId] = daftar product_id (satu per kelompok bahan pilihan), diisi dari pop-up Mulai dikerjakan
+        $d = $request->validate(['bahan' => 'nullable|array', 'bahan.*' => 'nullable', 'bahan.*.*' => 'nullable|integer']);
+        // per layanan: daftar product_id (satu per kelompok bahan); satu angka = format lama, tetap diterima
+        $d['bahan'] = array_map(fn ($v) => array_values(array_filter(array_map('intval', (array) $v))), $d['bahan'] ?? []);
 
         DB::transaction(function () use ($request, $a, $id, $next, $d) {
-            // Mulai dikerjakan: layanan dengan 2+ bahan pilihan wajib sudah punya bahan (dikirim bersama klik ini atau sudah diisi sebelumnya)
+            // Mulai dikerjakan: tiap kelompok bahan pilihan (2+ produk) wajib sudah punya bahan (dikirim bersama klik ini atau sudah diisi sebelumnya)
             if ($next === 'in_progress') {
                 $sale = DB::selectOne("SELECT id, invoice_no, branch_id FROM sales WHERE appointment_id = ? AND status = 'completed'", [$id]);
                 foreach (DB::select('SELECT i.id, i.variant_id, i.options, v.service_id FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id WHERE i.appointment_id = ? FOR UPDATE', [$id]) as $r) {
-                    $ada = (int) (json_decode($r->options ?? '[]', true)[0]['product_id'] ?? 0);
-                    $baru = isset($d['bahan'][$r->id]) ? Agenda::opsi((int) $r->service_id, [['product_id' => $d['bahan'][$r->id]]], 0) : null;
-                    if ($baru !== null) {
-                        $this->gantiBahan($request->user()->id, $sale, (int) $r->service_id, (int) $r->variant_id, (int) $r->id, $ada, (int) ($baru[0]['product_id'] ?? 0));
-                        $ada = (int) ($baru[0]['product_id'] ?? 0);
+                    $ada = array_column(json_decode($r->options ?? '[]', true), 'product_id');
+                    if (isset($d['bahan'][$r->id])) {
+                        $baru = Agenda::opsi((int) $r->service_id, array_map(fn ($p) => ['product_id' => $p], $d['bahan'][$r->id]), 0);
+                        $this->gantiBahan($request->user()->id, $sale, (int) $r->service_id, (int) $r->variant_id, (int) $r->id, $ada, array_column($baru, 'product_id'));
+                        $ada = array_column($baru, 'product_id');
                     }
-                    abort_if(! $ada && Agenda::perluBahan((int) $r->variant_id), 422, 'Pilih bahan treatment dulu sebelum mulai dikerjakan.');
+                    abort_if(count($ada) < Agenda::kelompokButuhPilihan((int) $r->service_id), 422, 'Pilih bahan treatment dulu sebelum mulai dikerjakan.');
                 }
             }
 
@@ -164,26 +168,46 @@ class AgendaController extends Controller
         return back();
     }
 
-    // Ganti bahan satu layanan. Sudah dibayar ($sale terisi): stok bahan lama kembali, bahan baru terpotong, tercatat ke faktur yang sama.
-    // Belum dibayar: cukup simpan, stoknya terpotong saat dibayar. Mengembalikan false bila bahannya sama.
-    private function gantiBahan(int $user, ?object $sale, int $service, int $variant, int $item, int $dari, int $ke): bool
+    // Ganti bahan satu layanan (bisa beberapa kelompok sekaligus). Sudah dibayar ($sale terisi): stok bahan yang dilepas
+    // kembali, bahan baru terpotong, tercatat ke faktur yang sama. Belum dibayar: cukup simpan, stoknya terpotong saat
+    // dibayar. Mengembalikan false bila bahannya persis sama (tidak peduli urutan).
+    private function gantiBahan(int $user, ?object $sale, int $service, int $variant, int $item, array $dari, array $ke): bool
     {
+        sort($dari);
+        sort($ke);
         if ($dari === $ke) {
             return false;
         }
         if ($sale) {
             $nama = DB::selectOne('SELECT s.name, v.duration_min FROM service_variants v JOIN services s ON s.id = v.service_id WHERE v.id = ?', [$variant]);
             $ket = "{$sale->invoice_no}: {$nama->name} {$nama->duration_min} menit (bahan diubah di agenda)";
-            foreach ([[$dari, 1], [$ke, -1]] as [$pid, $arah]) {
-                if ($pid && ($m = DB::selectOne('SELECT qty FROM service_materials WHERE service_id = ? AND product_id = ? AND is_choice = 1', [$service, $pid]))) {
+            $pindah = [...array_map(fn ($p) => [$p, 1], array_diff($dari, $ke)), ...array_map(fn ($p) => [$p, -1], array_diff($ke, $dari))];
+            foreach ($pindah as [$pid, $arah]) {
+                if ($m = DB::selectOne('SELECT qty FROM service_materials WHERE service_id = ? AND product_id = ? AND is_choice = 1', [$service, $pid])) {
                     Stok::ubah($pid, (int) $sale->branch_id, 'usage', $arah * $m->qty, $user, $ket, null, (int) $sale->id);
                 }
             }
         }
-        DB::update('UPDATE appointment_items SET options = ? WHERE id = ?', [$ke ? json_encode([['product_id' => $ke]]) : null, $item]);
+        DB::update('UPDATE appointment_items SET options = ? WHERE id = ?', [$ke ? json_encode(array_map(fn ($p) => ['product_id' => $p], $ke)) : null, $item]);
         Audit::catat($user, 'agenda.bahan', 'appointment_items', $item, ['product_id' => $dari ?: null], ['product_id' => $ke ?: null]);
 
         return true;
+    }
+
+    // Hapus agenda permanen, apa pun statusnya / riwayatnya. Faktur yang tertaut TIDAK ikut terhapus: tautannya dilepas,
+    // jadi omzet, stok, dan komisi tetap. Isi agenda lama disimpan di audit.
+    public function hapus(Request $request, int $id)
+    {
+        $a = $this->milik($request, $id);
+
+        DB::transaction(function () use ($request, $a, $id) {
+            $items = DB::select('SELECT variant_id, therapist_id, start_at, end_at, options FROM appointment_items WHERE appointment_id = ?', [$id]);
+            DB::update('UPDATE sales SET appointment_id = NULL WHERE appointment_id = ?', [$id]);
+            DB::delete('DELETE FROM appointments WHERE id = ?', [$id]);   // baris layanan & log ikut terhapus (cascade)
+            Audit::catat($request->user()->id, 'agenda.hapus', 'appointments', $id, ['number' => $a->number, 'status' => $a->status, 'customer_id' => (int) $a->customer_id, 'start_at' => $a->start_at, 'items' => $items], null);
+        });
+
+        return redirect("/agenda?cabang={$a->branch_id}&tgl=".Jadwal::wib($a->start_at)->toDateString());
     }
 
     // Batal (booked/arrived): cukup konfirmasi Ya/Tidak, tanpa alasan
@@ -212,7 +236,7 @@ class AgendaController extends Controller
         $d = $request->validate(['variant_id' => 'required|integer', 'options' => 'nullable|array', 'options.*.product_id' => 'required|integer']);
 
         DB::transaction(function () use ($request, $a, $id, $item, $d) {
-            $rows = DB::select('SELECT id, variant_id, package_item_id, therapist_id, options, start_at FROM appointment_items WHERE appointment_id = ? ORDER BY start_at, id FOR UPDATE', [$id]);
+            $rows = DB::select('SELECT i.id, i.variant_id, i.package_item_id, i.therapist_id, i.options, i.start_at, i.end_at, v.duration_min FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id WHERE i.appointment_id = ? ORDER BY i.start_at, i.id FOR UPDATE', [$id]);
             $lama = collect($rows)->firstWhere('id', $item);
             abort_unless($lama, 404);
             $sale = DB::selectOne("SELECT id, invoice_no, branch_id FROM sales WHERE appointment_id = ? AND status = 'completed'", [$id]);
@@ -221,15 +245,19 @@ class AgendaController extends Controller
                 abort_if((int) $d['variant_id'] !== (int) $lama->variant_id, 422, 'Agenda ini sudah dibayar, treatment tidak bisa diganti. Yang bisa diubah hanya bahan.');
                 $service = (int) DB::selectOne('SELECT service_id FROM service_variants WHERE id = ?', [$lama->variant_id])->service_id;
                 $baru = Agenda::opsi($service, $d['options'] ?? [], 0);
-                $this->gantiBahan($request->user()->id, $sale, $service, (int) $lama->variant_id, $item, (int) (json_decode($lama->options ?? '[]', true)[0]['product_id'] ?? 0), (int) ($baru[0]['product_id'] ?? 0));
+                $this->gantiBahan($request->user()->id, $sale, $service, (int) $lama->variant_id, $item, array_column(json_decode($lama->options ?? '[]', true), 'product_id'), array_column($baru, 'product_id'));
 
                 return;
             }
 
-            // belum dibayar: susun ulang semua layanan dari jam mulai agenda supaya urutan jam tetap menyambung
-            $items = array_map(fn ($r) => (int) $r->id === $item
-                ? ['variant_id' => (int) $d['variant_id'], 'therapist_id' => (int) $r->therapist_id, 'options' => $d['options'] ?? [], 'package_item_id' => (int) $d['variant_id'] === (int) $r->variant_id ? $r->package_item_id : null]
-                : ['variant_id' => (int) $r->variant_id, 'therapist_id' => (int) $r->therapist_id, 'options' => json_decode($r->options ?? '[]', true), 'package_item_id' => $r->package_item_id], $rows);
+            // belum dibayar: susun ulang dari jam mulai agenda; layanan yang menyambung ikut bergeser, jam kustom tetap
+            $items = Agenda::itemsDariBaris($rows);
+            foreach ($rows as $n => $r) {
+                if ((int) $r->id === $item) {
+                    $ganti = (int) $d['variant_id'] !== (int) $r->variant_id;
+                    $items[$n] = [...$items[$n], 'variant_id' => (int) $d['variant_id'], 'options' => $d['options'] ?? [], 'package_item_id' => $ganti ? null : $r->package_item_id, 'selesai' => $ganti ? null : $items[$n]['selesai']];
+                }
+            }
             Jadwal::kunci(array_column($items, 'therapist_id'));
             $susun = Agenda::susun((int) $a->branch_id, $rows[0]->start_at, $items, $id);
             Agenda::tolakSibuk($susun);
@@ -302,7 +330,13 @@ class AgendaController extends Controller
             $tgl = Jadwal::wib($rows[$k]->start_at)->toDateString();
             $t = Carbon::parse(Jadwal::utc($tgl, $d['selesai']), 'UTC');
             $baru = [$item => [Jadwal::utc($tgl, $d['mulai']), $t->toDateTimeString()]];
+            // hanya layanan yang menyambung (mulai = selesai sebelumnya) ikut bergeser; yang berjam sendiri (mis. paralel) tetap
+            $ujung = $rows[$k]->end_at;
             foreach (array_slice($rows, $k + 1) as $r) {
+                if ($r->start_at !== $ujung) {
+                    continue;
+                }
+                $ujung = $r->end_at;
                 $mulai = $t->toDateTimeString();
                 $t = $t->copy()->addSeconds((int) Carbon::parse($r->start_at)->diffInSeconds(Carbon::parse($r->end_at)));
                 $baru[$r->id] = [$mulai, $t->toDateTimeString()];
@@ -360,16 +394,18 @@ class AgendaController extends Controller
         $d = $request->validate(['tgl' => 'required|date_format:Y-m-d|after_or_equal:'.Jadwal::hariIni(), 'jam' => 'required|date_format:H:i']);
 
         DB::transaction(function () use ($request, $a, $id, $d) {
-            $rows = DB::select('SELECT variant_id, package_item_id, therapist_id, options, start_at FROM appointment_items WHERE appointment_id = ? ORDER BY start_at, id FOR UPDATE', [$id]);
+            $rows = DB::select('SELECT i.variant_id, i.package_item_id, i.therapist_id, i.options, i.start_at, i.end_at, v.duration_min FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id WHERE i.appointment_id = ? ORDER BY i.start_at, i.id FOR UPDATE', [$id]);
             abort_unless($rows, 404);
-            $items = array_map(fn ($r) => ['variant_id' => (int) $r->variant_id, 'therapist_id' => (int) $r->therapist_id, 'options' => json_decode($r->options ?? '[]', true), 'package_item_id' => $r->package_item_id], $rows);
+            $baru = Jadwal::utc($d['tgl'], $d['jam']);
+            // jam kustom tiap layanan ikut bergeser sama banyak dengan jam mulai agenda
+            $items = Agenda::itemsDariBaris($rows, (int) round(Carbon::parse($rows[0]->start_at, 'UTC')->diffInMinutes(Carbon::parse($baru, 'UTC'), false)));
             Jadwal::kunci(array_column($items, 'therapist_id'));
-            $susun = Agenda::susun((int) $a->branch_id, Jadwal::utc($d['tgl'], $d['jam']), $items, $id);
+            $susun = Agenda::susun((int) $a->branch_id, $baru, $items, $id);
             Agenda::tolakSibuk($susun);
             DB::delete('DELETE FROM appointment_items WHERE appointment_id = ?', [$id]);
             Agenda::simpanItems($id, $susun);
-            DB::update('UPDATE appointments SET start_at = ?, confirmation_sent_at = NULL, reminder_sent_at = NULL, updated_at = NOW() WHERE id = ?', [$susun[0]['start'], $id]);
-            Audit::catat($request->user()->id, 'agenda.pindah_jadwal', 'appointments', $id, ['start_at' => $rows[0]->start_at], ['start_at' => $susun[0]['start']]);
+            DB::update('UPDATE appointments SET start_at = ?, confirmation_sent_at = NULL, reminder_sent_at = NULL, updated_at = NOW() WHERE id = ?', [min(array_column($susun, 'start')), $id]);
+            Audit::catat($request->user()->id, 'agenda.pindah_jadwal', 'appointments', $id, ['start_at' => $rows[0]->start_at], ['start_at' => min(array_column($susun, 'start'))]);
         });
 
         return redirect("/agenda?cabang={$a->branch_id}&tgl={$d['tgl']}&buka=$id");
@@ -444,6 +480,7 @@ class AgendaController extends Controller
             'items' => 'required|array|min:1|max:8',
             'items.*.variant_id' => 'required|integer', 'items.*.therapist_id' => 'required|integer', 'items.*.package_item_id' => 'nullable|integer',
             'items.*.options' => 'nullable|array', 'items.*.options.*.product_id' => 'required|integer',
+            'items.*.mulai' => 'nullable|date_format:H:i', 'items.*.selesai' => 'nullable|date_format:H:i',   // jam sendiri per layanan; kosong = menyambung / dari durasi
         ];
     }
 
@@ -535,8 +572,8 @@ class AgendaController extends Controller
         $c = DB::selectOne('SELECT notes, member_id, zenwel_visits FROM customers WHERE id = ?', [$a->customer_id]);
         $selesai = (int) DB::selectOne("SELECT COUNT(*) AS n FROM appointments WHERE customer_id = ? AND status = 'done' AND origin = 'pos' AND id <> ?", [$a->customer_id, $id])->n;
 
-        // pilihan bahan per layanan (hanya yang 2+), dipakai pop-up Mulai dikerjakan
-        $pilihan = collect(DB::select('SELECT m.service_id, p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.is_choice = 1 ORDER BY p.name'))->groupBy('service_id')->filter(fn ($g) => $g->count() > 1);
+        // pilihan bahan per layanan, dikelompokkan (hanya kelompok 2+), dipakai pop-up Mulai dikerjakan
+        $pilihan = $this->pilihanBahan();
         // isi paket: harga terkunci dari service_package_items, bukan harga normal variannya; package_id dipakai mengelompokkan isi paket
         // jadi satu kartu di layar (tidak bisa diedit/dihapus satuan, hanya bersama seluruh paketnya)
         $items = DB::select('SELECT i.id, i.variant_id, i.therapist_id, i.options, i.start_at, i.end_at, s.id AS service_id, s.name AS service, v.duration_min, t.name AS terapis,
@@ -554,7 +591,7 @@ class AgendaController extends Controller
             'bayar' => $this->belumBayar($a->status) && ! $a->dibayar, 'dibayar' => (bool) $a->dibayar, 'alasan' => $alasan,
             'customer' => ['id' => $a->customer_id, 'name' => $a->customer, 'phone' => $a->phone, 'member' => (bool) $c->member_id, 'notes' => $c->notes, 'kunjungan' => (int) $c->zenwel_visits + $selesai + 1],
             'items' => array_map(fn ($i) => [
-                'id' => $i->id, 'variant_id' => (int) $i->variant_id, 'therapist_id' => (int) $i->therapist_id, 'bahan' => (int) (json_decode($i->options ?? '[]', true)[0]['product_id'] ?? 0) ?: null, 'pilihan' => ($pilihan[$i->service_id] ?? collect())->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values(), 'service' => $i->service, 'durasi' => (int) $i->duration_min, 'terapis' => $i->terapis, 'price' => (int) $i->price,
+                'id' => $i->id, 'variant_id' => (int) $i->variant_id, 'therapist_id' => (int) $i->therapist_id, 'bahan' => array_map('intval', array_column(json_decode($i->options ?? '[]', true), 'product_id')), 'pilihan' => $pilihan[$i->service_id] ?? [], 'service' => $i->service, 'durasi' => (int) $i->duration_min, 'terapis' => $i->terapis, 'price' => (int) $i->price,
                 'jam' => $this->jam($i->start_at).' - '.$this->jam($i->end_at), 'mulai' => Jadwal::wib($i->start_at)->format('H:i'), 'selesai' => Jadwal::wib($i->end_at)->format('H:i'),
                 // agenda lain terapis ini yang jamnya bertabrakan (mis. setelah treatment molor); hanya peringatan
                 'bentrok' => in_array($a->status, ['cancelled', 'no_show'], true) ? [] : array_map(fn ($b) => "{$b->number} ".$this->jam($b->start_at).' - '.$this->jam($b->end_at), DB::select("SELECT a.number, i.start_at, i.end_at FROM appointment_items i JOIN appointments a ON a.id = i.appointment_id
@@ -569,14 +606,25 @@ class AgendaController extends Controller
         ];
     }
 
+    // Bahan pilihan per layanan: [service_id => [{group, items:[{id,name}]}]], hanya kelompok dengan 2+ produk (1 produk = otomatis terpotong)
+    private function pilihanBahan(): array
+    {
+        $out = [];
+        foreach (DB::select('SELECT m.service_id, m.choice_group, p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.is_choice = 1 ORDER BY m.choice_group, p.name') as $r) {
+            $out[$r->service_id][(int) $r->choice_group][] = ['id' => (int) $r->id, 'name' => $r->name];
+        }
+
+        return array_map(fn ($grup) => array_values(array_filter(array_map(fn ($items, $g) => count($items) > 1 ? ['group' => $g, 'items' => $items] : null, $grup, array_keys($grup)))), $out);
+    }
+
     // Data form agenda baru: layanan yang dijual di cabang (harga cabang) + pilihan bahan per durasi, terapis aktif
     private function formData(int $cabang, Request $request): array
     {
-        $pilihan = collect(DB::select('SELECT m.service_id, p.id, p.name FROM service_materials m JOIN products p ON p.id = m.product_id WHERE m.is_choice = 1 ORDER BY p.name'))->groupBy('service_id')->filter(fn ($g) => $g->count() > 1);
+        $pilihan = $this->pilihanBahan();
 
         $variants = array_map(fn ($v) => [
             'id' => $v->id, 'service' => $v->service, 'variant' => $v->variant, 'durasi' => (int) $v->duration_min, 'harga' => (int) $v->price,
-            'pilihan' => ($pilihan[$v->service_id] ?? collect())->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values(),
+            'pilihan' => $pilihan[$v->service_id] ?? [],
         ], DB::select('SELECT v.id, v.service_id, s.name AS service, v.name AS variant, v.duration_min, v.base_price AS price
             FROM service_variants v JOIN services s ON s.id = v.service_id JOIN service_categories k ON k.id = s.category_id
             WHERE s.branch_id = ? AND v.is_active = 1 AND s.is_active = 1 ORDER BY k.sort_order, s.name, v.duration_min', [$cabang]));

@@ -9,11 +9,17 @@ export type Detail = {
     id: number; number: string; tgl: string; status: Status; source: string; notes: string | null; total: number; bayar: boolean; dibayar: boolean; alasan: string | null;
     customer: { id: number; name: string; phone: string | null; member: boolean; notes: string | null; kunjungan: number };
     // package_id: isi paket ini (tidak bisa diedit/dihapus satuan, hanya bersama seluruh isi paketnya); null = layanan biasa
-    items: { id: number; variant_id: number; therapist_id: number; bahan: number | null; pilihan: { id: number; name: string }[]; service: string; durasi: number; terapis: string; price: number; package_id: number | null; paket_nama: string | null; jam: string; mulai: string; selesai: string; bentrok: string[]; opsi: string[] }[];
+    items: { id: number; variant_id: number; therapist_id: number; bahan: number[]; pilihan: GrupBahan[]; service: string; durasi: number; terapis: string; price: number; package_id: number | null; paket_nama: string | null; jam: string; mulai: string; selesai: string; bentrok: string[]; opsi: string[] }[];
     logs: { status: Status; jam: string; oleh: string | null }[];
     wa: string | null; waJenis: 'konfirmasi' | 'pengingat';
 };
-export type Varian = { id: number; service: string; variant: string; durasi: number; harga: number; pilihan: { id: number; name: string }[] };
+// Kelompok bahan pilihan (Bahan 1, Bahan 2, ...): hanya kelompok 2+ produk, wajib dipilih satu per kelompok sebelum Mulai dikerjakan
+export type GrupBahan = { group: number; items: { id: number; name: string }[] };
+export type Varian = { id: number; service: string; variant: string; durasi: number; harga: number; pilihan: GrupBahan[] };
+// bahan terpilih disimpan sebagai daftar product_id (string); nilai satu kelompok = id di daftar yang termasuk kelompok itu
+export const bahanDi = (bahan: string[], g: GrupBahan) => bahan.find((id) => g.items.some((p) => String(p.id) === id)) ?? '';
+export const setBahanDi = (bahan: string[], g: GrupBahan, v: string) => [...bahan.filter((id) => !g.items.some((p) => String(p.id) === id)), ...(v ? [v] : [])];
+export const bahanLengkap = (bahan: string[], pilihan: GrupBahan[]) => pilihan.every((g) => bahanDi(bahan, g));
 export type Paket = { id: number; name: string; items: { id: number; variant_id: number; product_id: number | null; price: number }[] };
 export type FormData = {
     variants: Varian[]; terapis: { id: number; name: string }[]; paket: Paket[];

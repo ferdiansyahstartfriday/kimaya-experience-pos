@@ -201,12 +201,12 @@ class MemberAkunTest extends TestCase
         $target = $this->cust();
         $this->akun($dup, 'dup@mail.com');
 
-        $this->post("/customer/$dup/gabung", ['target_id' => $target])->assertRedirect("/customer?id=$target");
+        $this->post("/customer/$dup/gabung", ['target_id' => $target])->assertRedirect("/customer/$target");
         $this->assertSame($target, (int) DB::table('member_accounts')->value('customer_id'));   // akun pindah ke target
 
         $dup2 = $this->cust(['phone' => '6281200000008']);
         $this->akun($dup2, 'dup2@mail.com');
-        $this->post("/customer/$dup2/gabung", ['target_id' => $target])->assertRedirect("/customer?id=$target");
+        $this->post("/customer/$dup2/gabung", ['target_id' => $target])->assertRedirect("/customer/$target");
         $this->assertSame(1, DB::table('member_accounts')->count());   // target sudah punya akun: akun duplikat ikut terhapus
     }
 }
