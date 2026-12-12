@@ -155,6 +155,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [CustomerController::class, 'index'])->name('customer');
         Route::get('cari', [CustomerController::class, 'cari']);
         Route::get('{id}', [CustomerController::class, 'show'])->whereNumber('id');
+        Route::post('{id}/compliment', [CustomerController::class, 'compliment'])->whereNumber('id')->middleware('akses:voucher_compliment');
         Route::post('faktur/{id}/ajukan', [FakturController::class, 'ajukan'])->whereNumber('id')->middleware('akses:sale_ajukan');
         Route::put('faktur/{id}/komisi/{item}', [FakturController::class, 'koreksiKomisi'])->whereNumber(['id', 'item'])->middleware('akses:komisi_koreksi');
         Route::put('faktur/{id}/customer', [FakturController::class, 'ubahCustomer'])->whereNumber('id')->middleware('akses:sale_ubah');
@@ -211,6 +212,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('akses:voucher_lihat')->group(function () {
             Route::get('template', [VoucherController::class, 'template']);
             Route::get('kode', [VoucherController::class, 'kode']);
+            Route::get('template/{id}/penerima', [VoucherController::class, 'penerima'])->whereNumber('id');
         });
         Route::middleware('akses:voucher_kelola')->group(function () {
             Route::get('template/baru', [VoucherController::class, 'form']);

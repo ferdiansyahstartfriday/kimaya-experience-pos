@@ -1,5 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import Qr from '@/Components/Qr';
 import { Badge, Btn, Field, InputRp, inputCls, Modal } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { rp } from '@/lib/format';
@@ -10,6 +11,8 @@ export const STATE: Record<State, [string, 'green' | 'blue' | 'grey' | 'red']> =
 export const TIPE = { nominal: ['Nominal', 'blue'], percent: ['Persen', 'gold'], free_treatment: ['Gratis treatment', 'green'], gift: ['Gift', 'purple'] } as const;
 export type Tipe = keyof typeof TIPE;
 export type Aktif = { id: number; name: string; type: Tipe; min_amount: number | null; max_amount: number | null };
+// E-Gift Compliment: voucher gratis untuk customer, isinya saldo (gift) atau 1x treatment; label menggantikan tipe dasarnya
+export const tipeBadge = (type: Tipe, compliment?: boolean) => <Badge tone={compliment ? 'gold' : TIPE[type][1]}>{compliment ? 'E-Gift Compliment' : TIPE[type][0]}</Badge>;
 
 // "Rp 200.000", "20%, maks Rp 100.000" atau "-" untuk gratis treatment
 export const nilaiTeks = (type: Tipe, value: number | null, maks: number | null) => (type === 'nominal' ? rp(Number(value)) : type === 'percent' ? `${value}%${maks ? `, maks ${rp(Number(maks))}` : ''}` : '-');
@@ -79,3 +82,27 @@ export const Kpi = ({ label, value, sub, tint, children }: { label: string; valu
 );
 
 export const StateBadge = ({ state }: { state: State }) => <Badge tone={STATE[state][1]}>{STATE[state][0]}</Badge>;
+
+// Hasil memberi E-Gift Compliment (flash dari POST /customer/{id}/compliment): kode, QR, Kirim WA.
+// Dipakai halaman Customer dan halaman Penerima template.
+export type HasilBaru = { code: string; name: string; berlaku: string; nominal: number | null; wa: string | null };
+export function HasilCompliment({ hasil, untuk }: { hasil: HasilBaru | null; untuk?: string }) {
+    const [baru, setBaru] = useState(hasil);
+    useEffect(() => setBaru(hasil), [hasil]);
+    if (!baru) return null;
+
+    return (
+        <Modal title="Compliment diberikan" sub={untuk ? `${baru.name} untuk ${untuk}` : baru.name} onClose={() => setBaru(null)}>
+            <div className="flex flex-col items-center gap-2 rounded-2xl bg-[#F8F8F8] p-5 text-center">
+                <Qr value={baru.code} size={140} />
+                <div className="mt-1 font-mono text-[22px] font-bold tracking-wider">{baru.code}</div>
+                <div className="text-[13px] text-[#5F5F5F]">{baru.nominal !== null && `Saldo ${rp(baru.nominal)} · `}berlaku s/d {baru.berlaku}</div>
+            </div>
+            <p className="mt-3 text-[12px] text-[#8C8C8C]">Voucher sudah masuk ke daftar voucher customer dan aplikasi member.</p>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={() => setBaru(null)}>Tutup</Btn>
+                {baru.wa ? <a href={baru.wa} target="_blank" rel="noreferrer" className="grid h-11 place-items-center rounded-full bg-[#2EAE74] text-[14px] font-semibold text-white">Kirim WA</a> : <Btn disabled>Nomor HP kosong</Btn>}
+            </div>
+        </Modal>
+    );
+}

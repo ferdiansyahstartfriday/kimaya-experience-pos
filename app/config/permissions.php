@@ -48,6 +48,7 @@ return [
         'sale_putuskan' => ['admin'],          // setujui/tolak void & refund, tandai refund selesai (Owner hanya memantau, 27 Nov)
         'voucher_lihat' => ['admin'],           // tab Template dan Kode voucher; CS hanya Cek Voucher
         'voucher_kelola' => ['admin'],          // template, terbit gratis, batalkan kode
+        'voucher_compliment' => ['cs', 'admin'], // beri E-Gift Compliment ke customer dari halaman Customer (CS hanya template yang berlaku di cabangnya), alasan wajib
         'settlement_simpan' => ['cs'],          // CS menyimpan settlement cabangnya (termasuk pesanan online cabang itu); Admin dan Owner memantau
         'toko_admin' => ['admin'],              // Toko Online: kupon, pengaturan toko (rekening), dan mutasi bank yang belum cocok; CS tidak punya
         'faktur_lihat' => ['cs', 'admin', 'owner'], // buka struk faktur (dari Customer dan dari laporan Analitik); hanya baca

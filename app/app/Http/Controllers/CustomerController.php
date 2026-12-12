@@ -9,6 +9,7 @@ use App\Support\Phone;
 use App\Support\Poin;
 use App\Support\Setting;
 use App\Support\Voucher;
+use App\Support\Wa;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -66,11 +67,51 @@ class CustomerController extends Controller
     }
 
     // Halaman rincian satu customer (profil, poin, voucher, benefit ulang tahun).
-    public function show(int $id)
+    public function show(Request $request, int $id)
     {
         abort_unless(DB::table('customers')->where('id', $id)->exists(), 404);
+        $boleh = in_array($request->user()->role, config('permissions.abilities.voucher_compliment'), true);
 
-        return Inertia::render('Customer/Show', ['c' => $this->profil($id)]);
+        return Inertia::render('Customer/Show', ['c' => $this->profil($id), 'compliment' => $boleh ? $this->templateCompliment($request) : [], 'complimentBaru' => session('compliment')]);
+    }
+
+    // E-Gift Compliment yang boleh diberikan: aktif, masa berlaku belum lewat; CS hanya yang berlaku di cabangnya
+    private function templateCompliment(Request $request): array
+    {
+        $u = $request->user();
+        $cabang = $u->role === 'cs' ? ' AND (all_branches = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches b WHERE b.template_id = voucher_templates.id AND b.branch_id = '.(int) $u->branch_id.'))' : '';
+
+        return DB::select("SELECT id, name, type, min_amount, max_amount FROM voucher_templates WHERE is_compliment = 1 AND is_active = 1 AND (validity_mode = 'days' OR valid_until >= ?)$cabang ORDER BY name", [Voucher::hariIni()]);
+    }
+
+    // Beri satu E-Gift Compliment ke customer ini (CS/Admin). Alasan wajib, tercatat audit; kode tertaut ke customer
+    // (muncul di aplikasi member) lalu ditampilkan dengan QR + Kirim WA.
+    public function compliment(Request $request, int $id)
+    {
+        $c = DB::selectOne('SELECT id, name, phone FROM customers WHERE id = ?', [$id]);
+        abort_unless($c, 404);
+        $d = $request->validate(['template_id' => 'required|integer', 'amount' => 'nullable|integer|min:1|max:1000000000', 'reason' => 'required|string|min:3|max:255']);
+        $t = collect($this->templateCompliment($request))->firstWhere('id', (int) $d['template_id']);
+        if (! $t) {
+            throw ValidationException::withMessages(['template_id' => 'Template compliment tidak tersedia untuk cabang ini.']);
+        }
+        if ($t->type === 'gift' && (int) $t->min_amount !== (int) $t->max_amount && empty($d['amount'])) {
+            throw ValidationException::withMessages(['amount' => 'Isi nominal compliment.']);
+        }
+
+        $kode = DB::transaction(function () use ($request, $c, $t, $d) {
+            $kode = Voucher::terbit((int) $t->id, 1, ['source' => 'free', 'user_id' => $request->user()->id, 'customer_id' => $c->id, 'recipient_name' => $c->name, 'recipient_phone' => $c->phone, 'reason' => trim($d['reason']), 'amount' => $d['amount'] ?? null])[0];
+            Audit::catat($request->user()->id, 'voucher.compliment', 'customers', $c->id, null, ['kode' => $kode, 'template' => $t->name, 'alasan' => trim($d['reason']), 'nominal' => $d['amount'] ?? null]);
+
+            return $kode;
+        });
+        $v = DB::selectOne('SELECT code, name, terms, balance, expires_on FROM voucher_codes WHERE code = ?', [$kode]);
+        $terms = json_decode($v->terms, true);
+
+        return back()->with('compliment', [
+            'code' => $v->code, 'name' => $v->name, 'berlaku' => Voucher::tgl($v->expires_on), 'nominal' => $v->balance === null ? null : (int) $v->balance,
+            'wa' => Wa::url($c->phone, Wa::pesan('voucher', ['nama' => $c->name, 'kode' => $v->code, 'berlaku' => Voucher::tgl($v->expires_on), 'cabang' => Voucher::cabangTeks($terms)])),
+        ]);
     }
 
     // Profil + saldo + benefit ulang tahun untuk panel kanan.

@@ -4,12 +4,12 @@ import { Cari, visit } from '@/Components/Filter';
 import { Badge, Btn, Modal, Pager, Th, zebra } from '@/Components/ui';
 import { num, rp, rpRingkas } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
-import { Kpi, nilaiTeks, TerbitGratis, TIPE, VoucherLayout, type Aktif, type Tipe } from './shared';
+import { Kpi, nilaiTeks, TerbitGratis, TIPE, tipeBadge, VoucherLayout, type Aktif, type Tipe } from './shared';
 
-type Row = { id: number; name: string; type: Tipe; value: number | null; max_discount: number | null; sell_price: number | null; min_amount: number | null; max_amount: number | null; masa: string; layanan: string; cabang: string; is_active: boolean };
+type Row = { id: number; name: string; type: Tipe; value: number | null; max_discount: number | null; sell_price: number | null; min_amount: number | null; max_amount: number | null; compliment: boolean; masa: string; layanan: string; cabang: string; is_active: boolean };
 type Props = {
     templates: Paged<Row>;
-    filter: { q: string; tipe: Tipe | null };
+    filter: { q: string; tipe: Tipe | 'compliment' | null };
     stats: { aktif: number; semua: number; kodeAktif: number; pakaiBulan: number; potonganBulan: number; belumTerpakai: number };
     aktif: Aktif[];
 };
@@ -34,7 +34,7 @@ export default function Template({ templates, filter, stats, aktif }: Props) {
                     <h2 className="text-[17px] font-semibold">Template voucher</h2>
                     <div className="flex flex-wrap items-center gap-3">
                         <Cari initial={filter.q} placeholder="Cari nama voucher" />
-                        <select value={filter.tipe ?? ''} onChange={(e) => visit({ tipe: e.target.value || null })} className={sel}><option value="">Semua tipe</option>{(Object.keys(TIPE) as Tipe[]).map((t) => <option key={t} value={t}>{TIPE[t][0]}</option>)}</select>
+                        <select value={filter.tipe ?? ''} onChange={(e) => visit({ tipe: e.target.value || null })} className={sel}><option value="">Semua tipe</option>{(Object.keys(TIPE) as Tipe[]).map((t) => <option key={t} value={t}>{TIPE[t][0]}</option>)}<option value="compliment">E-Gift Compliment</option></select>
                     </div>
                 </div>
                 <div className="overflow-x-auto">
@@ -46,15 +46,16 @@ export default function Template({ templates, filter, stats, aktif }: Props) {
                                 <tr key={t.id} className={zebra(i)}>
                                     <td className="px-3 py-3 text-[#8C8C8C]">{(templates.page - 1) * templates.per + i + 1}</td>
                                     <td className="px-3 py-3 text-[14px] font-semibold">{t.name}</td>
-                                    <td className="px-3 py-3"><Badge tone={TIPE[t.type][1]}>{TIPE[t.type][0]}</Badge></td>
-                                    <td className="whitespace-nowrap px-3 py-3">{t.type === 'gift' ? (t.min_amount === t.max_amount ? rp(Number(t.min_amount)) : `${rp(Number(t.min_amount))} - ${rp(Number(t.max_amount))}`) : nilaiTeks(t.type, t.value, t.max_discount)}</td>
+                                    <td className="px-3 py-3">{tipeBadge(t.type, t.compliment)}</td>
+                                    <td className="whitespace-nowrap px-3 py-3">{t.type === 'gift' ? (t.min_amount === t.max_amount ? rp(Number(t.min_amount)) : `${rp(Number(t.min_amount))} - ${rp(Number(t.max_amount))}`) : t.compliment ? '1x treatment' : nilaiTeks(t.type, t.value, t.max_discount)}</td>
                                     <td className="max-w-[200px] px-3 py-3 text-[#5F5F5F]">{t.layanan}</td>
-                                    <td className="whitespace-nowrap px-3 py-3">{t.type === 'gift' ? (t.min_amount === t.max_amount ? rp(Number(t.min_amount)) : 'Sesuai nominal') : t.sell_price !== null ? rp(t.sell_price) : <span className="text-[#8C8C8C]">Gratis (Admin)</span>}</td>
+                                    <td className="whitespace-nowrap px-3 py-3">{t.compliment ? <span className="text-[#8C8C8C]">Gratis (compliment)</span> : t.type === 'gift' ? (t.min_amount === t.max_amount ? rp(Number(t.min_amount)) : 'Sesuai nominal') : t.sell_price !== null ? rp(t.sell_price) : <span className="text-[#8C8C8C]">Gratis (Admin)</span>}</td>
                                     <td className="whitespace-nowrap px-3 py-3 text-[#5F5F5F]">{t.masa}</td>
                                     <td className="max-w-[160px] px-3 py-3 text-[#5F5F5F]">{t.cabang}</td>
                                     <td className="px-3 py-3"><Badge tone={t.is_active ? 'green' : 'grey'}>{t.is_active ? 'Aktif' : 'Nonaktif'}</Badge></td>
                                     {can.voucherKelola && (
                                         <td className="px-3 py-3"><div className="flex gap-1.5">
+                                            {t.compliment && <Link href={`/voucher/template/${t.id}/penerima`} className="rounded-full bg-pri px-3 py-1 text-[12px] font-semibold text-white">Penerima</Link>}
                                             <Link href={`/voucher/template/${t.id}`} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Edit</Link>
                                             <button onClick={() => setHapus(t)} className="rounded-full bg-[#FDE8E6] px-3 py-1 text-[12px] font-semibold text-[#E5483B]">Hapus</button>
                                         </div></td>

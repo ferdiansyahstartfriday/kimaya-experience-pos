@@ -233,7 +233,7 @@ class TokoController extends Controller
             'cabangAwal' => $p ? (int) $p->branch_id : ($this->cab($request) ?? (int) ($pilihan[0]->id ?? 0)),
             // template beserta cabang berlakunya; browser menyaringnya mengikuti cabang yang dipilih, server memeriksa lagi saat simpan
             'templates' => array_map(fn ($t) => [...(array) $t, 'branch_ids' => $t->branch_ids ? array_map('intval', explode(',', $t->branch_ids)) : []],
-                DB::select("SELECT t.id, t.name, t.type, t.sell_price, t.validity_mode, t.validity_days, t.valid_until, t.all_branches, (SELECT GROUP_CONCAT(b.branch_id) FROM voucher_template_branches b WHERE b.template_id = t.id) AS branch_ids FROM voucher_templates t WHERE t.is_active = 1 ORDER BY t.name")),
+                DB::select("SELECT t.id, t.name, t.type, t.sell_price, t.validity_mode, t.validity_days, t.valid_until, t.all_branches, (SELECT GROUP_CONCAT(b.branch_id) FROM voucher_template_branches b WHERE b.template_id = t.id) AS branch_ids FROM voucher_templates t WHERE t.is_active = 1 AND t.is_compliment = 0 ORDER BY t.name")),
         ]);
     }
 
@@ -265,7 +265,7 @@ class TokoController extends Controller
                 throw ValidationException::withMessages(["variants.$i.voucher_template_id" => 'Pilih template voucher.']);
             }
             if ($v['kind'] === 'voucher') {
-                $t = DB::selectOne('SELECT type, all_branches, min_amount, max_amount FROM voucher_templates WHERE id = ? AND is_active = 1', [$v['voucher_template_id']]);
+                $t = DB::selectOne('SELECT type, all_branches, min_amount, max_amount FROM voucher_templates WHERE id = ? AND is_active = 1 AND is_compliment = 0', [$v['voucher_template_id']]);
                 if (! $t) {
                     throw ValidationException::withMessages(["variants.$i.voucher_template_id" => 'Template voucher tidak aktif.']);
                 }

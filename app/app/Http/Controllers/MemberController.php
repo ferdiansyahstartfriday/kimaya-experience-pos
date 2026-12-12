@@ -176,7 +176,7 @@ class MemberController extends Controller
                 'code' => $v->code, 'name' => $v->name, 'expires_on' => $v->expires_on, 'status' => $v->status, 'state' => $state,
                 'segera' => $state === 'aktif' && $v->expires_on <= $segera,
                 'cabang' => ! empty($t['branch_ids']) ? array_values(array_map(fn ($i) => $cabang[$i] ?? '', $t['branch_ids'])) : null,
-                'jenis' => $t['type'] ?? null, 'nilai' => $t['value'] ?? null,
+                'jenis' => $t['type'] ?? null, 'nilai' => $t['value'] ?? null, 'compliment' => ! empty($t['compliment']),
                 'durasi' => $v->balance === null && preg_match('/(\d+)\s*menit/i', $v->name, $m) ? (int) $m[1] : null,
                 'saldo' => $v->balance === null ? null : (int) $v->balance,   // Gift Voucher: sisa saldo; nilai = nominal awal
                 'sisa_pakai' => $v->uses_left === null ? null : (int) $v->uses_left,   // voucher layanan multi-pakai (impor Zenwel): sisa kali pakai

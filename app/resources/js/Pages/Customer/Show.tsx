@@ -1,10 +1,11 @@
-import { Head, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import DaftarVoucher, { type VoucherMilik } from '@/Components/VoucherMilik';
-import { Btn, Icon } from '@/Components/ui';
+import { Btn, Field, Icon, InputRp, inputCls, Modal } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { hpTampil, num, rp, rpRingkas, tglLokal, tglSaja } from '@/lib/format';
 import type { SharedProps } from '@/types';
+import { HasilCompliment, type HasilBaru } from '../Voucher/shared';
 import { AdjustPoin, CustomerForm, Gabung, type Cust } from './Modals';
 
 type Profil = Cust & {
@@ -13,14 +14,17 @@ type Profil = Cust & {
     vouchers: VoucherMilik[];
 };
 
+ // E-Gift Compliment yang boleh diberikan user ini (CS: yang berlaku di cabangnya) dan hasil penerbitan terakhir (flash)
+type Compliment = { id: number; name: string; type: 'gift' | 'free_treatment'; min_amount: number | null; max_amount: number | null };
+
 const inisial = (n: string) => (n.match(/\p{L}+/gu) ?? []).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 const kartu = 'rounded-3xl bg-white p-6';
 const judul = 'text-[13px] font-semibold text-[#5F5F5F]';
 
 // Rincian satu customer: halaman sendiri supaya tabel daftar customer bisa selebar halaman.
-export default function CustomerShow({ c }: { c: Profil }) {
+export default function CustomerShow({ c, compliment, complimentBaru }: { c: Profil; compliment: Compliment[]; complimentBaru: HasilBaru | null }) {
     const { can } = usePage<SharedProps>().props;
-    const [modal, setModal] = useState<'edit' | 'poin' | 'gabung' | null>(null);
+    const [modal, setModal] = useState<'edit' | 'poin' | 'gabung' | 'compliment' | null>(null);
     const info = [hpTampil(c.phone), c.gender === 'F' ? 'Perempuan' : c.gender === 'M' ? 'Laki-laki' : null, c.birth_date ? `lahir ${tglLokal(c.birth_date, true)}` : null].filter(Boolean).join(' · ');
     const stat = (label: string, value: string, sub: string) => (
         <div className="rounded-2xl bg-[#F8F8F8] px-3 py-3"><div className="text-[12px] text-[#8C8C8C]">{label}</div><div className="whitespace-nowrap text-[18px] font-semibold">{value}</div><div className="text-[11px] text-[#8C8C8C]">{sub}</div></div>
@@ -81,7 +85,10 @@ export default function CustomerShow({ c }: { c: Profil }) {
                 </section>
 
                 <section className={kartu}>
-                    <div className={judul}>Voucher{c.vouchers.length > 0 && ` (${c.vouchers.filter((v) => v.status === 'active').length} aktif)`}</div>
+                    <div className="flex items-center justify-between gap-3">
+                        <div className={judul}>Voucher{c.vouchers.length > 0 && ` (${c.vouchers.filter((v) => v.status === 'active').length} aktif)`}</div>
+                        {can.voucherCompliment && <button onClick={() => setModal('compliment')} className="text-[13px] font-semibold text-pri">+ Beri compliment</button>}
+                    </div>
                     <div className="mt-1">{c.vouchers.length ? <DaftarVoucher items={c.vouchers} /> : <p className="text-[13px] text-[#8C8C8C]">Belum punya voucher.</p>}</div>
 
                     <div className={`mt-5 ${judul}`}>Riwayat kunjungan</div>
@@ -94,6 +101,42 @@ export default function CustomerShow({ c }: { c: Profil }) {
             {modal === 'edit' && <CustomerForm cust={c} onClose={() => setModal(null)} />}
             {modal === 'poin' && <AdjustPoin id={c.id} name={c.name} saldo={c.points} onClose={() => setModal(null)} />}
             {modal === 'gabung' && <Gabung id={c.id} name={c.name} onClose={() => setModal(null)} />}
+            {modal === 'compliment' && <BeriCompliment id={c.id} name={c.name} pilihan={compliment} onClose={() => setModal(null)} />}
+            <HasilCompliment hasil={complimentBaru} untuk={c.name} />
         </AppLayout>
+    );
+}
+
+// Beri satu E-Gift Compliment: pilih template, nominal (saldo berentang), alasan wajib
+function BeriCompliment({ id, name, pilihan, onClose }: { id: number; name: string; pilihan: Compliment[]; onClose: () => void }) {
+    const { errors } = usePage<SharedProps>().props;
+    const [f, setF] = useState({ template_id: '', amount: '', reason: '' });
+    const [proses, setProses] = useState(false);
+    const t = pilihan.find((x) => String(x.id) === f.template_id);
+    const rentang = t?.type === 'gift' && t.min_amount !== t.max_amount;
+    const kirim = () => {
+        setProses(true);
+        router.post(`/customer/${id}/compliment`, { ...f, amount: rentang ? f.amount : null }, { preserveScroll: true, onSuccess: onClose, onFinish: () => setProses(false) });
+    };
+
+    return (
+        <Modal title="Beri E-Gift Compliment" sub={`Voucher gratis untuk ${name}`} onClose={onClose}>
+            {pilihan.length === 0 ? <p className="text-[13px] text-[#8C8C8C]">Belum ada template E-Gift Compliment yang aktif untuk cabang ini. Minta Admin membuatnya di menu Voucher.</p> : (
+                <div className="space-y-3">
+                    <Field label="Compliment" error={errors.template_id}>
+                        <select value={f.template_id} onChange={(e) => setF({ ...f, template_id: e.target.value, amount: '' })} className={inputCls}>
+                            <option value="">Pilih compliment</option>
+                            {pilihan.map((x) => <option key={x.id} value={x.id}>{x.name}{x.type === 'gift' ? ` (saldo ${x.min_amount === x.max_amount ? rp(Number(x.min_amount)) : `${rp(Number(x.min_amount))} - ${rp(Number(x.max_amount))}`})` : ' (treatment)'}</option>)}
+                        </select>
+                    </Field>
+                    {rentang && <Field label="Nominal" error={errors.amount} hint={`${rp(Number(t.min_amount))} - ${rp(Number(t.max_amount))}`}><InputRp value={f.amount} onChange={(v) => setF({ ...f, amount: v })} /></Field>}
+                    <Field label="Alasan (wajib)" error={errors.reason}><input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="mis. Kompensasi keterlambatan" className={inputCls} /></Field>
+                </div>
+            )}
+            <div className="mt-5 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Batal</Btn>
+                <Btn disabled={!t || (rentang && !f.amount) || f.reason.trim().length < 3 || proses} onClick={kirim}>Beri compliment</Btn>
+            </div>
+        </Modal>
     );
 }

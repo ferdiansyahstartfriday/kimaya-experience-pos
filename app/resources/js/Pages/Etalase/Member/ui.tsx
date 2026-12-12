@@ -9,6 +9,7 @@ export type Voucher = {
     segera: boolean; cabang: string[] | null; jenis: string | null; nilai: number | null; durasi: number | null;
     saldo: number | null;   // Gift Voucher: sisa saldo (dipakai bertahap)
     sisa_pakai: number | null;   // voucher layanan multi-pakai: sisa kali pakai
+    compliment?: boolean;   // E-Gift Compliment: voucher gratis dari Kimaya
 };
 export type Halaman = { page: number; perPage: number; total: number; lastPage: number };
 
@@ -61,7 +62,7 @@ export function KartuVoucher({ v, className = '' }: { v: Voucher; className?: st
                 <span className="absolute -right-10 -top-10 size-[140px] rounded-full bg-krem/50" />
                 <span className="absolute -bottom-12 right-0 size-[90px] rounded-full bg-pri/10" />
                 <div className="relative flex items-baseline pt-1"><Besar v={v} /></div>
-                <div className="relative mt-3 text-[13px] font-medium text-ink2">{v.saldo !== null ? 'Gift Voucher' : v.durasi ? 'Free treatment' : 'Voucher'}</div>
+                <div className="relative mt-3 text-[13px] font-medium text-ink2">{v.compliment ? 'E-Gift Compliment' : v.saldo !== null ? 'Gift Voucher' : v.durasi ? 'Free treatment' : 'Voucher'}</div>
                 <Chip nada={v.segera ? 'warn' : 'krem'} className="absolute right-3.5 top-3.5">{v.segera ? 'SEGERA BERAKHIR' : 'AKTIF'}</Chip>
             </div>
             <div className="px-1.5 pb-1 pt-3.5">
@@ -84,7 +85,7 @@ export function Tiket({ v }: { v: Voucher }) {
     return (
         <div className={`relative overflow-hidden rounded-3xl bg-white ${v.state !== 'aktif' ? 'opacity-70' : ''}`}>
             <div className="px-[18px] pb-4 pt-[18px]">
-                <Chip nada={nada}>{label}</Chip>
+                <div className="flex flex-wrap gap-1.5"><Chip nada={nada}>{label}</Chip>{v.compliment && <Chip>E-GIFT COMPLIMENT</Chip>}</div>
                 <div className="mt-3 text-[17px] font-semibold">{v.name}</div>
                 {v.saldo !== null && <div className="mt-1 text-[14px] font-semibold text-pri">Saldo {rp(v.saldo)}{v.nilai ? ` dari ${rp(v.nilai)}` : ''}</div>}
                 {v.sisa_pakai !== null && <div className="mt-1 text-[14px] font-semibold text-pri">Sisa {v.sisa_pakai}x pakai</div>}

@@ -16,7 +16,7 @@ class Voucher
 
     // Template yang boleh dijual di kasir pada cabang ?: aktif, berharga (gift: harga = nominal yang diketik), masa berlaku & periode jual belum lewat, berlaku di cabang itu.
     // Bind: [hariIni, hariIni, hariIni, cabang]. Kuota dicek terpisah (TERJUAL) karena butuh jumlah yang dibeli.
-    public const SYARAT_JUAL = "is_active = 1 AND (sell_price IS NOT NULL OR type = 'gift') AND (validity_mode = 'days' OR valid_until >= ?)
+    public const SYARAT_JUAL = "is_active = 1 AND is_compliment = 0 AND (sell_price IS NOT NULL OR type = 'gift') AND (validity_mode = 'days' OR valid_until >= ?)
         AND (sale_start_date IS NULL OR sale_start_date <= ?) AND (sale_end_date IS NULL OR sale_end_date >= ?)
         AND (all_branches = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches b WHERE b.template_id = voucher_templates.id AND b.branch_id = ?))";
 
@@ -64,6 +64,7 @@ class Voucher
         return array_map(fn ($v) => [
             'code' => $v->code, 'name' => $v->name, 'status' => self::status($v), 'source' => $v->source, 'expires' => self::tgl($v->expires_on),
             'value' => json_decode($v->terms, true)['value'] ?? null, 'type' => json_decode($v->terms, true)['type'] ?? null,
+            'compliment' => ! empty(json_decode($v->terms, true)['compliment']),
             'balance' => $v->balance === null ? null : (int) $v->balance, 'uses_left' => $v->uses_left === null ? null : (int) $v->uses_left,
         ], $rows);
     }
@@ -102,6 +103,7 @@ class Voucher
             'branch_ids' => $t->all_branches ? null : array_map('intval', array_column(DB::select('SELECT branch_id FROM voucher_template_branches WHERE template_id = ?', [$t->id]), 'branch_id')),
             'services' => $svc,
             'description' => $t->description,
+            'compliment' => (bool) ($t->is_compliment ?? false),   // E-Gift Compliment: label saja, aturan pakai = tipe dasarnya
         ];
     }
 

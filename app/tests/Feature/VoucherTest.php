@@ -85,6 +85,51 @@ class VoucherTest extends TestCase
         return Voucher::terbit($tpl, 1, ['source' => 'free', 'user_id' => $this->admin->id, 'reason' => 'tes'])[0];
     }
 
+    // ---------- E-Gift Compliment
+
+    public function test_e_gift_compliment_dibuat_admin_tidak_dijual_dan_diberi_cs_dari_halaman_customer(): void
+    {
+        // Admin membuat compliment saldo berentang: harga jual diabaikan, tidak muncul di daftar jual kasir
+        $this->actingAs($this->admin);
+        $this->post('/voucher/template', ['name' => 'Compliment Saldo', 'type' => 'gift', 'is_compliment' => true, 'min_amount' => 50000, 'max_amount' => 200000, 'sell_price' => 99000,
+            'validity_mode' => 'days', 'validity_days' => 30, 'branch_scope' => 'all', 'service_scope' => 'all', 'is_active' => true])->assertSessionHasNoErrors();
+        $saldo = DB::table('voucher_templates')->where('name', 'Compliment Saldo')->first();
+        $this->assertSame([1, null, 50000, 200000], [(int) $saldo->is_compliment, $saldo->sell_price, (int) $saldo->min_amount, (int) $saldo->max_amount]);
+        $this->post('/voucher/template', ['name' => 'Compliment Nominal', 'type' => 'nominal', 'value' => 50000, 'is_compliment' => true,
+            'validity_mode' => 'days', 'validity_days' => 30, 'branch_scope' => 'all', 'service_scope' => 'all', 'is_active' => true])->assertSessionHasErrors('type');   // hanya saldo / treatment
+        $h = Voucher::hariIni();
+        $this->assertSame(0, DB::table('voucher_templates')->whereRaw(Voucher::SYARAT_JUAL, [$h, $h, $h, $this->a])->where('id', $saldo->id)->count());
+        $hanyaB = $this->tpl(['name' => 'Compliment B', 'type' => 'free_treatment', 'value' => null, 'sell_price' => null, 'is_compliment' => true], [[$this->balinese, null]], [$this->b]);
+
+        // CS cabang A: hanya compliment yang berlaku di cabangnya, alasan wajib, nominal dalam rentang
+        $this->actingAs($this->cs);
+        $this->get("/customer/{$this->cust}")->assertInertia(fn (Assert $p) => $p->has('compliment', 1)->where('compliment.0.id', (int) $saldo->id));
+        $beri = fn (array $o) => $this->post("/customer/{$this->cust}/compliment", ['template_id' => $saldo->id, 'amount' => 100000, 'reason' => 'Kompensasi antre', ...$o]);
+        $beri(['reason' => ''])->assertSessionHasErrors('reason');
+        $beri(['amount' => 300000])->assertSessionHasErrors('amount');
+        $beri(['template_id' => $hanyaB])->assertSessionHasErrors('template_id');
+        $beri([])->assertSessionHasNoErrors()->assertSessionHas('compliment');
+
+        $c = DB::table('voucher_codes')->where('template_id', $saldo->id)->first();
+        $this->assertSame([$this->cust, 100000, 'free', 'Kompensasi antre', $this->cs->id], [(int) $c->customer_id, (int) $c->balance, $c->source, $c->reason, (int) $c->issued_by]);
+        $this->assertTrue(json_decode($c->terms, true)['compliment']);
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'voucher.compliment')->count());
+        $this->assertTrue($this->getJson("/kasir/customer/{$this->cust}")->json('vouchers.0.compliment'));
+
+        // dipakai di kasir seperti Gift biasa
+        $this->assertSame(100000, $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($c->code)]])['voucher']['amount']);
+
+        // Admin: filter daftar kode; Owner tidak boleh memberi compliment
+        $this->actingAs($this->admin);
+        $this->get('/voucher/kode?asal=compliment')->assertInertia(fn (Assert $p) => $p->where('codes.total', 1)->where('codes.rows.0.compliment', true));
+        $this->get("/voucher/template/{$saldo->id}/penerima")->assertInertia(fn (Assert $p) => $p->component('Voucher/Penerima')->where('codes.total', 1)->where('codes.rows.0.customer_id', $this->cust));
+        $this->post('/voucher/terbitkan', ['template_id' => $saldo->id, 'qty' => 1, 'amount' => 100000, 'reason' => 'Coba'])->assertSessionHasErrors('template_id');   // compliment tidak lewat Terbitkan gratis
+        $this->get('/voucher/kode')->assertInertia(fn (Assert $p) => $p->where('aktif', fn ($a) => collect($a)->doesntContain('id', $saldo->id)));
+        $this->get("/voucher/template/{$this->tpl()}/penerima")->assertNotFound();   // hanya template compliment
+        $this->actingAs(User::factory()->create(['role' => 'owner']));
+        $this->post("/customer/{$this->cust}/compliment", ['template_id' => $saldo->id, 'amount' => 100000, 'reason' => 'Coba'])->assertForbidden();
+    }
+
     // Voucher milik customer: dibeli atas namanya atau dikirim ke nomornya; Kasir hanya yang aktif, profil semua kecuali batal
     public function test_voucher_milik_customer_di_kasir_dan_profil(): void
     {

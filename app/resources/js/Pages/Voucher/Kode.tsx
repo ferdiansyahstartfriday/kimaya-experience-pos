@@ -6,10 +6,10 @@ import { hpTampil, rp } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 import { StateBadge, TerbitGratis, VoucherLayout, type Aktif, type State } from './shared';
 
-type Row = { id: number; code: string; name: string; balance: number | null; uses_left: number | null; source: 'sold' | 'free'; state: State; who: string | null; phone: string | null; sale_id: number | null; invoice_no: string | null; issuer: string; terbit: string; berlaku: string; wa: string | null };
+type Row = { id: number; code: string; name: string; balance: number | null; uses_left: number | null; source: 'sold' | 'free'; compliment: boolean; state: State; who: string | null; phone: string | null; sale_id: number | null; invoice_no: string | null; issuer: string; terbit: string; berlaku: string; wa: string | null };
 type Props = {
     codes: Paged<Row>;
-    filter: { q: string; status: State | null; asal: 'sold' | 'free' | null };
+    filter: { q: string; status: State | null; asal: 'sold' | 'free' | 'compliment' | null };
     counts: { semua: number; active: number; used: number; expired: number; cancelled: number };
     terbit: string[] | null;
     aktif: Aktif[];
@@ -27,7 +27,7 @@ export default function Kode({ codes, filter, counts, terbit, aktif }: Props) {
                     <Tabs param="status" value={filter.status} items={[{ key: null, label: 'Semua', n: counts.semua }, { key: 'active', label: 'Aktif', n: counts.active }, { key: 'used', label: 'Terpakai', n: counts.used }, { key: 'expired', label: 'Kedaluwarsa', n: counts.expired }, { key: 'cancelled', label: 'Dibatalkan', n: counts.cancelled }]} />
                     <div className="flex flex-wrap items-center gap-3">
                         <Cari initial={filter.q} placeholder="Cari kode, pembeli, atau no HP" className="w-full sm:w-[280px]" />
-                        <select value={filter.asal ?? ''} onChange={(e) => visit({ asal: e.target.value || null })} className="h-10 rounded-full bg-[#F4F4F4] px-4 text-[13px] font-medium outline-none"><option value="">Semua asal</option><option value="sold">Dijual</option><option value="free">Gratis</option></select>
+                        <select value={filter.asal ?? ''} onChange={(e) => visit({ asal: e.target.value || null })} className="h-10 rounded-full bg-[#F4F4F4] px-4 text-[13px] font-medium outline-none"><option value="">Semua asal</option><option value="sold">Dijual</option><option value="free">Gratis</option><option value="compliment">E-Gift Compliment</option></select>
                     </div>
                 </div>
                 <div className="overflow-x-auto">
@@ -41,7 +41,7 @@ export default function Kode({ codes, filter, counts, terbit, aktif }: Props) {
                                     <td className="whitespace-nowrap px-3 py-3 font-mono text-[13px] font-semibold">{c.code}</td>
                                     <td className="px-3 py-3 text-[#5F5F5F]">{c.name}{c.balance !== null && <div className="text-[11px] font-semibold text-pri">Saldo {rp(c.balance)}</div>}{c.uses_left !== null && <div className="text-[11px] font-semibold text-pri">Sisa {c.uses_left}x</div>}</td>
                                     <td className="px-3 py-3">
-                                        <Badge tone={c.source === 'sold' ? 'blue' : 'purple'}>{c.source === 'sold' ? 'Dijual' : 'Gratis'}</Badge>
+                                        <Badge tone={c.source === 'sold' ? 'blue' : c.compliment ? 'gold' : 'purple'}>{c.source === 'sold' ? 'Dijual' : c.compliment ? 'E-Gift Compliment' : 'Gratis'}</Badge>
                                         <div className="mt-0.5 text-[11px]">{c.source === 'sold' && c.sale_id ? <Link href={`/customer/faktur/${c.sale_id}`} className="text-pri">{c.invoice_no}</Link> : <span className="text-[#8C8C8C]">oleh {c.issuer}</span>}</div>
                                     </td>
                                     <td className="px-3 py-3"><div className="font-semibold">{c.who ?? '-'}</div><div className="text-[11px] text-[#8C8C8C]">{hpTampil(c.phone)}</div></td>
