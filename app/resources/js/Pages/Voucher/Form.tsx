@@ -82,8 +82,7 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
 
     transform((d) => ({
         name: d.name, description: d.description, type: d.type, value: free || gift ? null : ke(d.value), max_discount: d.type === 'percent' ? ke(d.max_discount) : null, min_transaction: gift ? null : ke(d.min_transaction),
-        // compliment saldo boleh berentang (nominal diisi saat diberikan); kosong = nominal tetap
-        min_amount: gift ? ke(d.min_amount) : null, max_amount: gift ? (d.compliment ? ke(d.max_amount) ?? ke(d.min_amount) : ke(d.min_amount)) : null,
+        min_amount: gift ? ke(d.min_amount) : null, max_amount: gift ? ke(d.min_amount) : null,
         is_compliment: d.compliment,
         sell_price: gift || d.compliment ? null : ke(d.sell_price), normal_price: dijual && !gift ? ke(d.normal_price) : null, quota: dijual ? ke(d.quota) : null,
         sale_start_date: dijual ? d.sale_start_date || null : null, sale_end_date: dijual ? d.sale_end_date || null : null,
@@ -113,8 +112,7 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
     const jual = Number(data.sell_price) || 0;
     const coret = Number(data.normal_price) || 0;
     const hemat = jual && coret > jual ? Math.round((1 - jual / coret) * 100) : 0;
-    const rentang = comp && gift && data.max_amount && Number(data.max_amount) !== Number(data.min_amount) ? ` - ${rp(Number(data.max_amount))}` : '';
-    const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)}${rentang}, dipakai bertahap` : free ? 'Gratis 1 treatment' : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
+    const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)}, dipakai bertahap` : free ? 'Gratis 1 treatment' : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
     const untuk = gift ? 'Semua layanan & produk' : !free && !terpilih.length ? 'Semua layanan' : chip.map((c) => c.nama).join(', ') || 'Pilih layanan';
     const cabangTeks = data.branch_ids.length ? branches.filter((b) => data.branch_ids.includes(b.id)).map((b) => pendek(b.name)).join(', ') : 'Semua cabang';
     const berlaku = data.validity_mode === 'days' ? `${data.validity_days || 0} hari sejak terbit` : data.valid_until ? `s/d ${tglLokal(data.valid_until, true)}` : '-';
@@ -122,7 +120,7 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
         ? `${data.sale_start_date ? tglLokal(data.sale_start_date, true) : 'Sekarang'} - ${data.sale_end_date ? tglLokal(data.sale_end_date, true) : 'tanpa batas'}` : 'Selama aktif';
     const kvTeks = kv ? (kv.type === 'percent' ? `${kv.value}% dari harga jual` : rp(kv.value)) : '';
     const baris: [string, string][] = [
-        ['Cara dapat', comp ? 'Gratis, diberikan Admin atau CS dari halaman Customer' : gift ? 'Dibeli (harga = nominal) atau gratis dari Admin' : dijual ? 'Dibeli di kasir' : 'Diterbitkan gratis oleh Admin'],
+        ['Cara dapat', comp ? 'Gratis, diberikan lewat halaman Penerima atau halaman Customer' : gift ? 'Dibeli (harga = nominal) atau gratis dari Admin' : dijual ? 'Dibeli di kasir' : 'Diterbitkan gratis oleh Admin'],
         ...(dijual ? [['Periode jual', periode] as [string, string]] : []),
         ['Customer dapat', potongan],
         ...(data.min_transaction && !gift ? [['Min. transaksi', rp(Number(data.min_transaction))] as [string, string]] : []),
@@ -158,15 +156,14 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
                                 onChange={(v) => setData((d) => (v === 'compliment' ? { ...d, compliment: true, type: d.type === 'free_treatment' ? 'free_treatment' : 'gift' } : { ...d, compliment: false, type: v }))} />
                         </Judul>
                         {comp && (
-                            <Judul label="Isi compliment" hint="Voucher gratis untuk customer. Diberikan Admin, atau CS dari halaman Customer dengan alasan.">
+                            <Judul label="Isi compliment" hint="Voucher gratis untuk customer. Diberikan lewat tombol Penerima di daftar template, atau dari halaman Customer, dengan alasan.">
                                 <Seg options={[['gift', 'Saldo'], ['free_treatment', 'Treatment']] as const} value={data.type === 'free_treatment' ? 'free_treatment' : 'gift'} onChange={(v) => setData('type', v)} />
                             </Judul>
                         )}
                         {gift && (
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <Field label={comp ? 'Nominal minimal (Rp)' : 'Nominal (Rp)'} error={err('min_amount')} hint={comp ? undefined : 'Sekaligus harga jual'}><Rupiah value={data.min_amount} onChange={(v) => setData('min_amount', v)} /></Field>
-                                {comp && <Field label="Nominal maksimal (Rp)" error={err('max_amount')} hint="Kosong = nominal tetap"><Rupiah value={data.max_amount} onChange={(v) => setData('max_amount', v)} /></Field>}
-                                <p className="text-[12px] text-[#8C8C8C] sm:col-span-2">{comp ? 'Kalau berentang, nominal diisi saat compliment diberikan.' : 'Nominal tetap, tidak bisa diubah saat dijual atau diterbitkan.'} Saldo bisa dipakai bertahap untuk layanan dan produk sampai habis atau kedaluwarsa.</p>
+                                <Field label="Nominal (Rp)" error={err('min_amount')} hint={comp ? undefined : 'Sekaligus harga jual'}><Rupiah value={data.min_amount} onChange={(v) => setData('min_amount', v)} /></Field>
+                                <p className="text-[12px] text-[#8C8C8C] sm:col-span-2">Nominal tetap, tidak bisa diubah saat {comp ? 'diberikan' : 'dijual atau diterbitkan'}. Saldo bisa dipakai bertahap untuk layanan dan produk sampai habis atau kedaluwarsa.</p>
                             </div>
                         )}
                         {!gift && (<>
